@@ -1,0 +1,28 @@
+/* 样张 .toast：便签条 + 美纹纸胶带，四种类型 */
+.toast {
+  pointer-events: auto; position: relative; display: grid; grid-template-columns: 34px 1fr; gap: 10px; align-items: start;
+  padding: 16px 16px 14px 14px; background: var(--c-toast); box-shadow: var(--shadow-paper); transform: rotate(-.8deg);
+  animation: toast-in .22s ease-out;
+}
+.toast:nth-child(even) { transform: rotate(.6deg); }
+.toast::before { /* 胶带 */
+  content: ""; position: absolute; top: -9px; left: 50%; width: 76px; height: 18px; margin-left: -38px;
+  background: var(--c-tape); transform: rotate(-2deg);
+}
+.ico {
+  width: 30px; height: 30px; border-radius: 50%; display: grid; place-items: center; font-weight: 900; font-family: var(--font-hand);
+  font-size: var(--fs-lg);
+}
+.tt { font-family: var(--font-title); font-weight: 900; font-size: var(--fs-md); }
+.tx { font-size: var(--fs-sm); color: var(--c-ink-2); }
+.info .ico { color: var(--c-pen); border: 2px solid var(--c-pen); }
+.success .ico {
+  color: var(--c-seal); border: 2px solid var(--c-seal); box-shadow: inset 0 0 0 2px var(--c-sheet), inset 0 0 0 3px var(--c-seal);
+  transform: rotate(-12deg); font-family: var(--font-title); font-size: var(--fs-md);
+}
+.warn .ico { background: var(--c-marker); color: var(--c-ink); }
+.error .ico { color: var(--c-sheet); background: var(--c-seal); }
+.error { background: var(--c-toast-err); }
+.out { animation: toast-out .2s ease-in forwards; }
+@keyframes toast-in { from { opacity: 0; transform: translateY(-14px) rotate(-4deg); } }
+@keyframes toast-out { to { opacity: 0; transform: translateX(30px) rotate(3deg); } }

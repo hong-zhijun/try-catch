@@ -1,0 +1,10 @@
+/* 样张 .fam */
+.fam {
+  white-space: nowrap; display: inline-flex; align-items: center; font-family: var(--font-body); font-size: var(--fs-sm); line-height: 1;
+  padding: 4px 8px 4px 10px; background: var(--c-sheet); border: 1px solid var(--c-line); border-left: 5px solid var(--fam, var(--c-ink-3));
+}
+.bug { --fam: var(--c-bug); }
+.stack { --fam: var(--c-stack); }
+.office { --fam: var(--c-office); }
+.life { --fam: var(--c-life); }
+.mystic { --fam: var(--c-mystic); }

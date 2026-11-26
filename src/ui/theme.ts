@@ -1,0 +1,132 @@
+import type { FamilyId, RarityId } from '../data/types';
+
+/**
+ * 样式变量的唯一来源。
+ *
+ * 第一组：与 design/ui-sample.html 里 :root 的变量名和值完全一致（theme.test.ts 会核对）。
+ * 第二组：样张组件 CSS 里直接写死、没有进入 :root 的颜色、阴影和字号。
+ *         按规则集中放在这里，组件只引用变量。字号按像素值命名。
+ */
+export const theme = {
+  // 纸、笔、章
+  '--c-paper': '#EDF1F2',
+  '--c-grid': 'rgba(35,64,168,.08)',
+  '--c-sheet': '#FFFFFF',
+  '--c-ink': '#1E1E24',
+  '--c-ink-2': '#5E6470',
+  '--c-ink-3': '#8A8F96',
+  '--c-line': '#C9D1D6',
+  '--c-pen': '#2340A8',
+  '--c-seal': '#D7263D',
+  '--c-seal-d': '#8E1022',
+  '--c-manila': '#E2C27D',
+  '--c-manila-d': '#C9A55A',
+  '--c-marker': 'rgba(249,229,71,.8)',
+  '--c-rule-red': '#F0B9BE',
+  '--c-rule-blue': '#DCE4F0',
+  '--c-overlay': 'rgba(30,30,36,.45)',
+
+  // 族群色
+  '--c-bug': '#E5484D',
+  '--c-stack': '#3E7BFA',
+  '--c-office': '#8E4EC6',
+  '--c-life': '#F2994A',
+  '--c-mystic': '#12A594',
+
+  // 稀有度章色
+  '--c-r-debug': '#7D7D88',
+  '--c-r-info': '#3E7BFA',
+  '--c-r-warn': '#C99400',
+  '--c-r-error': '#D7263D',
+  '--c-r-fatal': '#B0287F',
+
+  // 字体
+  '--font-title': '"SimSun", "Songti SC", "Noto Serif CJK SC", "Source Han Serif SC", serif',
+  '--font-body': '"FangSong", "STFangsong", "Noto Serif CJK SC", "Source Han Serif SC", serif',
+  '--font-hand': '"KaiTi", "STKaiti", "Kaiti SC", "FangSong", serif',
+  '--font-num': '"Courier New", Consolas, "Liberation Mono", monospace',
+
+  // 字号、间距、圆角、阴影、尺寸
+  '--fs-xs': '12px',
+  '--fs-sm': '14px',
+  '--fs-md': '16px',
+  '--fs-lg': '20px',
+  '--fs-xl': '28px',
+  '--sp-1': '4px',
+  '--sp-2': '8px',
+  '--sp-3': '12px',
+  '--sp-4': '16px',
+  '--sp-5': '24px',
+  '--sp-6': '32px',
+  '--radius-sm': '3px',
+  '--radius': '6px',
+  '--shadow-paper': '0 1px 0 #C8CDD0, 0 10px 18px -12px rgba(0,0,0,.45)',
+  '--shadow-btn': '0 2px 0 var(--c-ink)',
+  '--touch': '44px',
+
+  // 以下：样张组件里写死、未进入 :root 的值
+  '--c-sheet-hover': '#FAFAF6', // 按钮悬停底色
+  '--c-clip': '#8C9399', // 回形针
+  '--c-toast': '#FFFDF2', // 便签底色
+  '--c-toast-err': '#FFF6F6', // 错误便签底色
+  '--c-tape': 'rgba(226,194,125,.55)', // 美纹纸胶带
+  '--c-manila-fatal': '#D9B15A', // FATAL 档案袋（比 --c-manila-d 更深）
+  '--c-unseen': '#C9CED3', // 未遇到的「？」
+  '--c-void': 'rgba(255,255,255,.6)', // 「未建档」章底
+  '--c-note': 'rgba(255,255,255,.85)', // 「照片待补」批注底
+  '--shadow-modal': '0 24px 40px -18px rgba(0,0,0,.55)',
+  '--shadow-file': '0 8px 14px -10px rgba(0,0,0,.5)',
+  '--radius-lg': '12px',
+  '--radius-clip': '8px', // 回形针
+  '--fs-8': '8px',
+  '--fs-13': '13px',
+  '--fs-15': '15px',
+  '--fs-17': '17px',
+  '--fs-22': '22px',
+  '--fs-24': '24px',
+  '--fs-26': '26px',
+  '--fs-56': '56px',
+} as const;
+
+/** 占位图脚本用的颜色（样张里没有对应变量，不写入 :root）。 */
+export const placeholderPalette = {
+  /** 天台夜晚背景的底色。 */
+  night: '#2B2D42',
+  /** 阴影和地面带用的黑色（按透明度叠加）。 */
+  shade: '#000000',
+} as const;
+
+/** 族群色，供占位图和 Phaser 使用。 */
+export const familyColor: Record<FamilyId, string> = {
+  bug: theme['--c-bug'],
+  stack: theme['--c-stack'],
+  office: theme['--c-office'],
+  life: theme['--c-life'],
+  mystic: theme['--c-mystic'],
+};
+
+/** 稀有度章色。 */
+export const rarityColor: Record<RarityId, string> = {
+  debug: theme['--c-r-debug'],
+  info: theme['--c-r-info'],
+  warn: theme['--c-r-warn'],
+  error: theme['--c-r-error'],
+  fatal: theme['--c-r-fatal'],
+};
+
+/** 把 theme 里的全部变量写成 :root 上的 CSS 变量。应用启动时调用一次。 */
+export function applyTheme(): void {
+  const root = document.documentElement;
+  for (const [name, value] of Object.entries(theme)) {
+    root.style.setProperty(name, value);
+  }
+}
+
+/** '#RRGGBB' 转成 Phaser 使用的 0xRRGGBB 数字。 */
+export function toPhaserColor(hex: string): number {
+  const m = /^#([0-9a-fA-F]{6})$/.exec(hex);
+  if (!m) {
+    throw new Error(`toPhaserColor 只接受 #RRGGBB 格式，收到 ${hex}`);
+  }
+  return parseInt(m[1], 16);
+}

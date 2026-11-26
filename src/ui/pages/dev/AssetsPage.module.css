@@ -1,0 +1,53 @@
+/* 素材检查页（开发页）。样张段落标题、色块、字体示例等页面自身的排版。 */
+.page { max-width: 1160px; margin: 0 auto; padding: 24px 24px 80px; }
+.head { margin-bottom: 4px; }
+.cap { font-family: var(--font-title); font-weight: 700; font-size: var(--fs-13); letter-spacing: .2em; color: var(--c-ink-2); }
+
+/* 样张的段落标题 .sl 和说明 .sn */
+.sl {
+  font-family: var(--font-num); font-size: var(--fs-xs); color: var(--c-ink-3); letter-spacing: .08em;
+  margin: 48px 0 14px; padding-top: 14px; border-top: 1px dashed var(--c-line);
+}
+.sn { font-size: var(--fs-sm); color: var(--c-ink-2); margin: 12px 0 14px; }
+
+.row { display: flex; gap: 14px; flex-wrap: wrap; align-items: center; }
+.mt12 { margin-top: 12px; }
+.mt16 { margin-top: 16px; }
+.mt20 { margin-top: 20px; }
+.grid2 { display: grid; grid-template-columns: 1fr 1fr; gap: 20px; }
+.panel { background: var(--c-sheet); box-shadow: var(--shadow-paper); padding: 18px 20px; }
+
+/* 字体四种用途 */
+.typeSpec div { display: grid; grid-template-columns: 120px 1fr; gap: 12px; align-items: baseline; padding: 6px 0; border-bottom: 1px solid var(--c-line); }
+.typeSpec div:last-child { border-bottom: 0; }
+.typeSpec span:first-child { font-family: var(--font-num); font-size: var(--fs-xs); color: var(--c-ink-3); }
+.sampleTitle { font-family: var(--font-title); font-weight: 900; font-size: var(--fs-lg); }
+.sampleHand { font-family: var(--font-hand); color: var(--c-pen); font-size: var(--fs-lg); }
+.sampleNum { font-family: var(--font-num); }
+
+/* 色块 */
+.sw { display: flex; flex-direction: column; align-items: center; gap: 4px; font-family: var(--font-num); font-size: var(--fs-xs); color: var(--c-ink-2); }
+.sw i { width: 44px; height: 44px; border: 1px solid var(--c-line); display: block; }
+
+/* 档案卡网格 */
+.files { display: grid; grid-template-columns: repeat(auto-fill, minmax(190px, 1fr)); gap: 30px 22px; margin-top: 16px; }
+
+/* 背景缩略图 */
+.thumbs { display: grid; grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); gap: 16px; }
+.thumb { margin: 0; background: var(--c-sheet); box-shadow: var(--shadow-paper); padding: 8px; }
+.thumb img { display: block; width: 100%; aspect-ratio: 16 / 9; object-fit: cover; }
+.thumb figcaption { margin-top: 6px; font-size: var(--fs-xs); color: var(--c-ink-2); }
+
+/* Phaser 测试区 */
+.phaserBar { display: flex; align-items: center; gap: 12px; margin-bottom: 12px; }
+.phaserOff {
+  display: grid; place-items: center; aspect-ratio: 16 / 9; background: var(--c-sheet); box-shadow: var(--shadow-paper);
+  font-family: var(--font-hand); color: var(--c-ink-3); font-size: var(--fs-lg);
+}
+
+@media (max-width: 768px) {
+  .page { padding: 16px 14px 40px; }
+  .sl { margin-top: 36px; }
+  .grid2 { grid-template-columns: 1fr; }
+  .files { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 24px 12px; }
+}

@@ -1,0 +1,17 @@
+/* 样张 .btn */
+.btn {
+  font-family: var(--font-title); font-weight: 900; font-size: var(--fs-md); letter-spacing: .25em; text-indent: .25em;
+  min-height: 40px; padding: 6px 20px; background: var(--c-sheet); color: var(--c-ink);
+  border: 1.5px solid var(--c-ink); border-radius: var(--radius-sm); box-shadow: var(--shadow-btn); cursor: pointer;
+  transition: transform .06s, box-shadow .06s;
+}
+.btn:hover { background: var(--c-sheet-hover); }
+.btn:active { transform: translateY(2px); box-shadow: none; }
+.btn.primary { background: var(--c-seal); color: var(--c-sheet); border-color: var(--c-seal-d); box-shadow: 0 2px 0 var(--c-seal-d); }
+.btn.sm { min-height: 30px; font-size: var(--fs-sm); padding: 3px 12px; letter-spacing: .1em; text-indent: .1em; }
+.btn:disabled { color: var(--c-ink-3); border-color: var(--c-ink-3); box-shadow: none; background: transparent; cursor: not-allowed; transform: none; }
+
+/* AGENTS 规则 9：手机端点击区域至少 44px。样张的 40px / 30px 只用于电脑端。 */
+@media (max-width: 768px) {
+  .btn, .btn.sm { min-height: var(--touch); }
+}

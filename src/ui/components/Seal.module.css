@@ -1,0 +1,10 @@
+/* 样张 .seal */
+.seal {
+  width: 74px; height: 74px; border-radius: 50%; border: 3px solid var(--c-seal); color: var(--c-seal);
+  box-shadow: inset 0 0 0 2px var(--c-sheet), inset 0 0 0 4px var(--c-seal);
+  transform: rotate(-16deg); mix-blend-mode: multiply; opacity: .88;
+  display: grid; place-items: center; text-align: center; line-height: 1.05; font-family: var(--font-title); font-weight: 900;
+}
+.seal small { display: block; font-family: var(--font-num); font-size: var(--fs-8); letter-spacing: .1em; }
+.seal b { display: block; font-size: var(--fs-15); letter-spacing: .1em; }
+.seal i { font-style: normal; font-size: var(--fs-13); }

@@ -1,0 +1,49 @@
+/* 样张 .overlay / .modal（普通与红头文件）及其手机端规则 */
+.overlay {
+  position: fixed; inset: 0; z-index: 50; background: var(--c-overlay); display: flex; align-items: center; justify-content: center; padding: 24px;
+}
+.modal {
+  position: relative; width: 100%; max-width: 480px; max-height: calc(100vh - 48px); overflow: auto; background: var(--c-sheet);
+  padding: 28px 28px 22px; box-shadow: var(--shadow-modal); animation: modal-in .2s ease-out;
+}
+.modal:focus { outline: none; }
+@keyframes modal-in { from { opacity: 0; transform: translateY(16px) rotate(.6deg); } }
+.clip { top: -14px; left: 26px; }
+.close {
+  position: absolute; top: 10px; right: 12px; width: var(--touch); height: var(--touch); border: 0; background: none;
+  font-family: var(--font-hand); font-size: var(--fs-26); color: var(--c-ink-2); cursor: pointer;
+}
+.modal h3 {
+  margin: 0 0 14px; padding-bottom: 8px; font-family: var(--font-title); font-weight: 900; font-size: var(--fs-lg); letter-spacing: .1em;
+  border-bottom: 3px double var(--c-ink);
+}
+.modal p { margin: 0; }
+.foot { display: flex; justify-content: flex-end; gap: 12px; margin-top: 22px; }
+
+/* 红头文件 */
+.notice { max-width: 520px; padding-top: 30px; }
+.head {
+  text-align: center; font-family: var(--font-title); font-weight: 900; font-size: var(--fs-26); letter-spacing: .12em; text-indent: .12em;
+  white-space: nowrap; color: var(--c-seal);
+}
+.docno {
+  text-align: center; font-family: var(--font-body); font-size: var(--fs-sm); margin: 10px 0 0; padding-bottom: 10px;
+  border-bottom: 3px solid var(--c-seal); position: relative;
+}
+.docno::after { content: ""; position: absolute; left: 0; right: 0; bottom: -7px; border-bottom: 1px solid var(--c-seal); }
+.notice h4 { text-align: center; font-family: var(--font-title); font-weight: 900; font-size: var(--fs-lg); margin: 22px 0 12px; }
+.notice p { text-indent: 2em; margin: 0 0 8px; }
+.sign { text-align: right; margin-top: 16px; position: relative; padding-right: 8px; }
+.signSeal { position: absolute; right: 6px; top: -26px; }
+
+@media (max-width: 768px) {
+  .overlay { align-items: flex-end; padding: 0; }
+  .modal {
+    max-width: none; border-radius: var(--radius-lg) var(--radius-lg) 0 0; padding: 26px 18px calc(18px + env(safe-area-inset-bottom));
+    max-height: 88vh; animation: sheet-up .22s ease-out;
+  }
+  .notice { max-width: none; }
+  .head { font-size: min(var(--fs-22), 5.6vw); letter-spacing: .12em; }
+  .foot > button { flex: 1; min-height: 48px; }
+}
+@keyframes sheet-up { from { transform: translateY(40px); opacity: 0; } }

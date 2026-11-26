@@ -1,0 +1,10 @@
+/* 样张 .chop */
+.chop {
+  white-space: nowrap; display: inline-block; font-family: var(--font-num); font-weight: 700; font-size: var(--fs-xs); letter-spacing: .08em; line-height: 1.2;
+  padding: 1px 6px; border: 2px solid currentColor; transform: rotate(-3deg); opacity: .92;
+}
+.debug { color: var(--c-r-debug); }
+.info { color: var(--c-r-info); }
+.warn { color: var(--c-r-warn); }
+.error { color: var(--c-r-error); }
+.fatal { color: var(--c-r-fatal); }

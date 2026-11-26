@@ -1,0 +1,4 @@
+/* 样张 .clip */
+.clip {
+  position: absolute; width: 14px; height: 38px; border: 2.5px solid var(--c-clip); border-radius: var(--radius-clip); z-index: 2;
+}

@@ -1,0 +1,15 @@
+/* 照搬 design/ui-sample.html 的全局规则。样式变量由 theme.ts 注入到 :root。 */
+
+* { box-sizing: border-box; }
+html { -webkit-text-size-adjust: 100%; }
+body {
+  margin: 0; color: var(--c-ink); font-family: var(--font-body); font-size: var(--fs-md); line-height: 1.55;
+  background-color: var(--c-paper);
+  background-image: linear-gradient(var(--c-grid) 1px, transparent 1px), linear-gradient(90deg, var(--c-grid) 1px, transparent 1px);
+  background-size: 20px 20px;
+}
+.num { font-family: var(--font-num); }
+.hand { font-family: var(--font-hand); color: var(--c-pen); }
+.muted { color: var(--c-ink-2); }
+:focus-visible { outline: 2px dashed var(--c-pen); outline-offset: 3px; }
+@media (prefers-reduced-motion: reduce) { *, *::before, *::after { animation: none !important; transition: none !important; } }

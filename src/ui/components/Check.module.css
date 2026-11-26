@@ -1,0 +1,16 @@
+/* 样张 .check */
+.check {
+  position: relative; display: inline-flex; align-items: center; gap: 6px; min-height: 32px; padding: 0 10px; font-size: var(--fs-sm);
+  background: var(--c-sheet); border: 1px solid var(--c-line); cursor: pointer; user-select: none;
+}
+.check::before { content: "☐"; font-size: var(--fs-md); color: var(--c-ink-3); }
+.on { border-color: var(--c-pen); color: var(--c-pen); }
+.on::before { content: "☑"; color: var(--c-pen); }
+/* 原生 checkbox 藏起来，但保留键盘焦点 */
+.native { position: absolute; width: 1px; height: 1px; margin: 0; opacity: 0; pointer-events: none; }
+.check:has(.native:focus-visible) { outline: 2px dashed var(--c-pen); outline-offset: 3px; }
+
+/* AGENTS 规则 9：手机端点击区域至少 44px */
+@media (max-width: 768px) {
+  .check { min-height: var(--touch); }
+}
