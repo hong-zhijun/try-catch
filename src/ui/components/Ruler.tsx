@@ -1,5 +1,6 @@
 import { forwardRef, useCallback, useEffect, useImperativeHandle, useRef } from 'react';
 import { pointerPos, type Zone } from '../../core/capture';
+import { usePaused } from '../pause';
 import styles from './Ruler.module.css';
 
 export interface RulerProps {
@@ -46,6 +47,9 @@ export const Ruler = forwardRef<RulerHandle, RulerProps>(function Ruler(
 ) {
   const nibRef = useRef<HTMLDivElement>(null);
   const positionRef = useRef(IDLE_POSITION);
+  /** 已经走过的时间。暂停时保存下来，恢复后从这里继续。 */
+  const elapsedRef = useRef(0);
+  const paused = usePaused();
   const onStopRef = useRef(onStop);
 
   useEffect(() => {
@@ -53,20 +57,26 @@ export const Ruler = forwardRef<RulerHandle, RulerProps>(function Ruler(
   });
 
   const stop = useCallback(() => {
-    if (!running || disabled) {
+    if (!running || disabled || paused) {
       return;
     }
     onStopRef.current(positionRef.current);
-  }, [running, disabled]);
+  }, [running, disabled, paused]);
 
   useImperativeHandle(ref, () => ({ stop }), [stop]);
 
-  // 指针：动画计时用 performance.now，属于纯表现用途
+  // 指针：动画计时用 performance.now，属于纯表现用途。
+  // 暂停时停掉 requestAnimationFrame，并把走过的时间存进 elapsedRef；
+  // 恢复后以存下的时间为起点重启，指针从停下的位置继续走。
   useEffect(() => {
     if (!running || disabled) {
+      elapsedRef.current = 0;
       return;
     }
-    const started = performance.now();
+    if (paused) {
+      return;
+    }
+    const started = performance.now() - elapsedRef.current;
     let frame = 0;
     const tick = (): void => {
       const pos = pointerPos(performance.now() - started, oneWayMs);
@@ -77,12 +87,15 @@ export const Ruler = forwardRef<RulerHandle, RulerProps>(function Ruler(
       frame = requestAnimationFrame(tick);
     };
     frame = requestAnimationFrame(tick);
-    return () => cancelAnimationFrame(frame);
-  }, [running, disabled, oneWayMs]);
+    return () => {
+      cancelAnimationFrame(frame);
+      elapsedRef.current = performance.now() - started;
+    };
+  }, [running, disabled, oneWayMs, paused]);
 
-  // 空格停笔，只在指针移动时响应，并阻止页面滚动
+  // 空格停笔，只在指针移动时响应，并阻止页面滚动；暂停时不响应
   useEffect(() => {
-    if (!running || disabled) {
+    if (!running || disabled || paused) {
       return;
     }
     const onKeyDown = (e: KeyboardEvent): void => {
@@ -93,7 +106,7 @@ export const Ruler = forwardRef<RulerHandle, RulerProps>(function Ruler(
     };
     window.addEventListener('keydown', onKeyDown);
     return () => window.removeEventListener('keydown', onKeyDown);
-  }, [running, disabled, stop]);
+  }, [running, disabled, paused, stop]);
 
   const tries = Array.from({ length: attemptsTotal }, (_, index) =>
     index < attemptsLeft ? '☐' : '☒',

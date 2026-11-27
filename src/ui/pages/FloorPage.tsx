@@ -1,3 +1,4 @@
+import { useEffect } from 'react';
 import { currentSlot, formatCountdown, localParts } from '../../core/time';
 import { locations } from '../../data/locations';
 import type { LocationId } from '../../data/types';
@@ -14,7 +15,16 @@ export function FloorPage() {
   const world = useGame((s) => s.save.world);
   const now = useGame((s) => s.now);
   const log = useGame((s) => s.save.log);
+  const markEncountersViewed = useGame((s) => s.markEncountersViewed);
   const toast = useToast();
+
+  // 楼层页可见时，页面上能看到的遭遇都算已看，标签页标题不再提醒。
+  // 切到后台时不记，免得错过「(n) 新遭遇」。
+  useEffect(() => {
+    if (!document.hidden) {
+      markEncountersViewed();
+    }
+  });
 
   const rooms = buildRoomStatuses(world, now);
   const { date } = localParts(now);

@@ -12,4 +12,6 @@ body {
 .hand { font-family: var(--font-hand); color: var(--c-pen); }
 .muted { color: var(--c-ink-2); }
 :focus-visible { outline: 2px dashed var(--c-pen); outline-offset: 3px; }
+/* 暂停总线：老板键或标签页不可见时停掉 CSS 动画（03 文档 2.5、01 文档第 4 节） */
+body[data-paused] * { animation-play-state: paused !important; }
 @media (prefers-reduced-motion: reduce) { *, *::before, *::after { animation: none !important; transition: none !important; } }

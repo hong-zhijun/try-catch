@@ -131,6 +131,20 @@ export const theme = {
   '--sz-row': '56px', // 手机底部导航和地点登记表的行高
   '--sz-dbg': '360px', // 调试面板宽度
 
+  // 老板键的假表格：只用灰色系和系统无衬线字体（03 文档 2.5）
+  '--font-sans': '"Segoe UI", "Microsoft YaHei", "PingFang SC", "Hiragino Sans GB", "Helvetica Neue", Arial, sans-serif',
+  '--c-boss-bg': '#F5F5F5',
+  '--c-boss-bar': '#EBEBEB', // 工具栏、菜单栏
+  '--c-boss-bar-d': '#DCDCDC', // 窗口按钮、工具按钮
+  '--c-boss-head': '#F2F2F2', // 行号、列字母
+  '--c-boss-grid': '#D9D9D9', // 单元格线
+  '--c-boss-grid-strong': '#B5B5B5', // 表头、外框
+  '--c-boss-sel': '#E8E8E8', // 当前单元格
+  '--fs-boss': '13px',
+  '--sz-boss-row': '24px',
+  '--sz-boss-num': '44px', // 行号列宽
+  '--sz-boss-col': '110px', // 数据列宽
+
   // 遭遇与捕捉：画面、尺子、工牌，以及 Phaser 画布里的字号
   '--c-ruler': '#FBFAF4', // 尺面
   '--c-ruler-edge': '#9AA0A6', // 尺子边框

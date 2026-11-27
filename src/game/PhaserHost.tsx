@@ -1,5 +1,6 @@
 import { useEffect, useRef } from 'react';
 import Phaser from 'phaser';
+import { usePaused } from '../ui/pause';
 import { theme, toPhaserColor } from '../ui/theme';
 import styles from './PhaserHost.module.css';
 
@@ -30,14 +31,43 @@ export function PhaserHost({
   height = 360,
 }: PhaserHostProps) {
   const hostRef = useRef<HTMLDivElement>(null);
-  // data 和 onReady 只在挂载时读一次，之后的变化不重建游戏
+  const gameRef = useRef<Phaser.Game | null>(null);
+  const paused = usePaused();
+  // data、onReady 和暂停状态只在挂载或变化时读取，之后的变化不重建游戏
   const dataRef = useRef<object | undefined>(data);
   const onReadyRef = useRef<PhaserHostProps['onReady']>(onReady);
+  const pausedRef = useRef(paused);
 
   useEffect(() => {
     dataRef.current = data;
     onReadyRef.current = onReady;
+    pausedRef.current = paused;
   });
+
+  // 暂停总线：暂停时让 Phaser 的主循环睡下，恢复时唤醒。
+  // 还没启动的情况（刚创建、正在 boot）等第一帧再睡，免得 sleep() 打在启动之前。
+  useEffect(() => {
+    const game = gameRef.current;
+    if (game === null) {
+      return;
+    }
+    if (!paused) {
+      if (game.isRunning) {
+        game.loop.wake();
+      }
+      return;
+    }
+    if (game.loop.running) {
+      game.loop.sleep();
+      return;
+    }
+    const sleep = (): void => {
+      if (pausedRef.current) {
+        game.loop.sleep();
+      }
+    };
+    game.events.once(Phaser.Core.Events.PRE_STEP, sleep);
+  }, [paused]);
 
   useEffect(() => {
     const parent = hostRef.current;
@@ -57,6 +87,15 @@ export function PhaserHost({
       banner: false,
       scene: [],
     });
+    gameRef.current = game;
+
+    // 挂载时就已经暂停（例如在后台标签页里直接打开遭遇页）：等主循环跑起第一帧再睡
+    const sleepBeforeFirstFrame = (): void => {
+      if (pausedRef.current) {
+        game.loop.sleep();
+      }
+    };
+    game.events.once(Phaser.Core.Events.PRE_STEP, sleepBeforeFirstFrame);
 
     /** 场景 create 完成后把实例交给调用方。 */
     const waitForCreate = (instance: Phaser.Scene): void => {
@@ -83,9 +122,11 @@ export function PhaserHost({
 
     return () => {
       game.events.off(Phaser.Core.Events.READY, startScene);
+      game.events.off(Phaser.Core.Events.PRE_STEP, sleepBeforeFirstFrame);
       game.destroy(true);
       // Phaser 的 destroy 要等下一帧才真正执行，这里先同步移除画布，卸载后页面上立刻没有残留画布
       game.canvas?.remove();
+      gameRef.current = null;
     };
   }, [scene, width, height]);
 

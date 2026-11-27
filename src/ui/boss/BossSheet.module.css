@@ -1,0 +1,231 @@
+/*
+ * 老板键页面（03 文档 2.5）：全屏仿表格软件。
+ * 只用灰色系和系统无衬线字体，不出现任何真实产品名称或 logo。
+ */
+.boss {
+  position: fixed;
+  inset: 0;
+  z-index: 100;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+  background: var(--c-boss-bg);
+  color: var(--c-ink);
+  font-family: var(--font-sans);
+  font-size: var(--fs-boss);
+  line-height: 1.4;
+}
+
+/* 顶部窗口标题栏 */
+.titlebar {
+  display: flex;
+  align-items: center;
+  gap: var(--sp-3);
+  flex: none;
+  height: 34px;
+  padding: 0 var(--sp-3);
+  background: var(--c-boss-bar);
+  border-bottom: 1px solid var(--c-boss-bar-d);
+}
+.appName {
+  color: var(--c-ink-2);
+  font-weight: 600;
+}
+.fileTab {
+  padding: 3px var(--sp-3);
+  background: var(--c-sheet);
+  border: 1px solid var(--c-boss-bar-d);
+  border-radius: var(--radius-sm) var(--radius-sm) 0 0;
+  color: var(--c-ink);
+}
+.readonly {
+  color: var(--c-ink-3);
+}
+.winBtns {
+  display: flex;
+  gap: var(--sp-2);
+  margin-left: auto;
+}
+.winBtns i {
+  width: 12px;
+  height: 12px;
+  background: var(--c-boss-bar-d);
+  border: 1px solid var(--c-boss-grid-strong);
+}
+
+/* 菜单栏 */
+.menu {
+  display: flex;
+  gap: var(--sp-5);
+  flex: none;
+  padding: 4px var(--sp-4);
+  background: var(--c-boss-bar);
+  border-bottom: 1px solid var(--c-boss-bar-d);
+  color: var(--c-ink);
+  white-space: nowrap;
+}
+
+/* 工具栏：几个灰色按钮形状 */
+.tools {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex: none;
+  padding: 5px var(--sp-3);
+  background: var(--c-boss-bg);
+  border-bottom: 1px solid var(--c-boss-bar-d);
+  overflow: hidden;
+}
+.tool {
+  min-width: 44px;
+  padding: 3px var(--sp-2);
+  text-align: center;
+  color: var(--c-ink-2);
+  background: var(--c-boss-bar);
+  border: 1px solid var(--c-boss-bar-d);
+  border-radius: 2px;
+}
+.sep {
+  flex: none;
+  width: 1px;
+  height: 18px;
+  margin: 0 var(--sp-1);
+  background: var(--c-boss-bar-d);
+}
+
+/* 公式栏 */
+.formula {
+  display: flex;
+  align-items: center;
+  flex: none;
+  height: 28px;
+  background: var(--c-sheet);
+  border-bottom: 1px solid var(--c-boss-grid-strong);
+}
+.nameBox {
+  width: calc(var(--sz-boss-num) + var(--sp-4));
+  text-align: center;
+  color: var(--c-ink-2);
+  border-right: 1px solid var(--c-boss-grid);
+}
+.fx {
+  padding: 0 var(--sp-3);
+  color: var(--c-ink-2);
+  font-style: italic;
+  border-right: 1px solid var(--c-boss-grid);
+}
+.formulaText {
+  padding: 0 var(--sp-3);
+  color: var(--c-ink);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+/* 单元格区域 */
+.scroll {
+  flex: 1;
+  min-height: 0;
+  overflow: auto;
+}
+.grid {
+  display: grid;
+  grid-template-columns: var(--sz-boss-num) repeat(8, minmax(var(--sz-boss-col), 1fr));
+  grid-auto-rows: var(--sz-boss-row);
+  width: 100%;
+  background: var(--c-sheet);
+  border-top: 1px solid var(--c-boss-grid-strong);
+  border-left: 1px solid var(--c-boss-grid-strong);
+}
+/* 每行包一层，但子元素仍参与外层 grid 排布 */
+.rowGroup {
+  display: contents;
+}
+.cell {
+  display: flex;
+  align-items: center;
+  min-width: 0;
+  padding: 0 6px;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  background: var(--c-sheet);
+  border-right: 1px solid var(--c-boss-grid);
+  border-bottom: 1px solid var(--c-boss-grid);
+}
+.corner,
+.colHead,
+.rowHead {
+  background: var(--c-boss-head);
+  color: var(--c-ink-2);
+  justify-content: center;
+}
+.corner {
+  position: sticky;
+  top: 0;
+  left: 0;
+  z-index: 3;
+  border-right-color: var(--c-boss-grid-strong);
+  border-bottom-color: var(--c-boss-grid-strong);
+}
+.colHead {
+  position: sticky;
+  top: 0;
+  z-index: 2;
+  border-bottom-color: var(--c-boss-grid-strong);
+}
+.rowHead {
+  position: sticky;
+  left: 0;
+  z-index: 2;
+  border-right-color: var(--c-boss-grid-strong);
+}
+.titleCell {
+  font-weight: 600;
+}
+.numCell {
+  justify-content: flex-end;
+  font-variant-numeric: tabular-nums;
+}
+.active {
+  background: var(--c-boss-sel);
+  box-shadow: inset 0 0 0 2px var(--c-ink);
+}
+
+/* 底部工作表标签和状态栏 */
+.status {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--sp-4);
+  flex: none;
+  height: 28px;
+  padding: 0 var(--sp-3);
+  background: var(--c-boss-bar);
+  border-top: 1px solid var(--c-boss-bar-d);
+  color: var(--c-ink-2);
+  white-space: nowrap;
+}
+.sheetTabs {
+  display: flex;
+  align-items: center;
+  gap: var(--sp-4);
+}
+.sheetTabs b {
+  padding-bottom: 1px;
+  color: var(--c-ink);
+  font-weight: 600;
+  border-bottom: 2px solid var(--c-ink-3);
+}
+.addTab {
+  display: grid;
+  place-items: center;
+  width: 18px;
+  height: 18px;
+  background: var(--c-boss-bar-d);
+  color: var(--c-ink-2);
+}
+.statusRight {
+  overflow: hidden;
+  text-overflow: ellipsis;
+}

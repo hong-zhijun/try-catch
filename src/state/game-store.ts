@@ -32,6 +32,7 @@ import type { LocationId } from '../data/types';
 import { loadSave, writeSave } from './save-storage';
 import { notifySaveError } from './save-error';
 import { localStorageAdapter, type KeyValueStorage } from './storage';
+import { encounterIds } from './unseen';
 
 /** 同一条存档错误在这个间隔内只提示一次。 */
 const SAVE_ERROR_THROTTLE_MS = 10_000;
@@ -49,6 +50,8 @@ export interface GameState {
   save: SaveV1;
   /** 调试用：下一次生成的遭遇为闪光，用掉后自动关闭。 */
   nextShiny: boolean;
+  /** 已经看过的遭遇编号。只存在内存里，不写进存档。 */
+  viewedEncounterIds: string[];
   /** 用游戏时钟取当前时间，推进世界，写日志，存档。 */
   tick(): void;
   /** 页面前后台切换：让海森堡虫累计后台时长，返回本次现身的遭遇。 */
@@ -60,6 +63,8 @@ export interface GameState {
   release(location: LocationId): void;
   /** 记录图鉴的「遇到」。已经记过时什么也不做。 */
   markSeen(creatureId: string): void;
+  /** 把当前所有遭遇记为已看（楼层页可见时调用），没有变化时不更新状态。 */
+  markEncountersViewed(): void;
   debug: {
     setTime(ms: number): void;
     advance(ms: number): void;
@@ -149,6 +154,7 @@ export function createGameStore(deps: GameStoreDeps): StoreApi<GameState> {
       now: clock.now(),
       save: loaded.save,
       nextShiny: false,
+      viewedEncounterIds: [],
       tick: runTick,
       pageVisibility(visible) {
         const now = clock.now();
@@ -279,6 +285,14 @@ export function createGameStore(deps: GameStoreDeps): StoreApi<GameState> {
         }
         commit({ dex: next.dex }, clock.now());
       },
+      markEncountersViewed() {
+        const ids = encounterIds(get().save.world);
+        const viewed = get().viewedEncounterIds;
+        if (viewed.length === ids.length && ids.every((id, index) => viewed[index] === id)) {
+          return;
+        }
+        set({ viewedEncounterIds: ids });
+      },
       debug: {
         setTime(ms) {
           clock.setTime(ms);
@@ -325,7 +339,7 @@ export function createGameStore(deps: GameStoreDeps): StoreApi<GameState> {
         },
         resetSave() {
           const now = clock.now();
-          set({ nextShiny: false });
+          set({ nextShiny: false, viewedEncounterIds: [] });
           replaceSave(newSave(now, rng), now);
         },
       },

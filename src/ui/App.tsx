@@ -1,18 +1,27 @@
-import { useEffect } from 'react';
+import { lazy, Suspense, useEffect } from 'react';
 import { findCreature } from '../core/spawn';
 import { locations } from '../data/locations';
 import { gameStore } from '../state/game-store';
 import { subscribeSaveError } from '../state/save-error';
 import { AppShell } from './layout/AppShell';
+import { BossKey } from './boss/BossKey';
 import { ToastProvider } from './components/toast/ToastProvider';
 import { useToast } from './components/toast/useToast';
 import { DebugPanel } from './debug/DebugPanel';
-import { AssetsPage } from './pages/dev/AssetsPage';
+import { usePageVisibility } from './hooks/usePageVisibility';
+import { useTitleNotice } from './hooks/useTitleNotice';
 import { DexPage } from './pages/DexPage';
 import { DetailPage } from './pages/DetailPage';
-import { EncounterPage } from './pages/EncounterPage';
 import { FloorPage } from './pages/FloorPage';
 import { matchRoute, navigate, useHashRoute, type Route } from './router';
+
+// 遭遇页和素材检查页才会用到 Phaser：动态 import，让 Phaser 不进首屏的 JS。
+const EncounterPage = lazy(() =>
+  import('./pages/EncounterPage').then((module) => ({ default: module.EncounterPage })),
+);
+const AssetsPage = lazy(() =>
+  import('./pages/dev/AssetsPage').then((module) => ({ default: module.AssetsPage })),
+);
 
 /** 界面驱动的计时：每秒推进一次世界。 */
 const TICK_MS = 1000;
@@ -20,6 +29,10 @@ const TICK_MS = 1000;
 export function App() {
   const route = matchRoute(useHashRoute());
   const unknown = route === null;
+
+  // 标签页不可见时暂停，以及只改标题的静默通知
+  usePageVisibility();
+  useTitleNotice();
 
   // 不认识的路径跳转到楼层
   useEffect(() => {
@@ -39,10 +52,16 @@ export function App() {
     <ToastProvider>
       <SaveErrorWatcher />
       <VisibilityWatcher />
-      {renderRoute(route)}
+      <BossKey />
+      <Suspense fallback={<RouteLoading />}>{renderRoute(route)}</Suspense>
       {import.meta.env.DEV ? <DebugPanel /> : null}
     </ToastProvider>
   );
+}
+
+/** 动态加载页面时先占个位。 */
+function RouteLoading() {
+  return <p className="muted">正在加载…</p>;
 }
 
 /** 存档写入失败时弹错误 Toast；节流在 game store 里做。 */
