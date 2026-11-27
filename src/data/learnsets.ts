@@ -62,10 +62,10 @@ export const familyTemplate: Record<FamilyId, LearnEntry[]> = {
 const extras: Record<string, LearnEntry[]> = {
   // 缩进巨蟒：能学的技能最多，额外学会其他 4 个族群各 1 个技能（D46）
   '012': [
-    { level: 16, skill: 'office-stamp' },
-    { level: 22, skill: 'bug-null-ref' },
-    { level: 28, skill: 'mystic-legacy-curse' },
-    { level: 38, skill: 'life-sugar-high' },
+    { level: 31, skill: 'office-stamp' },
+    { level: 34, skill: 'bug-null-ref' },
+    { level: 37, skill: 'mystic-legacy-curse' },
+    { level: 40, skill: 'life-sugar-high' },
   ],
   // 冗长豆一系专属技能
   '015': [{ level: 12, skill: 'stack-abstract-factory' }],

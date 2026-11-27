@@ -22,7 +22,7 @@ export const skills: SkillDef[] = [
     family: null,
     power: 0,
     accuracy: 100,
-    effects: [{ kind: 'heal', ratio: 0.3 }],
+    effects: [{ kind: 'heal', ratio: 0.2 }],
   },
   { id: 'common-blame', name: '甩锅', family: null, power: 60, accuracy: 90 },
 

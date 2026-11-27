@@ -11,7 +11,8 @@
     "lint": "eslint .",
     "test": "vitest run",
     "gen:placeholders": "tsx scripts/gen-placeholders.ts",
-    "art:export": "tsx scripts/export-art.ts"
+    "art:export": "tsx scripts/export-art.ts",
+    "sim": "tsx scripts/sim-battle.ts"
   },
   "dependencies": {
     "phaser": "^4.2.1",
