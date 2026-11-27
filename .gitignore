@@ -7,3 +7,9 @@ Thumbs.db
 .env
 .env.*
 !.env.example
+
+# 美术原图体积大（约 200 MB），不进 git，另外备份；只提交提示词和定稿清单
+art/raw/
+art/review/
+art/refs/
+art/final/**/*.png
