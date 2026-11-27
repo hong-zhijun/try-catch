@@ -91,6 +91,26 @@ export const theme = {
   '--fs-18': '18px',
   '--fs-30': '30px',
 
+  // 样张 3（图鉴）、样张 4（履历表）里用到的间距和尺寸
+  '--sp-9': '9px',
+  '--sp-10': '10px',
+  '--sp-14': '14px',
+  '--sp-18': '18px',
+  '--sp-22': '22px',
+  '--sp-26': '26px',
+  '--sp-28': '28px',
+  '--sp-30': '30px',
+  '--sz-progress-bar': '180px',
+  '--sz-progress-bar-sm': '120px',
+  '--sz-progress-height': '14px',
+  '--sz-file-min': '190px',
+  '--sz-th-label': '84px',
+  '--sz-th-label-sm': '72px',
+  '--sz-photo-cell': '200px',
+  '--sz-photo-art': '140px',
+  '--sz-evo-mini': '40px',
+  '--c-th-head': '#F7F8F8', // 履历表表头底色
+
   // 楼层平面图（SVG）、手机地点登记表、调试面板
   '--c-plan-fill': 'rgba(255,255,255,.6)', // 建筑外墙的半透明底
   '--c-plan-hover': 'rgba(249,229,71,.22)', // 房间悬停的荧光黄底
@@ -107,6 +127,7 @@ export const theme = {
   '--c-term-field': '#161B22', // 调试面板输入框底
   '--c-term-ok': '#3FB950', // 调试面板：当前项、标题
   '--c-term-warn': '#D29922', // 调试面板：警告操作
+  '--c-term-error': '#F85149', // 调试面板：危险操作（重置存档）
   '--sz-row': '56px', // 手机底部导航和地点登记表的行高
   '--sz-dbg': '360px', // 调试面板宽度
 

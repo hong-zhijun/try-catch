@@ -1,10 +1,13 @@
 import { useEffect } from 'react';
 import { gameStore } from '../state/game-store';
+import { subscribeSaveError } from '../state/save-error';
 import { AppShell } from './layout/AppShell';
 import { ToastProvider } from './components/toast/ToastProvider';
+import { useToast } from './components/toast/useToast';
 import { DebugPanel } from './debug/DebugPanel';
 import { AssetsPage } from './pages/dev/AssetsPage';
 import { DexPage } from './pages/DexPage';
+import { DetailPage } from './pages/DetailPage';
 import { EncounterPage } from './pages/EncounterPage';
 import { FloorPage } from './pages/FloorPage';
 import { matchRoute, navigate, useHashRoute, type Route } from './router';
@@ -32,10 +35,28 @@ export function App() {
 
   return (
     <ToastProvider>
+      <SaveErrorWatcher />
       {renderRoute(route)}
       {import.meta.env.DEV ? <DebugPanel /> : null}
     </ToastProvider>
   );
+}
+
+/** 存档写入失败时弹错误 Toast；节流在 game store 里做。 */
+function SaveErrorWatcher() {
+  const toast = useToast();
+  useEffect(
+    () =>
+      subscribeSaveError(() => {
+        toast({
+          type: 'error',
+          title: '存档写入失败',
+          text: '浏览器存储可能已满，清理后重试。',
+        });
+      }),
+    [toast],
+  );
+  return null;
 }
 
 function renderRoute(route: Route | null) {
@@ -53,6 +74,12 @@ function renderRoute(route: Route | null) {
       return (
         <AppShell active="dex">
           <DexPage />
+        </AppShell>
+      );
+    case 'detail':
+      return (
+        <AppShell active="dex">
+          <DetailPage id={route.id} />
         </AppShell>
       );
     case 'encounter':

@@ -1,3 +1,4 @@
+import { versionOf } from '../../core/individual';
 import { displayInfo } from '../../core/specials';
 import { findCreature } from '../../core/spawn';
 import type { Encounter } from '../../core/world';
@@ -37,9 +38,4 @@ export function Badge({ encounter }: BadgeProps) {
       </div>
     </div>
   );
-}
-
-/** 等级换算成版本号：Lv.18 → v1.8，Lv.5 → v0.5。 */
-function versionOf(level: number): string {
-  return `v${Math.floor(level / 10)}.${level % 10}`;
 }

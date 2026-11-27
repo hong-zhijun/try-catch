@@ -3,7 +3,7 @@
   position: fixed;
   right: 16px;
   bottom: 16px;
-  z-index: 70;
+  z-index: 40;
   width: var(--sz-dbg);
   padding: 12px 14px;
   background: var(--c-term-bg);
@@ -46,4 +46,15 @@
 .row .warn {
   color: var(--c-term-warn);
   border-color: var(--c-term-warn);
+}
+.row .danger {
+  color: var(--c-term-error);
+  border-color: var(--c-term-error);
+}
+
+/* 样张 5：调试面板只在桌面显示 */
+@media (max-width: 768px) {
+  .panel {
+    display: none;
+  }
 }

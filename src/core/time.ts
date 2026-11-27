@@ -115,6 +115,12 @@ export function formatCountdown(msLeft: number): string {
   return `${hours}:${pad2(minutes)}:${pad2(seconds)}`;
 }
 
+/** 本地时间的 'MM-DD HH:MM'，用于履历表的捕获时间。 */
+export function formatMonthDayTime(ms: number): string {
+  const d = new Date(ms);
+  return `${pad2(d.getMonth() + 1)}-${pad2(d.getDate())} ${pad2(d.getHours())}:${pad2(d.getMinutes())}`;
+}
+
 /** 解析 datetime-local 输入框的值（'YYYY-MM-DDTHH:MM'，本地时间），格式不对返回 null。 */
 export function parseLocalDateTime(value: string): number | null {
   const m = LOCAL_DATETIME_PATTERN.exec(value);

@@ -1,4 +1,5 @@
 import { useSyncExternalStore } from 'react';
+import { creatures } from '../data/creatures';
 import { locations } from '../data/locations';
 import type { LocationId } from '../data/types';
 
@@ -8,6 +9,7 @@ export const ASSETS_ROUTE = '/dev/assets';
 export type Route =
   | { name: 'floor' }
   | { name: 'dex' }
+  | { name: 'detail'; id: string }
   | { name: 'encounter'; location: LocationId }
   | { name: 'assets' };
 
@@ -29,6 +31,10 @@ export function matchRoute(path: string): Route | null {
   }
   if (clean === ASSETS_ROUTE) {
     return { name: 'assets' };
+  }
+  const detail = /^\/dex\/([^/]+)$/.exec(clean);
+  if (detail && creatures.some((creature) => creature.id === detail[1])) {
+    return { name: 'detail', id: detail[1] };
   }
   const encounter = /^\/encounter\/([^/]+)$/.exec(clean);
   if (encounter && isLocationId(encounter[1])) {

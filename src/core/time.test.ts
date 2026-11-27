@@ -6,6 +6,7 @@ import {
   formatClock,
   formatClockSec,
   formatCountdown,
+  formatMonthDayTime,
   isHabitatActiveAt,
   isWindowActive,
   localParts,
@@ -170,6 +171,11 @@ describe('格式化', () => {
   it('formatCountdown：1 小时及以上为 h:mm:ss', () => {
     expect(formatCountdown(60 * MIN)).toBe('1:00:00');
     expect(formatCountdown(3_723_000)).toBe('1:02:03');
+  });
+
+  it('formatMonthDayTime 输出 MM-DD HH:MM', () => {
+    expect(formatMonthDayTime(at(...THU, 9, 31))).toBe('11-26 09:31');
+    expect(formatMonthDayTime(at(...WED, 0, 5))).toBe('11-25 00:05');
   });
 
   it('parseLocalDateTime 按本地时间解析，格式不对返回 null', () => {

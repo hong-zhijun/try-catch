@@ -49,3 +49,8 @@ export function makeId(rng: Rng): string {
   }
   return id;
 }
+
+/** 等级换算成版本号：Lv.18 → v1.8，Lv.5 → v0.5。 */
+export function versionOf(level: number): string {
+  return `v${Math.floor(level / 10)}.${level % 10}`;
+}

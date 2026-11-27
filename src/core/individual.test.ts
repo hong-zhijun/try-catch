@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { creatures } from '../data/creatures';
 import { editors, indentLabels, scheduleLabels } from '../data/traits';
-import { makeId, rollLevel, rollShiny, rollTraits } from './individual';
+import { makeId, rollLevel, rollShiny, rollTraits, versionOf } from './individual';
 import { createRng } from './rng';
 
 function byId(id: string) {
@@ -84,5 +84,14 @@ describe('makeId', () => {
     const id = makeId(rng);
     expect(id).toMatch(/^[0-9a-f]{12}$/);
     expect(makeId(rng)).not.toBe(id);
+  });
+});
+
+describe('versionOf', () => {
+  it('等级换算成版本号', () => {
+    expect(versionOf(5)).toBe('v0.5');
+    expect(versionOf(18)).toBe('v1.8');
+    expect(versionOf(23)).toBe('v2.3');
+    expect(versionOf(60)).toBe('v6.0');
   });
 });

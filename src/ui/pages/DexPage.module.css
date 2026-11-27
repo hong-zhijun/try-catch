@@ -1,8 +1,73 @@
-/* 图鉴占位页。 */
-.note {
+/* 样张 3：图鉴。档案卡本身是公共组件 FileCard。 */
+.top {
+  display: flex;
+  align-items: center;
+  gap: var(--sp-4) var(--sp-5);
+  flex-wrap: wrap;
+  margin-bottom: var(--sp-26);
+}
+.prog {
+  display: flex;
+  align-items: center;
+  gap: var(--sp-3);
+  font-family: var(--font-title);
+  font-weight: 900;
+}
+.bar {
+  width: var(--sz-progress-bar);
+  height: var(--sz-progress-height);
+  border: 1.5px solid var(--c-ink);
+  background: var(--c-sheet);
+  position: relative;
+}
+.bar i {
+  position: absolute;
+  left: 0;
+  top: calc(var(--sp-1) / 2);
+  bottom: calc(var(--sp-1) / 2);
+  background: var(--c-marker);
+}
+.filters {
+  display: flex;
+  gap: var(--sp-2);
+  flex-wrap: wrap;
+}
+.files {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(var(--sz-file-min), 1fr));
+  gap: var(--sp-30) var(--sp-22);
+}
+
+/* 按进化链分组：每条链一行，卡片之间放楷体箭头 */
+.chains {
+  display: flex;
+  flex-direction: column;
+  gap: var(--sp-30);
+}
+.chain {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--sp-2) var(--sp-3);
+}
+.chainItem {
+  width: var(--sz-file-min);
+}
+.arrow {
   font-family: var(--font-hand);
+  color: var(--c-pen);
   font-size: var(--fs-lg);
-  color: var(--c-ink-3);
-  text-align: center;
-  padding: 48px 0;
+}
+
+@media (max-width: 768px) {
+  .files {
+    grid-template-columns: 1fr 1fr;
+    gap: var(--sp-5) var(--sp-3);
+  }
+  .bar {
+    width: var(--sz-progress-bar-sm);
+  }
+  .chainItem {
+    width: calc(50% - var(--sp-5));
+  }
 }

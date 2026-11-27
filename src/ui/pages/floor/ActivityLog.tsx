@@ -1,5 +1,5 @@
 import { formatClockSec } from '../../../core/time';
-import type { LogEntry } from '../../../state/game-store';
+import type { LogEntry } from '../../../core/save';
 import { cx } from '../../cx';
 import styles from './ActivityLog.module.css';
 

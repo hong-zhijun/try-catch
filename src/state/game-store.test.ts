@@ -1,9 +1,10 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { createGameClock, createManualClock } from '../core/clock';
 import { createRng } from '../core/rng';
-import { LOCATION_IDS } from '../core/world';
+import { createWorld, LOCATION_IDS } from '../core/world';
 import { COLLECTION_KEY } from './collection';
-import { createGameStore, SAVE_KEY } from './game-store';
+import { createGameStore } from './game-store';
+import { LEGACY_COLLECTION_KEY, LEGACY_WORLD_KEY, SAVE_KEY } from './save-storage';
 import type { KeyValueStorage } from './storage';
 
 function at(month: number, day: number, hour: number, minute = 0): number {
@@ -28,60 +29,108 @@ function memoryStorage(): KeyValueStorage & { data: Map<string, string> } {
 }
 
 /** 用手动时钟（真实时间）和 1 倍速搭一个游戏状态。 */
-function setup(start: number, storage: KeyValueStorage = memoryStorage()) {
+function setup(
+  start: number,
+  storage: KeyValueStorage = memoryStorage(),
+  onSaveError?: () => void,
+) {
   const base = createManualClock(start);
   const clock = createGameClock(base);
-  const store = createGameStore({ clock, rng: createRng(12), storage });
+  const store = createGameStore({ clock, rng: createRng(12), storage, onSaveError });
   return { base, store, storage };
+}
+
+/** 读存储里的统一存档。 */
+function saved(storage: KeyValueStorage): Record<string, unknown> {
+  const raw = storage.get(SAVE_KEY);
+  expect(raw).not.toBeNull();
+  return JSON.parse(raw ?? '{}') as Record<string, unknown>;
 }
 
 afterEach(() => {
   vi.restoreAllMocks();
 });
 
-describe('游戏状态', () => {
-  it('tick 刷出遭遇，并把世界和日志写进存储（带版本号）', () => {
+describe('统一存档', () => {
+  it('新浏览器开局：Hello World 蛋已捕获，图鉴 1 / 34，第一次 tick 写入 tc.save', () => {
     const { store, storage } = setup(WED_0930);
-    store.getState().tick();
-    expect(store.getState().world.locations.workspace.encounter).not.toBeNull();
+    const state = store.getState();
 
-    const saved: unknown = JSON.parse(storage.get(SAVE_KEY) ?? 'null');
-    expect(saved).toMatchObject({ version: 1, world: { version: 1 } });
+    expect(state.save.collection).toHaveLength(1);
+    expect(state.save.collection[0]).toMatchObject({ creatureId: '030', level: 5, location: 'starter' });
+    expect(state.save.dex.caught).toEqual(['030']);
+    expect(storage.get(SAVE_KEY)).toBeNull();
+
+    store.getState().tick();
+    const raw = saved(storage);
+    expect(raw).toMatchObject({ version: 1, playerId: expect.any(String), updatedAt: WED_0930 });
+    expect(raw.collection).toHaveLength(1);
   });
 
-  it('快进 1 小时，未处理的遭遇离开，日志写 left: ??? @工位区，之后倒计时开始', () => {
+  it('tick 刷出遭遇，世界和日志都写进 tc.save', () => {
+    const { store, storage } = setup(WED_0930);
+    store.getState().tick();
+
+    expect(store.getState().save.world.locations.workspace.encounter).not.toBeNull();
+    const raw = saved(storage);
+    expect(raw.world).toMatchObject({ version: 1 });
+    expect(raw.log).toEqual(store.getState().save.log);
+  });
+
+  it('快进 1 小时，未处理的遭遇离开，日志写 left: ??? @工位区', () => {
     const { store } = setup(WED_0930);
     store.getState().tick();
     store.getState().debug.advance(60 * MIN);
 
     const state = store.getState();
-    expect(state.log.some((e) => e.text === 'left: ??? @工位区' && e.tone === 'plain')).toBe(true);
-    const workspace = state.world.locations.workspace;
+    expect(state.save.log.some((e) => e.text === 'left: ??? @工位区' && e.tone === 'plain')).toBe(
+      true,
+    );
+    const workspace = state.save.world.locations.workspace;
     expect(workspace.encounter).toBeNull();
     expect(workspace.nextRefreshAt).toBe(WED_0930 + 60 * MIN + 10 * MIN);
   });
 
-  it('刷新页面（重新创建状态）后，遭遇和倒计时都还在', () => {
+  it('刷新页面（重新创建状态）后，世界、日志、收集都还在', () => {
     const storage = memoryStorage();
     const first = setup(WED_0930, storage);
     first.store.getState().tick();
-    const before = first.store.getState().world;
+    const before = first.store.getState().save;
 
     const reopened = setup(WED_0930 + 5 * MIN, storage);
-    expect(reopened.store.getState().world).toEqual(before);
+    expect(reopened.store.getState().save.world).toEqual(before.world);
+    expect(reopened.store.getState().save.collection).toEqual(before.collection);
+    expect(reopened.store.getState().save.log).toEqual(before.log);
   });
 
-  it('存档损坏时从新世界开始，不报错', () => {
+  it('存档损坏时从新存档开始，不报错', () => {
     const storage = memoryStorage();
     storage.set(SAVE_KEY, '{不是 JSON');
     const { store } = setup(WED_0930, storage);
-    const workspace = store.getState().world.locations.workspace;
-    expect(workspace).toEqual({ encounter: null, nextRefreshAt: WED_0930, empty: false });
-    expect(store.getState().log).toEqual([]);
+    const state = store.getState();
+    expect(state.save.world.locations.workspace).toEqual({
+      encounter: null,
+      nextRefreshAt: WED_0930,
+      empty: false,
+    });
+    expect(state.save.collection).toHaveLength(1);
+    expect(state.save.log).toEqual([]);
   });
 
-  it('存档写失败时游戏照常运行，只打印警告', () => {
+  it('每次变化更新 updatedAt', () => {
+    const { store } = setup(WED_0930);
+    store.getState().tick();
+    expect(store.getState().save.updatedAt).toBe(WED_0930);
+
+    store.getState().debug.advance(MIN);
+    expect(store.getState().save.updatedAt).toBe(WED_0930 + MIN);
+  });
+});
+
+describe('存档写入失败', () => {
+  it('游戏照常运行，同一错误 10 秒内只报一次', () => {
     const warn = vi.spyOn(console, 'warn').mockImplementation(() => undefined);
+    const onSaveError = vi.fn();
     const failing: KeyValueStorage = {
       get: () => null,
       set: () => {
@@ -89,37 +138,97 @@ describe('游戏状态', () => {
       },
       remove: () => undefined,
     };
-    const { store } = setup(WED_0930, failing);
+    const { store } = setup(WED_0930, failing, onSaveError);
+
     expect(() => store.getState().tick()).not.toThrow();
-    expect(store.getState().world.locations.workspace.encounter).not.toBeNull();
+    expect(store.getState().save.world.locations.workspace.encounter).not.toBeNull();
+    expect(onSaveError).toHaveBeenCalledTimes(1);
     expect(warn).toHaveBeenCalled();
+
+    store.getState().tick();
+    expect(onSaveError).toHaveBeenCalledTimes(1);
+
+    store.getState().debug.advance(10 * MIN);
+    expect(onSaveError).toHaveBeenCalledTimes(2);
+  });
+});
+
+describe('M1/M2 旧键迁移', () => {
+  it('旧世界、日志、收集并进 tc.save，旧键被删除', () => {
+    const storage = memoryStorage();
+    const world = createWorld(WED_0930);
+    world.locations.pantry.nextRefreshAt = WED_0930 + 5 * MIN;
+    storage.set(
+      LEGACY_WORLD_KEY,
+      JSON.stringify({
+        version: 1,
+        world,
+        log: [{ at: WED_0930 - MIN, text: 'caught: 警告虫 @工位区', tone: 'ok' }],
+      }),
+    );
+    storage.set(
+      LEGACY_COLLECTION_KEY,
+      JSON.stringify({
+        version: 1,
+        items: [
+          {
+            uid: 'aaaaaaaaaaaa',
+            creatureId: '001',
+            level: 3,
+            traits: { indent: 'space', schedule: 'early', editor: 'Vim' },
+            shiny: false,
+            caughtAt: WED_0930 - 30 * MIN,
+            location: 'workspace',
+          },
+        ],
+      }),
+    );
+
+    const { store } = setup(WED_0930, storage);
+    const save = store.getState().save;
+
+    expect(save.world.locations.pantry.nextRefreshAt).toBe(WED_0930 + 5 * MIN);
+    expect(save.log[0]).toMatchObject({ text: 'caught: 警告虫 @工位区' });
+    expect(save.collection).toHaveLength(2);
+    expect(save.collection[1]).toMatchObject({
+      uid: 'aaaaaaaaaaaa',
+      creatureId: '001',
+      exp: 0,
+      stage: 'alpha',
+      location: 'workspace',
+    });
+    expect(save.dex.seen).toEqual(['001', '030']);
+    expect(save.dex.caught).toEqual(['001', '030']);
+
+    expect(storage.get(LEGACY_WORLD_KEY)).toBeNull();
+    expect(storage.get(LEGACY_COLLECTION_KEY)).toBeNull();
+    expect(saved(storage).collection).toHaveLength(2);
   });
 
-  it('清空遭遇：所有地点的遭遇结束，清空不写日志', () => {
-    const { store } = setup(WED_0930);
-    store.getState().tick();
-    const logBefore = store.getState().log.length;
-    store.getState().debug.clearEncounters();
-    for (const loc of LOCATION_IDS) {
-      expect(store.getState().world.locations[loc].encounter).toBeNull();
-    }
-    expect(store.getState().log).toHaveLength(logBefore);
-  });
+  it('只有旧收集也能迁移，旧键被删除', () => {
+    const storage = memoryStorage();
+    storage.set(
+      COLLECTION_KEY,
+      JSON.stringify({
+        version: 1,
+        items: [
+          {
+            uid: 'bbbbbbbbbbbb',
+            creatureId: '026',
+            level: 8,
+            traits: { indent: 'tab', schedule: 'night', editor: 'Emacs' },
+            shiny: true,
+            caughtAt: WED_0930 - 10 * MIN,
+            location: 'pantry',
+          },
+        ],
+      }),
+    );
 
-  it('强制刷出：指定地点换成指定精灵，不检查时段', () => {
-    const { store } = setup(WED_0930);
-    store.getState().tick();
-    store.getState().debug.forceSpawn('pantry', '033');
-    expect(store.getState().world.locations.pantry.encounter?.creatureId).toBe('033');
-  });
-
-  it('日志最多 20 条', () => {
-    const { store } = setup(WED_0930);
-    store.getState().tick();
-    for (let i = 0; i < 12; i++) {
-      store.getState().debug.advance(60 * MIN);
-    }
-    expect(store.getState().log.length).toBe(20);
+    const { store } = setup(WED_0930, storage);
+    expect(store.getState().save.collection).toHaveLength(2);
+    expect(store.getState().save.dex.caught).toEqual(['026', '030']);
+    expect(storage.get(LEGACY_COLLECTION_KEY)).toBeNull();
   });
 });
 
@@ -132,89 +241,163 @@ describe('捕捉与收集', () => {
     return context;
   }
 
-  it('抓到：生成个体、写入 tc.collection.v1、日志 caught、遭遇结束', () => {
+  it('抓到：个体写进存档和图鉴，日志 caught，遭遇结束', () => {
     const { store, storage } = withEncounter();
-    const before = store.getState().world.locations.workspace.encounter;
+    const before = store.getState().save.world.locations.workspace.encounter;
     expect(before).not.toBeNull();
 
     expect(store.getState().attempt('workspace', true)).toBe('caught');
 
     const state = store.getState();
-    expect(state.collection).toHaveLength(1);
-    expect(state.collection[0]).toMatchObject({
+    expect(state.save.collection).toHaveLength(2);
+    expect(state.save.collection[1]).toMatchObject({
       creatureId: '001',
       level: before?.level,
+      exp: 0,
+      stage: 'alpha',
       shiny: before?.shiny,
       traits: before?.traits,
       caughtAt: WED_0930,
       location: 'workspace',
     });
-    expect(state.log[0]).toMatchObject({ text: 'caught: 警告虫 @工位区', tone: 'ok' });
-    expect(state.world.locations.workspace.encounter).toBeNull();
-    expect(state.world.locations.workspace.nextRefreshAt).toBe(WED_0930 + 10 * MIN);
+    expect(state.save.dex.seen).toContain('001');
+    expect(state.save.dex.caught).toContain('001');
+    expect(state.save.log[0]).toMatchObject({ text: 'caught: 警告虫 @工位区', tone: 'ok' });
+    expect(state.save.world.locations.workspace.encounter).toBeNull();
+    expect(state.save.world.locations.workspace.nextRefreshAt).toBe(WED_0930 + 10 * MIN);
+    expect(state.save.events.at(-1)).toMatchObject({
+      type: 'caught',
+      creatureId: '001',
+      shiny: before?.shiny,
+      location: 'workspace',
+    });
 
-    const saved: unknown = JSON.parse(storage.get(COLLECTION_KEY) ?? 'null');
-    expect(saved).toMatchObject({ version: 1, items: [{ creatureId: '001' }] });
+    expect(saved(storage).collection).toHaveLength(2);
+    expect(storage.get(COLLECTION_KEY)).toBeNull();
   });
 
   it('没中：只减剩余次数，遭遇还在，不写日志', () => {
     const { store } = withEncounter();
-    const logBefore = store.getState().log.length;
+    const logBefore = store.getState().save.log.length;
 
     expect(store.getState().attempt('workspace', false)).toBe('miss');
 
     const state = store.getState();
-    expect(state.world.locations.workspace.encounter?.attemptsLeft).toBe(2);
-    expect(state.collection).toHaveLength(0);
-    expect(state.log).toHaveLength(logBefore);
+    expect(state.save.world.locations.workspace.encounter?.attemptsLeft).toBe(2);
+    expect(state.save.collection).toHaveLength(1);
+    expect(state.save.log).toHaveLength(logBefore);
+    expect(state.save.events).toHaveLength(0);
   });
 
-  it('三次没中：精灵逃跑，日志 escaped，遭遇结束', () => {
+  it('三次没中：精灵逃跑，日志 escaped，事件流水写入', () => {
     const { store } = withEncounter();
     expect(store.getState().attempt('workspace', false)).toBe('miss');
     expect(store.getState().attempt('workspace', false)).toBe('miss');
     expect(store.getState().attempt('workspace', false)).toBe('escaped');
 
     const state = store.getState();
-    expect(state.log[0]).toMatchObject({ text: 'escaped: 警告虫 @工位区', tone: 'bad' });
-    expect(state.world.locations.workspace.encounter).toBeNull();
-    expect(state.collection).toHaveLength(0);
+    expect(state.save.log[0]).toMatchObject({ text: 'escaped: 警告虫 @工位区', tone: 'bad' });
+    expect(state.save.world.locations.workspace.encounter).toBeNull();
+    expect(state.save.collection).toHaveLength(1);
+    expect(state.save.events.at(-1)).toMatchObject({ type: 'escaped', creatureId: '001' });
   });
 
-  it('放走：日志 released，遭遇结束', () => {
+  it('放走：日志 released，事件流水写入', () => {
     const { store } = withEncounter();
     store.getState().release('workspace');
 
     const state = store.getState();
-    expect(state.log[0]).toMatchObject({ text: 'released: 警告虫 @工位区', tone: 'bad' });
-    expect(state.world.locations.workspace.encounter).toBeNull();
-    expect(state.world.locations.workspace.nextRefreshAt).toBe(WED_0930 + 10 * MIN);
+    expect(state.save.log[0]).toMatchObject({ text: 'released: 警告虫 @工位区', tone: 'bad' });
+    expect(state.save.world.locations.workspace.encounter).toBeNull();
+    expect(state.save.events.at(-1)).toMatchObject({ type: 'released', creatureId: '001' });
   });
 
   it('没有遭遇时尝试和放走都不改变状态', () => {
     const { store } = setup(WED_0930);
-    const before = store.getState();
-    expect(before.attempt('pantry', true)).toBe('miss');
-    before.release('pantry');
-    expect(store.getState().world).toBe(before.world);
-    expect(store.getState().collection).toHaveLength(0);
+    const before = store.getState().save;
+    expect(store.getState().attempt('pantry', true)).toBe('miss');
+    store.getState().release('pantry');
+    expect(store.getState().save).toBe(before);
+    expect(store.getState().save.collection).toHaveLength(1);
   });
 
-  it('收集列表刷新页面后还在', () => {
-    const storage = memoryStorage();
-    const first = withEncounter(WED_0930, storage);
-    first.store.getState().attempt('workspace', true);
-    const uid = first.store.getState().collection[0].uid;
+  it('markSeen 记录遇到，已经记过时不重复写', () => {
+    const { store } = setup(WED_0930);
+    store.getState().markSeen('001');
+    expect(store.getState().save.dex.seen).toEqual(['001', '030']);
+    expect(store.getState().save.dex.caught).toEqual(['030']);
 
-    const reopened = setup(WED_0930 + 1 * MIN, storage);
-    expect(reopened.store.getState().collection).toHaveLength(1);
-    expect(reopened.store.getState().collection[0].uid).toBe(uid);
+    const seen = store.getState().save;
+    store.getState().markSeen('001');
+    expect(store.getState().save).toBe(seen);
   });
 
-  it('收集列表存档损坏时按空列表处理', () => {
-    const storage = memoryStorage();
-    storage.set(COLLECTION_KEY, '{不是 JSON');
-    const { store } = setup(WED_0930, storage);
-    expect(store.getState().collection).toEqual([]);
+  it('清空遭遇：所有地点的遭遇结束，不写日志', () => {
+    const { store } = setup(WED_0930);
+    store.getState().tick();
+    const logBefore = store.getState().save.log.length;
+    store.getState().debug.clearEncounters();
+    for (const loc of LOCATION_IDS) {
+      expect(store.getState().save.world.locations[loc].encounter).toBeNull();
+    }
+    expect(store.getState().save.log).toHaveLength(logBefore);
+  });
+
+  it('强制刷出：指定地点换成指定精灵，不检查时段', () => {
+    const { store } = setup(WED_0930);
+    store.getState().tick();
+    store.getState().debug.forceSpawn('pantry', '033');
+    expect(store.getState().save.world.locations.pantry.encounter?.creatureId).toBe('033');
+  });
+
+  it('日志最多 20 条', () => {
+    const { store } = setup(WED_0930);
+    store.getState().tick();
+    for (let i = 0; i < 12; i++) {
+      store.getState().debug.advance(60 * MIN);
+    }
+    expect(store.getState().save.log.length).toBe(20);
+  });
+});
+
+describe('闪光与重置', () => {
+  it('下一只闪光：强制刷出用掉开关，遭遇为闪光', () => {
+    const { store } = setup(WED_0930);
+    store.getState().debug.setNextShiny(true);
+    store.getState().debug.forceSpawn('workspace', '001');
+
+    expect(store.getState().nextShiny).toBe(false);
+    expect(store.getState().save.world.locations.workspace.encounter?.shiny).toBe(true);
+  });
+
+  it('下一只闪光：自然刷新只用一次，本轮其他遭遇不是闪光', () => {
+    const { store } = setup(WED_0930);
+    store.getState().debug.setNextShiny(true);
+    store.getState().tick();
+
+    const encounters = LOCATION_IDS.map(
+      (loc) => store.getState().save.world.locations[loc].encounter,
+    ).filter((encounter) => encounter !== null);
+    expect(encounters.filter((encounter) => encounter.shiny)).toHaveLength(1);
+    expect(store.getState().nextShiny).toBe(false);
+  });
+
+  it('重置存档回到初始状态并写入 tc.save', () => {
+    const { store, storage } = setup(WED_0930);
+    store.getState().tick();
+    store.getState().debug.forceSpawn('workspace', '001');
+    store.getState().attempt('workspace', true);
+    store.getState().debug.setNextShiny(true);
+
+    store.getState().debug.resetSave();
+
+    const state = store.getState();
+    expect(state.nextShiny).toBe(false);
+    expect(state.save.collection).toHaveLength(1);
+    expect(state.save.collection[0].location).toBe('starter');
+    expect(state.save.dex).toEqual({ seen: ['030'], caught: ['030'] });
+    expect(state.save.log).toEqual([]);
+    expect(state.save.events).toEqual([]);
+    expect(saved(storage).collection).toHaveLength(1);
   });
 });

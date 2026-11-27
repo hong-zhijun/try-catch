@@ -11,9 +11,9 @@ import { buildRoomStatuses } from './room-status';
 
 /** 楼层页：平面图（电脑）或地点登记表（手机），下方是动态日志。 */
 export function FloorPage() {
-  const world = useGame((s) => s.world);
+  const world = useGame((s) => s.save.world);
   const now = useGame((s) => s.now);
-  const log = useGame((s) => s.log);
+  const log = useGame((s) => s.save.log);
   const toast = useToast();
 
   const rooms = buildRoomStatuses(world, now);

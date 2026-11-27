@@ -4,7 +4,7 @@ import { locations } from '../data/locations';
 import type { LocationId } from '../data/types';
 import type { KeyValueStorage } from './storage';
 
-/** 一只抓到的个体。M3 会把这里并进统一存档。 */
+/** M2 的个体结构。M3 起只用于把旧键迁移进统一存档，不再写入。 */
 export interface CaughtIndividual {
   uid: string;
   creatureId: string;
@@ -15,10 +15,10 @@ export interface CaughtIndividual {
   location: LocationId;
 }
 
-/** 收集列表的存档键，带版本号。 */
+/** M2 收集列表的存档键，带版本号。M3 起只读，用来迁移。 */
 export const COLLECTION_KEY = 'tc.collection.v1';
 
-/** 读收集列表。没有存档或解析失败都按空列表处理。 */
+/** 读 M2 收集列表。没有存档或解析失败都按空列表处理。 */
 export function loadCollection(storage: KeyValueStorage): CaughtIndividual[] {
   const raw = storage.get(COLLECTION_KEY);
   if (raw === null) {
@@ -32,15 +32,6 @@ export function loadCollection(storage: KeyValueStorage): CaughtIndividual[] {
     return parseCollection(data.items) ?? [];
   } catch {
     return [];
-  }
-}
-
-/** 写收集列表。写失败只打印警告，游戏照常运行。 */
-export function saveCollection(storage: KeyValueStorage, items: CaughtIndividual[]): void {
-  try {
-    storage.set(COLLECTION_KEY, JSON.stringify({ version: 1, items }));
-  } catch (error) {
-    console.warn('收集列表写入失败', error);
   }
 }
 

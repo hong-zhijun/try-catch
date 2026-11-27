@@ -4,6 +4,9 @@ import { locations } from '../../data/locations';
 import type { LocationId } from '../../data/types';
 import { formatClock, formatClockSec, localParts, parseLocalDateTime } from '../../core/time';
 import { gameClock, useGame } from '../../state/game-store';
+import { Button } from '../components/Button';
+import { Modal } from '../components/Modal';
+import { useToast } from '../components/toast/useToast';
 import { cx } from '../cx';
 import styles from './DebugPanel.module.css';
 
@@ -39,15 +42,21 @@ export function DebugPanel() {
 
 function Panel() {
   const now = useGame((s) => s.now);
+  const nextShiny = useGame((s) => s.nextShiny);
   const debug = useGame((s) => s.debug);
+  const toast = useToast();
   // 时间输入框：没有编辑时跟随游戏时间，编辑后保留输入，点 set 或做其他动作后回到跟随
   const [draft, setDraft] = useState<string | null>(null);
   const [place, setPlace] = useState<LocationId>('workspace');
   const [creatureId, setCreatureId] = useState(creatures[0].id);
+  const [resetOpen, setResetOpen] = useState(false);
 
   const speed = gameClock.getSpeed();
   const timeValue = draft ?? `${localParts(now).date}T${formatClock(now)}`;
   const placeList = Object.values(locations);
+  const [year, month, day] = localParts(now).date.split('-').map(Number);
+  const docNo = `捕字〔${year}〕1 号`;
+  const dateText = `${year} 年 ${month} 月 ${day} 日`;
 
   /** 执行一个调试动作，之后时间输入框跟随游戏时间。 */
   const act = (run: () => void) => () => {
@@ -62,6 +71,12 @@ function Panel() {
     }
     debug.setTime(ms);
     setDraft(null);
+  };
+
+  const confirmReset = () => {
+    debug.resetSave();
+    setResetOpen(false);
+    toast({ type: 'success', title: '存档已重置', text: '回到开局状态。' });
   };
 
   return (
@@ -136,10 +151,41 @@ function Panel() {
       </div>
 
       <div className={styles.row}>
+        <button
+          type="button"
+          className={nextShiny ? styles.on : styles.warn}
+          onClick={act(() => debug.setNextShiny(!nextShiny))}
+        >
+          next shiny: {nextShiny ? 'on' : 'off'}
+        </button>
         <button type="button" className={styles.warn} onClick={act(() => debug.clearEncounters())}>
           clear encounters
         </button>
+        <button type="button" className={styles.danger} onClick={() => setResetOpen(true)}>
+          reset save
+        </button>
       </div>
+
+      <Modal
+        open={resetOpen}
+        onClose={() => setResetOpen(false)}
+        variant="notice"
+        title="关于重置存档的通知"
+        docNo={docNo}
+        signer="捕获登记处"
+        date={dateText}
+        footer={
+          <>
+            <Button onClick={() => setResetOpen(false)}>取消</Button>
+            <Button variant="primary" onClick={confirmReset}>
+              重置存档
+            </Button>
+          </>
+        }
+      >
+        <p>重置后，图鉴、已捕获的全部精灵和捕获记录都会被清空，无法恢复。</p>
+        <p>确认重置的，请点击「重置存档」。</p>
+      </Modal>
     </aside>
   );
 }

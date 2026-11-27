@@ -1,0 +1,208 @@
+/* 样张 4：精灵详情（履历表），含手机端表格改上下排的规则。 */
+.back {
+  font-family: var(--font-title);
+  font-weight: 900;
+  color: var(--c-ink);
+  text-decoration: none;
+  min-height: var(--touch);
+  display: inline-flex;
+  align-items: center;
+  margin-bottom: var(--sp-3);
+}
+.resume {
+  background: var(--c-sheet);
+  box-shadow: var(--shadow-paper);
+  padding: var(--sp-28);
+}
+.resume h2 {
+  margin: 0 0 var(--sp-18);
+  text-align: center;
+  font-family: var(--font-title);
+  font-weight: 900;
+  font-size: var(--fs-24);
+  letter-spacing: 0.5em;
+  text-indent: 0.5em;
+}
+.rtable {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: var(--fs-md);
+}
+.rtable th,
+.rtable td {
+  border: 1.5px solid var(--c-ink);
+  padding: var(--sp-2) var(--sp-3);
+  vertical-align: middle;
+}
+.rtable th {
+  width: var(--sz-th-label);
+  font-family: var(--font-title);
+  font-weight: 700;
+  font-size: var(--fs-sm);
+  letter-spacing: 0.3em;
+  text-indent: 0.3em;
+  background: var(--c-th-head);
+}
+.name {
+  font-family: var(--font-title);
+  font-weight: 900;
+  font-size: var(--fs-lg);
+}
+.photo {
+  width: var(--sz-photo-cell);
+  text-align: center;
+  position: relative;
+}
+.clip {
+  top: calc(-1 * var(--sp-3));
+  left: var(--sp-18);
+}
+.photoArt {
+  width: var(--sz-photo-art);
+  margin: 0 auto;
+}
+.shinyNote {
+  display: block;
+  margin-top: var(--sp-2);
+  font-family: var(--font-hand);
+  font-size: var(--fs-15);
+  color: var(--c-pen);
+}
+.shinyMark {
+  color: var(--c-r-fatal);
+}
+.tags {
+  display: inline-flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: var(--sp-4);
+}
+.desc {
+  font-size: var(--fs-md);
+  line-height: 1.8;
+}
+.evo {
+  display: flex;
+  align-items: center;
+  gap: var(--sp-10);
+  flex-wrap: wrap;
+}
+.mini {
+  width: var(--sz-evo-mini);
+  flex: none;
+}
+.miniUnknown {
+  display: grid;
+  place-items: center;
+  width: 100%;
+  aspect-ratio: 1;
+  border: 2px solid var(--c-ink-3);
+  border-radius: 50%;
+  background: var(--c-sheet);
+  color: var(--c-ink-3);
+  font-family: var(--font-title);
+  font-size: var(--fs-17);
+}
+.arr {
+  font-family: var(--font-hand);
+  color: var(--c-pen);
+}
+
+/* 在职记录 */
+.owned {
+  margin-top: var(--sp-26);
+}
+.cap {
+  font-family: var(--font-title);
+  font-weight: 700;
+  font-size: var(--fs-13);
+  letter-spacing: 0.2em;
+  color: var(--c-ink-2);
+  margin: 0 0 var(--sp-10);
+}
+.owned table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: var(--fs-sm);
+  background: var(--c-sheet);
+}
+.owned th {
+  text-align: left;
+  font-family: var(--font-title);
+  font-weight: 700;
+  padding: var(--sp-2) var(--sp-10);
+  border-top: 2px solid var(--c-ink);
+  border-bottom: 1.5px solid var(--c-ink);
+}
+.owned td {
+  padding: var(--sp-9) var(--sp-10);
+  border-bottom: 1px solid var(--c-line);
+}
+.trait {
+  font-size: var(--fs-17);
+}
+.empty {
+  margin: 0;
+  font-family: var(--font-hand);
+  color: var(--c-ink-3);
+}
+
+@media (max-width: 768px) {
+  .resume {
+    padding: var(--sp-18) var(--sp-14);
+  }
+  .resume h2 {
+    font-size: var(--fs-lg);
+    letter-spacing: 0.3em;
+  }
+
+  /* 表格改成上下排：照片在最上面，然后是「标签 + 内容」两列 */
+  .rtable,
+  .rtable tbody,
+  .rtable tr,
+  .rtable th,
+  .rtable td {
+    display: block;
+    width: auto;
+  }
+  .rtable tr {
+    display: grid;
+    grid-template-columns: var(--sz-th-label-sm) 1fr;
+  }
+  .rtable .photo {
+    grid-column: 1 / -1;
+    order: -1;
+    padding: var(--sp-18);
+  }
+  .rtable th,
+  .rtable td {
+    border-width: 0 0 1px;
+    border-color: var(--c-line);
+  }
+  .rtable th {
+    text-align: left;
+    letter-spacing: 0.1em;
+    text-indent: 0;
+    background: none;
+    padding-left: 0;
+  }
+
+  /* 在职记录每只一块 */
+  .owned thead {
+    display: none;
+  }
+  .owned tr {
+    display: grid;
+    grid-template-columns: auto 1fr auto;
+    gap: calc(var(--sp-1) / 2) var(--sp-10);
+    padding: var(--sp-10) 0;
+    border-bottom: 1px solid var(--c-line);
+  }
+  .owned td {
+    border: 0;
+    padding: 0;
+  }
+  .owned td.when {
+    grid-column: 1 / -1;
+  }
+}

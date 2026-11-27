@@ -4,52 +4,53 @@ import { applyAttempt, type AttemptOutcome } from '../core/capture';
 import { createGameClock, createSystemClock, type GameClock } from '../core/clock';
 import { makeId } from '../core/individual';
 import { createRng, type Rng } from '../core/rng';
+import {
+  addCaught,
+  appendEvent,
+  LOG_LIMIT,
+  markSeen as markSeenInSave,
+  newSave,
+  type Individual,
+  type LogEntry,
+  type SaveEvent,
+  type SaveV1,
+} from '../core/save';
 import { displayInfo } from '../core/specials';
 import {
   LOCATION_IDS,
-  createWorld,
   endEncounter as endInWorld,
   forceSpawn as spawnInWorld,
-  isRecord,
-  parseWorld,
   replaceEncounter,
-  sanitizeWorld,
   tick as tickWorld,
   type Encounter,
   type EndReason,
   type WorldEvent,
-  type WorldState,
 } from '../core/world';
 import { locations } from '../data/locations';
 import type { LocationId } from '../data/types';
-import { loadCollection, saveCollection, type CaughtIndividual } from './collection';
+import { loadSave, writeSave } from './save-storage';
+import { notifySaveError } from './save-error';
 import { localStorageAdapter, type KeyValueStorage } from './storage';
 
-/** 存档键，带版本号。 */
-export const SAVE_KEY = 'tc.world.v1';
-const LOG_LIMIT = 20;
-
-export interface LogEntry {
-  at: number;
-  text: string;
-  tone: 'ok' | 'bad' | 'plain';
-}
+/** 同一条存档错误在这个间隔内只提示一次。 */
+const SAVE_ERROR_THROTTLE_MS = 10_000;
 
 export interface GameState {
   /** 游戏时间，每次 tick 更新。 */
   now: number;
-  world: WorldState;
-  /** 抓到的个体，按抓到的时间先后排列。 */
-  collection: CaughtIndividual[];
-  /** 最多 20 条，最新在前。 */
-  log: LogEntry[];
+  /** 统一存档：世界、日志、收集、图鉴、事件流水都在这里。 */
+  save: SaveV1;
+  /** 调试用：下一次生成的遭遇为闪光，用掉后自动关闭。 */
+  nextShiny: boolean;
   /** 用游戏时钟取当前时间，推进世界，写日志，存档。 */
   tick(): void;
   endEncounter(location: LocationId, reason: EndReason): void;
-  /** 一次捕捉尝试：更新遭遇；抓到则加入收集列表。返回本次结果。 */
+  /** 一次捕捉尝试：更新遭遇；抓到则加入存档。返回本次结果。 */
   attempt(location: LocationId, hit: boolean): AttemptOutcome;
   /** 放走这只精灵，结束遭遇。 */
   release(location: LocationId): void;
+  /** 记录图鉴的「遇到」。已经记过时什么也不做。 */
+  markSeen(creatureId: string): void;
   debug: {
     setTime(ms: number): void;
     advance(ms: number): void;
@@ -57,6 +58,8 @@ export interface GameState {
     resetClock(): void;
     forceSpawn(location: LocationId, creatureId: string): void;
     clearEncounters(): void;
+    setNextShiny(on: boolean): void;
+    resetSave(): void;
   };
 }
 
@@ -64,46 +67,88 @@ export interface GameStoreDeps {
   clock: GameClock;
   rng: Rng;
   storage: KeyValueStorage;
+  /** 存档写入失败时的通知，界面用它弹 Toast。 */
+  onSaveError?: () => void;
 }
 
 /** 创建游戏状态。时钟、随机数、存储都由参数注入，测试里可以换成假的。 */
 export function createGameStore(deps: GameStoreDeps): StoreApi<GameState> {
-  const { clock, rng, storage } = deps;
-  const saved = loadSave(storage, clock.now());
-  const savedCollection = loadCollection(storage);
+  const { clock, rng, storage, onSaveError } = deps;
+  let lastSaveErrorAt: number | null = null;
+
+  const reportSaveError = (at: number): void => {
+    if (lastSaveErrorAt !== null && Math.abs(at - lastSaveErrorAt) < SAVE_ERROR_THROTTLE_MS) {
+      return;
+    }
+    lastSaveErrorAt = at;
+    onSaveError?.();
+  };
+
+  const loaded = loadSave(storage, clock.now(), rng, () => reportSaveError(clock.now()));
 
   return createStore<GameState>()((set, get) => {
+    const persist = (save: SaveV1): void => {
+      try {
+        writeSave(storage, save);
+      } catch (error) {
+        console.warn('存档写入失败', error);
+        reportSaveError(save.updatedAt);
+      }
+    };
+
+    /** 用一个新存档替换当前存档，更新 updatedAt 并写入。 */
+    const replaceSave = (next: SaveV1, now: number): void => {
+      const save = { ...next, updatedAt: now };
+      set({ now, save });
+      persist(save);
+    };
+
+    /** 合并一处改动，日志按「本次新增在前」排列，并写入。 */
     const commit = (
-      world: WorldState,
-      events: WorldEvent[],
+      patch: Partial<Pick<SaveV1, 'world' | 'collection' | 'dex' | 'events'>>,
       now: number,
       extraLog: LogEntry[] = [],
     ): void => {
-      const log = [...extraLog, ...eventsToLog(events), ...get().log].slice(0, LOG_LIMIT);
-      set({ now, world, log });
-      writeSave(storage, world, log);
+      const prev = get().save;
+      const log = [...extraLog, ...prev.log].slice(0, LOG_LIMIT);
+      replaceSave({ ...prev, ...patch, log }, now);
     };
 
     const runTick = (): void => {
       const now = clock.now();
-      const result = tickWorld(get().world, now, rng);
-      commit(result.world, result.events, now);
+      const current = get().save;
+      const result = tickWorld(current.world, now, rng);
+      let world = result.world;
+      let nextShiny = get().nextShiny;
+
+      // 「下一只闪光」：本轮自然刷新出的第一只改为闪光，然后自动关闭。
+      if (nextShiny) {
+        const spawned = result.events.find((event) => event.type === 'spawn');
+        const encounter = spawned === undefined ? null : world.locations[spawned.location].encounter;
+        if (spawned !== undefined && encounter !== null) {
+          world = replaceEncounter(world, spawned.location, { ...encounter, shiny: true });
+          nextShiny = false;
+          set({ nextShiny });
+        }
+      }
+
+      commit({ world }, now, eventsToLog(result.events));
     };
 
     return {
       now: clock.now(),
-      world: saved.world,
-      collection: savedCollection,
-      log: saved.log,
+      save: loaded.save,
+      nextShiny: false,
       tick: runTick,
       endEncounter(location, reason) {
         const now = clock.now();
-        const result = endInWorld(get().world, location, now, reason);
-        commit(result.world, result.events, now);
+        const result = endInWorld(get().save.world, location, now, reason);
+        commit({ world: result.world }, now, eventsToLog(result.events));
       },
       attempt(location, hit) {
         const now = clock.now();
-        const encounter = get().world.locations[location].encounter;
+        const save = get().save;
+        const encounter = save.world.locations[location].encounter;
         if (encounter === null) {
           // 页面停留期间遭遇被 tick 收走时，点击已经没有意义，按没中处理，什么也不改。
           return 'miss';
@@ -111,37 +156,83 @@ export function createGameStore(deps: GameStoreDeps): StoreApi<GameState> {
         const result = applyAttempt(encounter, hit);
 
         if (result.outcome === 'caught') {
-          const individual: CaughtIndividual = {
+          const individual: Individual = {
             uid: makeId(rng),
             creatureId: encounter.creatureId,
             level: encounter.level,
+            exp: 0,
+            stage: 'alpha',
             traits: encounter.traits,
             shiny: encounter.shiny,
             caughtAt: now,
             location,
           };
-          const collection = [...get().collection, individual];
-          set({ collection });
-          saveCollection(storage, collection);
-          const ended = endInWorld(get().world, location, now, 'caught');
-          commit(ended.world, ended.events, now, [outcomeLog('caught', encounter, now)]);
+          const withCaught = addCaught(save, individual);
+          const ended = endInWorld(withCaught.world, location, now, 'caught');
+          const event: SaveEvent = {
+            at: now,
+            type: 'caught',
+            creatureId: encounter.creatureId,
+            uid: individual.uid,
+            shiny: individual.shiny,
+            location,
+          };
+          commit(
+            {
+              world: ended.world,
+              collection: withCaught.collection,
+              dex: withCaught.dex,
+              events: appendEvent(save, event).events,
+            },
+            now,
+            [outcomeLog('caught', encounter, now)],
+          );
         } else if (result.outcome === 'escaped') {
-          const ended = endInWorld(get().world, location, now, 'escaped');
-          commit(ended.world, ended.events, now, [outcomeLog('escaped', encounter, now)]);
+          const ended = endInWorld(save.world, location, now, 'escaped');
+          const event: SaveEvent = {
+            at: now,
+            type: 'escaped',
+            creatureId: encounter.creatureId,
+            location,
+          };
+          commit(
+            { world: ended.world, events: appendEvent(save, event).events },
+            now,
+            [outcomeLog('escaped', encounter, now)],
+          );
         } else {
           // 失败一次：只更新剩余次数，遭遇留在原地。
-          commit(replaceEncounter(get().world, location, result.encounter), [], now);
+          commit({ world: replaceEncounter(save.world, location, result.encounter) }, now);
         }
         return result.outcome;
       },
       release(location) {
         const now = clock.now();
-        const encounter = get().world.locations[location].encounter;
+        const save = get().save;
+        const encounter = save.world.locations[location].encounter;
         if (encounter === null) {
           return;
         }
-        const ended = endInWorld(get().world, location, now, 'released');
-        commit(ended.world, ended.events, now, [outcomeLog('released', encounter, now)]);
+        const ended = endInWorld(save.world, location, now, 'released');
+        const event: SaveEvent = {
+          at: now,
+          type: 'released',
+          creatureId: encounter.creatureId,
+          location,
+        };
+        commit(
+          { world: ended.world, events: appendEvent(save, event).events },
+          now,
+          [outcomeLog('released', encounter, now)],
+        );
+      },
+      markSeen(creatureId) {
+        const save = get().save;
+        const next = markSeenInSave(save, creatureId);
+        if (next === save) {
+          return;
+        }
+        commit({ dex: next.dex }, clock.now());
       },
       debug: {
         setTime(ms) {
@@ -162,19 +253,35 @@ export function createGameStore(deps: GameStoreDeps): StoreApi<GameState> {
         },
         forceSpawn(location, creatureId) {
           const now = clock.now();
-          const result = spawnInWorld(get().world, location, creatureId, now, rng);
-          commit(result.world, result.events, now);
+          const shiny = get().nextShiny;
+          const result = spawnInWorld(
+            get().save.world,
+            location,
+            creatureId,
+            now,
+            rng,
+            shiny ? { shiny: true } : undefined,
+          );
+          if (shiny) {
+            set({ nextShiny: false });
+          }
+          commit({ world: result.world }, now);
         },
         clearEncounters() {
           const now = clock.now();
-          let world = get().world;
-          const events: WorldEvent[] = [];
+          let world = get().save.world;
           for (const location of LOCATION_IDS) {
-            const result = endInWorld(world, location, now, 'cleared');
-            world = result.world;
-            events.push(...result.events);
+            world = endInWorld(world, location, now, 'cleared').world;
           }
-          commit(world, events, now);
+          commit({ world }, now);
+        },
+        setNextShiny(on) {
+          set({ nextShiny: on });
+        },
+        resetSave() {
+          const now = clock.now();
+          set({ nextShiny: false });
+          replaceSave(newSave(now, rng), now);
         },
       },
     };
@@ -185,7 +292,12 @@ export function createGameStore(deps: GameStoreDeps): StoreApi<GameState> {
 export const gameClock = createGameClock(createSystemClock());
 export const rng = createRng();
 
-export const gameStore = createGameStore({ clock: gameClock, rng, storage: localStorageAdapter });
+export const gameStore = createGameStore({
+  clock: gameClock,
+  rng,
+  storage: localStorageAdapter,
+  onSaveError: notifySaveError,
+});
 
 /** 界面里取游戏状态的 hook，selector 与 zustand 相同。 */
 export function useGame<T>(selector: (state: GameState) => T): T {
@@ -197,7 +309,11 @@ function eventsToLog(events: WorldEvent[]): LogEntry[] {
 }
 
 /** 把一次尝试的结局写成日志。名称走 displayInfo，M4 隐藏名称时这里会跟着变。 */
-function outcomeLog(type: 'caught' | 'escaped' | 'released', encounter: Encounter, at: number): LogEntry {
+function outcomeLog(
+  type: 'caught' | 'escaped' | 'released',
+  encounter: Encounter,
+  at: number,
+): LogEntry {
   const place = locations[encounter.location].name;
   return {
     at,
@@ -206,7 +322,7 @@ function outcomeLog(type: 'caught' | 'escaped' | 'released', encounter: Encounte
   };
 }
 
-/** 事件 → 日志文案。刷出和空位不写日志；left 不暴露精灵名字。 */
+/** 事件 → 日志文案。刷出和空位不写日志；这三类结局由 attempt / release 写。 */
 function describeEvent(event: WorldEvent): LogEntry[] {
   const place = locations[event.location].name;
   switch (event.type) {
@@ -218,57 +334,9 @@ function describeEvent(event: WorldEvent): LogEntry[] {
     case 'caught':
     case 'escaped':
     case 'released':
-      // 这三类由 attempt / release 通过 displayInfo 写日志（见 outcomeLog），这里不重复写。
       return [];
     case 'cleared':
       // TODO(规则待定): 文档没写调试面板「清空遭遇」要不要写日志，这里先不写。
       return [];
-  }
-}
-
-/** 启动时读存档。读不到或解析失败，就从新世界开始。 */
-function loadSave(storage: KeyValueStorage, now: number): { world: WorldState; log: LogEntry[] } {
-  const fresh = { world: createWorld(now), log: [] };
-  const raw = storage.get(SAVE_KEY);
-  if (raw === null) {
-    return fresh;
-  }
-  try {
-    const data: unknown = JSON.parse(raw);
-    if (!isRecord(data) || data.version !== 1) {
-      return fresh;
-    }
-    const world = parseWorld(data.world);
-    if (world === null) {
-      return fresh;
-    }
-    return { world: sanitizeWorld(world, now), log: parseLog(data.log) };
-  } catch {
-    return fresh;
-  }
-}
-
-function parseLog(value: unknown): LogEntry[] {
-  if (!Array.isArray(value)) {
-    return [];
-  }
-  return value.filter(isLogEntry).slice(0, LOG_LIMIT);
-}
-
-function isLogEntry(value: unknown): value is LogEntry {
-  return (
-    isRecord(value) &&
-    typeof value.at === 'number' &&
-    typeof value.text === 'string' &&
-    (value.tone === 'ok' || value.tone === 'bad' || value.tone === 'plain')
-  );
-}
-
-/** 写存档。写失败只打印警告，游戏照常运行（M3 再接 Toast）。 */
-function writeSave(storage: KeyValueStorage, world: WorldState, log: LogEntry[]): void {
-  try {
-    storage.set(SAVE_KEY, JSON.stringify({ version: 1, world, log }));
-  } catch (error) {
-    console.warn('存档写入失败', error);
   }
 }

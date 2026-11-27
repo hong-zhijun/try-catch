@@ -61,9 +61,10 @@ const BACK_DELAY_MS = 1200;
  * 演出期间 store 里的遭遇已经结束时，仍保留最后一次的值显示。
  */
 export function EncounterPage({ location }: EncounterPageProps) {
-  const liveEncounter = useGame((s) => s.world.locations[location].encounter);
+  const liveEncounter = useGame((s) => s.save.world.locations[location].encounter);
   const attempt = useGame((s) => s.attempt);
   const release = useGame((s) => s.release);
+  const markSeen = useGame((s) => s.markSeen);
   const toast = useToast();
 
   const [encounter, setEncounter] = useState(liveEncounter);
@@ -115,6 +116,17 @@ export function EncounterPage({ location }: EncounterPageProps) {
     toast({ type: 'info', title: '这里已经没有动静了' });
     navigate('/');
   }, [liveEncounter, toast]);
+
+  // 精灵真正显示出来（名字不是未知、也没有隐身）时，记入图鉴「遇到」
+  useEffect(() => {
+    if (liveEncounter === null) {
+      return;
+    }
+    if (displayInfo(liveEncounter).unknown || isHidden(liveEncounter)) {
+      return;
+    }
+    markSeen(liveEncounter.creatureId);
+  }, [liveEncounter, markSeen]);
 
   /** 回到 ready：用最新一次遭遇重取捕捉参数，并生成新的显示判定区。 */
   const beginReady = useCallback((latest: Encounter) => {
@@ -186,7 +198,7 @@ export function EncounterPage({ location }: EncounterPageProps) {
       const hit = judge(pos, hitZone(aim.zone, encounter));
       const outcome = attempt(location, hit);
       // 失败时 store 里的遭遇换了（剩余次数减一），页面跟着换
-      const latest = gameStore.getState().world.locations[location].encounter;
+      const latest = gameStore.getState().save.world.locations[location].encounter;
       if (outcome === 'miss' && latest !== null) {
         setEncounter(latest);
       }
