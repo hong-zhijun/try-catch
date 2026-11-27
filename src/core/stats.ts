@@ -79,6 +79,17 @@ export function defaultLoadout(creatureId: string, level: number): string[] {
   return skillsKnownAt(creatureId, level).slice(-battleConfig.loadoutSize);
 }
 
+/**
+ * 新个体（抓到、开局赠送、迁移、换算）的技能字段：到这个等级为止学会的全部技能，出战带默认的 4 个（D17）。
+ * 所有新建个体都用它，不要各写一份。
+ */
+export function skillFieldsOf(
+  creatureId: string,
+  level: number,
+): { learned: string[]; loadout: string[] } {
+  return { learned: skillsKnownAt(creatureId, level), loadout: defaultLoadout(creatureId, level) };
+}
+
 /** 按 id 查技能，找不到抛错。 */
 export function findSkill(id: string): SkillDef {
   const skill = skills.find((s) => s.id === id);

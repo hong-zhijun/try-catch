@@ -2,11 +2,11 @@ import { describe, expect, it } from 'vitest';
 import { creatures } from '../data/creatures';
 import { dexStatus, evolutionChains, hasShiny } from './dex';
 import { createRng } from './rng';
-import { newSave, type SaveV1 } from './save';
+import { newSave, type SaveV2 } from './save';
 
 const NOW = new Date(2026, 10, 26, 11, 20).getTime();
 
-function withDex(seen: string[], caught: string[]): SaveV1 {
+function withDex(seen: string[], caught: string[]): SaveV2 {
   return { ...newSave(NOW, createRng(1)), dex: { seen, caught } };
 }
 
@@ -23,7 +23,7 @@ describe('hasShiny', () => {
   it('只要有闪光个体就为真', () => {
     const save = newSave(NOW, createRng(2));
     expect(hasShiny(save, '001')).toBe(false);
-    const withShiny: SaveV1 = {
+    const withShiny: SaveV2 = {
       ...save,
       collection: [
         ...save.collection,
@@ -37,6 +37,8 @@ describe('hasShiny', () => {
           shiny: true,
           caughtAt: NOW,
           location: 'workspace',
+          learned: ['common-poke'],
+          loadout: ['common-poke'],
         },
       ],
     };

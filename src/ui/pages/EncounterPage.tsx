@@ -18,6 +18,7 @@ import {
   isHidden,
   type CaptureParams,
 } from '../../core/specials';
+import type { GrowthReport } from '../../core/growth';
 import { findCreature } from '../../core/spawn';
 import { findSkill } from '../../core/stats';
 import type { Encounter } from '../../core/world';
@@ -32,7 +33,7 @@ import {
   type BattlePlayer,
 } from '../../game/scenes/EncounterScene';
 import { gameStore, rng, useGame } from '../../state/game-store';
-import { currentTeam } from '../../state/team';
+import { teamMembers } from '../../state/team';
 import { Badge } from '../components/Badge';
 import { Button } from '../components/Button';
 import { FighterBadge } from '../components/FighterBadge';
@@ -43,10 +44,17 @@ import { cx } from '../cx';
 import { navigate } from '../router';
 import { familyColor } from '../theme';
 import { BattleControls } from './encounter/BattleControls';
-import { formatBattleEvent, type BattleNames } from './encounter/battle-log';
+import { formatBattleEvent, formatGrowth, type BattleNames } from './encounter/battle-log';
 import { canSwitch, hpAfterEvent, hpViewOf, type HpView } from './encounter/battle-view';
+import { EvolutionDialog } from './encounter/EvolutionDialog';
 import { SwitchDialog, type SwitchMember } from './encounter/SwitchDialog';
 import styles from './EncounterPage.module.css';
+
+/** 战斗开始时这只我方精灵的显示名（结算时进化还没发生，名字是战斗里的那个形态）。 */
+function nameOfMember(state: BattleState, uid: string): string {
+  const fighter = state.player.find((member) => member.uid === uid);
+  return fighter === undefined ? '' : findCreature(fighter.creatureId).name;
+}
 
 export interface EncounterPageProps {
   location: LocationId;
@@ -87,7 +95,7 @@ export function EncounterPage({ location }: EncounterPageProps) {
   const liveEncounter = useGame((s) => s.save.world.locations[location].encounter);
   const now = useGame((s) => s.now);
   const caughtIds = useGame((s) => s.save.dex.caught);
-  const teamSize = useGame((s) => currentTeam(s.save).length);
+  const teamSize = useGame((s) => s.save.team.length);
   const attempt = useGame((s) => s.attempt);
   const release = useGame((s) => s.release);
   const markSeen = useGame((s) => s.markSeen);
@@ -114,6 +122,8 @@ export function EncounterPage({ location }: EncounterPageProps) {
   const [battleLog, setBattleLog] = useState<string[]>([]);
   const [fleeOpen, setFleeOpen] = useState(false);
   const [switchOpen, setSwitchOpen] = useState(false);
+  /** 这场战斗里进化的个体，依次弹进化窗口；全部关掉后回楼层。 */
+  const [evolutions, setEvolutions] = useState<GrowthReport[]>([]);
   /** 剩余次数只保留一份：永远取最新一次读到的遭遇。 */
   const attemptsLeft = encounter?.attemptsLeft ?? 0;
 
@@ -435,7 +445,7 @@ export function EncounterPage({ location }: EncounterPageProps) {
     if (hidden || busyRef.current) {
       return;
     }
-    const team = currentTeam(gameStore.getState().save);
+    const team = teamMembers(gameStore.getState().save);
     if (team.length === 0) {
       return;
     }
@@ -652,13 +662,45 @@ export function EncounterPage({ location }: EncounterPageProps) {
     }
     updateBattle(state);
     setHpView(hpViewOf(state));
-    finishBattle(location, outcome);
+    // 成长（经验、升级、学技能、进化）在 store 里结算，这里只把结果写进遭遇弹窗的日志
+    const reports = finishBattle(location, outcome, state);
+    const lines = reports.flatMap((report) =>
+      formatGrowth(report, nameOfMember(state, report.uid)),
+    );
+    if (lines.length > 0) {
+      setBattleLog((prev) => [...prev, ...lines]);
+    }
+    const evolved = reports.filter((report) => report.evolvedTo !== null);
+    if (evolved.length > 0) {
+      // 有进化：先弹进化窗口，全部关掉之后才回楼层（见 closeEvolution）
+      setEvolutions(evolved);
+      return;
+    }
+    // TODO(规则待定): 只升级、没有进化时没有可以「等弹窗关闭」的窗口，这里仍是 1.2 秒后回楼层，升级的日志行可能来不及看。
     timerRef.current = window.setTimeout(() => {
       if (aliveRef.current) {
         navigate('/');
       }
     }, BACK_DELAY_MS);
   };
+
+  /** 进化窗口关掉一个：还有就接着弹下一个，全部关完回楼层。 */
+  const closeEvolution = () => {
+    const rest = evolutions.slice(1);
+    setEvolutions(rest);
+    if (rest.length === 0 && aliveRef.current) {
+      navigate('/');
+    }
+  };
+
+  /** 正在弹的进化窗口：只看第一个，关掉后下一个顶上来。 */
+  const evolving = evolutions[0];
+  const evolvingShiny =
+    evolving === undefined
+      ? false
+      : gameStore
+          .getState()
+          .save.collection.some((item) => item.uid === evolving.uid && item.shiny);
 
   const activeSkills = activeFighter === null ? [] : activeFighter.skills.map((id) => findSkill(id));
   const switchMembers: SwitchMember[] =
@@ -819,6 +861,14 @@ export function EncounterPage({ location }: EncounterPageProps) {
         onClose={closeSwitch}
         onPick={pickMember}
       />
+      {evolving !== undefined && evolving.evolvedFrom !== null && evolving.evolvedTo !== null && (
+        <EvolutionDialog
+          from={evolving.evolvedFrom}
+          to={evolving.evolvedTo}
+          shiny={evolvingShiny}
+          onClose={closeEvolution}
+        />
+      )}
     </>
   );
 }

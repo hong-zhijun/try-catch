@@ -43,7 +43,12 @@ export const creatures: CreatureDef[] = [
     habitats: [{ location: 'workspace', windows: [{ start: '00:00', end: '24:00' }] }],
     wild: true,
     weight: 1,
-    evolution: { from: '002', level: 36, note: '周五下午赢一场战斗' },
+    evolution: {
+      from: '002',
+      level: 36,
+      note: '周五下午赢一场战斗',
+      winWindow: { start: '12:00', end: '19:00', days: [5] },
+    },
     mechanicNote: '出场时全场响起警报，双方速度下降',
   },
   {
@@ -364,7 +369,12 @@ export const creatures: CreatureDef[] = [
     habitats: [{ location: 'pantry', windows: [{ start: '09:00', end: '10:00' }] }],
     wild: true,
     weight: 1,
-    evolution: { from: '026', level: 30, note: '上午 10 点前赢一场战斗' },
+    evolution: {
+      from: '026',
+      level: 30,
+      note: '上午 10 点前赢一场战斗',
+      winWindow: { start: '06:00', end: '10:00' },
+    },
     mechanicNote: '速度极高，但每 3 回合必须休息 1 回合',
   },
   {

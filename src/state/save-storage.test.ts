@@ -1,6 +1,7 @@
 import { describe, expect, it, vi } from 'vitest';
 import { createRng } from '../core/rng';
 import { newSave } from '../core/save';
+import { defaultLoadout, skillsKnownAt } from '../core/stats';
 import { createWorld } from '../core/world';
 import {
   LEGACY_COLLECTION_KEY,
@@ -176,12 +177,120 @@ describe('loadSave', () => {
   });
 });
 
+describe('B4 存档 v1 → v2', () => {
+  /** 旧版（B3 之前）的个体：没有 learned、loadout。 */
+  function oldItem(
+    uid: string,
+    creatureId: string,
+    level: number,
+    caughtAt: number,
+    location: string,
+  ) {
+    return {
+      uid,
+      creatureId,
+      level,
+      exp: 0,
+      stage: 'alpha',
+      traits: { indent: 'space', schedule: 'early', editor: 'Vim' },
+      shiny: false,
+      caughtAt,
+      location,
+    };
+  }
+
+  it('B3 之前的 v1 统一存档读进来：个体补上技能字段，队伍是等级最高的 3 只', () => {
+    const storage = memoryStorage();
+    const base = newSave(NOW, rng());
+    const raw = {
+      version: 1,
+      playerId: base.playerId,
+      createdAt: NOW,
+      updatedAt: NOW,
+      collection: [
+        oldItem(base.collection[0].uid, '030', 5, NOW, 'starter'),
+        oldItem('aaaaaaaaaaaa', '015', 20, NOW + 1, 'workspace'),
+        oldItem('bbbbbbbbbbbb', '001', 9, NOW + 2, 'workspace'),
+        oldItem('cccccccccccc', '002', 30, NOW + 3, 'workspace'),
+      ],
+      dex: { seen: ['001', '002', '015', '030'], caught: ['001', '002', '015', '030'] },
+      world: base.world,
+      log: [],
+      events: [],
+    };
+    storage.set(SAVE_KEY, JSON.stringify(raw));
+
+    const { save, migratedLegacy } = loadSave(storage, NOW + MIN, rng());
+
+    expect(migratedLegacy).toBe(false);
+    expect(save.version).toBe(2);
+    expect(save.playerId).toBe(base.playerId);
+    // 30、20、9 级排前三；开局的 5 级蛋不在队伍里
+    expect(save.team).toEqual(['cccccccccccc', 'aaaaaaaaaaaa', 'bbbbbbbbbbbb']);
+    expect(save.collection).toHaveLength(4);
+    for (const item of save.collection) {
+      expect(item.learned).toEqual(skillsKnownAt(item.creatureId, item.level));
+      expect(item.loadout).toEqual(defaultLoadout(item.creatureId, item.level));
+    }
+  });
+
+  it('旧键迁移后队伍是等级最高的 3 只，个体带上技能字段', () => {
+    const storage = memoryStorage();
+    storage.set(
+      LEGACY_COLLECTION_KEY,
+      JSON.stringify({
+        version: 1,
+        items: [
+          {
+            uid: 'aaaaaaaaaaaa',
+            creatureId: '001',
+            level: 3,
+            traits: { indent: 'space', schedule: 'early', editor: 'Vim' },
+            shiny: false,
+            caughtAt: NOW,
+            location: 'workspace',
+          },
+          {
+            uid: 'bbbbbbbbbbbb',
+            creatureId: '015',
+            level: 20,
+            traits: { indent: 'tab', schedule: 'night', editor: 'Emacs' },
+            shiny: false,
+            caughtAt: NOW + 1,
+            location: 'workspace',
+          },
+          {
+            uid: 'cccccccccccc',
+            creatureId: '002',
+            level: 12,
+            traits: { indent: 'tab', schedule: 'night', editor: 'Emacs' },
+            shiny: false,
+            caughtAt: NOW + 2,
+            location: 'workspace',
+          },
+        ],
+      }),
+    );
+
+    const { save } = loadSave(storage, NOW, rng());
+
+    const starter = save.collection[0];
+    expect(save.team).toEqual(['bbbbbbbbbbbb', 'cccccccccccc', starter.uid]);
+    expect(save.collection[1]).toMatchObject({
+      uid: 'aaaaaaaaaaaa',
+      learned: skillsKnownAt('001', 3),
+      loadout: defaultLoadout('001', 3),
+    });
+    expect(JSON.parse(storage.get(SAVE_KEY) ?? '{}')).toMatchObject({ version: 2 });
+  });
+});
+
 describe('writeSave', () => {
   it('把存档写成 JSON 放进 tc.save', () => {
     const storage = memoryStorage();
     writeSave(storage, newSave(NOW, rng()));
     const raw = storage.get(SAVE_KEY);
     expect(raw).not.toBeNull();
-    expect(JSON.parse(raw ?? '{}')).toMatchObject({ version: 1, collection: expect.any(Array) });
+    expect(JSON.parse(raw ?? '{}')).toMatchObject({ version: 2, collection: expect.any(Array) });
   });
 });

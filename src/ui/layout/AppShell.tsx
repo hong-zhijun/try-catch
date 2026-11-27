@@ -5,11 +5,12 @@ import { cx } from '../cx';
 import styles from './AppShell.module.css';
 
 /** 顶栏和底部导航里的页签。 */
-export type ShellTab = 'floor' | 'dex';
+export type ShellTab = 'floor' | 'dex' | 'team';
 
 const TABS: { id: ShellTab; label: string; href: string }[] = [
   { id: 'floor', label: '楼层', href: '#/' },
   { id: 'dex', label: '图鉴', href: '#/dex' },
+  { id: 'team', label: '队伍', href: '#/team' },
 ];
 
 export interface AppShellProps {

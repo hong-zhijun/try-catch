@@ -162,6 +162,11 @@ export const theme = {
   '--radius-hl': '3px 8px 4px 9px', // 尺子上的判定区
   '--shadow-slot': 'inset 0 1px 2px rgba(0,0,0,.35)', // 卡扣的凹槽
   '--fs-120': '120px', // 捕捉演出里的括号
+
+  // 队伍页和进化窗口（B4）
+  '--sz-team-art': '150px', // 队伍格子里的立绘宽度（再按体型缩放）
+  '--sz-thumb': '56px', // 待命人员的缩略图
+  '--sz-evo-art': '150px', // 进化窗口里的新旧立绘
 } as const;
 
 /** 占位图脚本用的颜色（样张里没有对应变量，不写入 :root）。 */

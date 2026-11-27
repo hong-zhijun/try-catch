@@ -28,7 +28,9 @@ export interface Habitat {
 export interface Evolution {
   from: string; // 进化来源的编号
   level?: number; // 进化等级
-  note?: string; // 附加条件的文字说明，v0.2 实现
+  note?: string; // 附加条件的文字说明，履历表照常显示
+  /** 附加条件：需要在这个时间窗口内赢一场战斗（D23、D24）。 */
+  winWindow?: TimeWindow;
 }
 
 export interface CreatureDef {

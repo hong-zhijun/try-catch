@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import type { BattleEvent } from '../../../core/battle';
-import { formatBattleEvent, type BattleNames } from './battle-log';
+import type { GrowthReport } from '../../../core/growth';
+import { formatBattleEvent, formatGrowth, type BattleNames } from './battle-log';
 
 const names: BattleNames = { player: '警告虫', wild: '缺陷甲' };
 
@@ -106,5 +107,43 @@ describe('formatBattleEvent 战斗日志文案', () => {
     expect(end('lose')).toBe('我方全部倒下，缺陷甲 离开了');
     expect(end('timeout')).toBe('拖得太久，缺陷甲 离开了');
     expect(end('fled')).toBe('你逃跑了');
+  });
+});
+
+describe('formatGrowth 成长行（B4）', () => {
+  /** 一份报告，没写的字段取「没有成长」的默认值。 */
+  function report(patch: Partial<GrowthReport>): GrowthReport {
+    return {
+      uid: 'aaaaaaaaaaaa',
+      expGained: 0,
+      levelsGained: [],
+      newSkills: [],
+      evolvedFrom: null,
+      evolvedTo: null,
+      ...patch,
+    };
+  }
+
+  it('只拿到经验：一行「获得 n 经验」', () => {
+    expect(formatGrowth(report({ expGained: 42 }), '警告虫')).toEqual(['警告虫 获得 42 经验']);
+  });
+
+  it('升级：经验行末尾追加升到的版本号（取最后一级）', () => {
+    expect(formatGrowth(report({ expGained: 300, levelsGained: [12, 13] }), '警告虫')).toEqual([
+      '警告虫 获得 300 经验，升到 v1.3',
+    ]);
+  });
+
+  it('学会的技能每个一行，技能名带「」', () => {
+    expect(
+      formatGrowth(
+        report({ expGained: 5, newSkills: ['bug-memory-leak', 'common-slack'] }),
+        '警告虫',
+      ),
+    ).toEqual([
+      '警告虫 获得 5 经验',
+      '警告虫 学会了「内存泄漏」',
+      '警告虫 学会了「摸鱼」',
+    ]);
   });
 });

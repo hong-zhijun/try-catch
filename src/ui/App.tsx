@@ -3,7 +3,7 @@ import { findCreature } from '../core/spawn';
 import { locations } from '../data/locations';
 import { gameStore } from '../state/game-store';
 import { subscribeSaveError } from '../state/save-error';
-import { AppShell } from './layout/AppShell';
+import { AppShell, type ShellTab } from './layout/AppShell';
 import { BossKey } from './boss/BossKey';
 import { ToastProvider } from './components/toast/ToastProvider';
 import { useToast } from './components/toast/useToast';
@@ -13,6 +13,7 @@ import { useTitleNotice } from './hooks/useTitleNotice';
 import { DexPage } from './pages/DexPage';
 import { DetailPage } from './pages/DetailPage';
 import { FloorPage } from './pages/FloorPage';
+import { TeamPage } from './pages/TeamPage';
 import { matchRoute, navigate, useHashRoute, type Route } from './router';
 
 // 遭遇页和素材检查页才会用到 Phaser：动态 import，让 Phaser 不进首屏的 JS。
@@ -102,7 +103,7 @@ function VisibilityWatcher() {
 }
 
 /**
- * 楼层、图鉴是底层页面；遭遇、精灵详情是盖在底层上面的弹窗。
+ * 楼层、图鉴、队伍是底层页面；遭遇、精灵详情是盖在底层上面的弹窗。
  * 底层的 AppShell 和页面在树里的位置、类型固定，打开或关闭弹窗时不会重新挂载，
  * 图鉴的筛选、进化链分组开关和滚动位置都保留。
  */
@@ -113,13 +114,37 @@ function renderRoute(route: Route | null) {
   if (route.name === 'assets') {
     return <AssetsPage />;
   }
-  const base = route.name === 'dex' || route.name === 'detail' ? 'dex' : 'floor';
+  const base = baseOf(route);
   return (
     <>
-      <AppShell active={base}>{base === 'dex' ? <DexPage /> : <FloorPage />}</AppShell>
+      <AppShell active={base}>{pageOf(base)}</AppShell>
       {overlayOf(route)}
     </>
   );
+}
+
+/** 路由属于哪个底层页签：精灵详情盖在图鉴上，遭遇盖在楼层上。 */
+function baseOf(route: Route): ShellTab {
+  switch (route.name) {
+    case 'dex':
+    case 'detail':
+      return 'dex';
+    case 'team':
+      return 'team';
+    default:
+      return 'floor';
+  }
+}
+
+function pageOf(base: ShellTab) {
+  switch (base) {
+    case 'dex':
+      return <DexPage />;
+    case 'team':
+      return <TeamPage />;
+    case 'floor':
+      return <FloorPage />;
+  }
 }
 
 /** 底层页面上面的弹窗；没有弹窗的路由返回 null。 */

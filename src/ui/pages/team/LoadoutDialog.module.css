@@ -1,0 +1,38 @@
+/* 换技能弹窗（B4）：一个技能一行勾选框，电脑端两列，手机端一列 */
+.list {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  gap: var(--sp-2);
+  margin-top: var(--sp-3);
+}
+.item {
+  min-width: 0;
+}
+/* 勾选框整行可点，名字太长时在行里换行 */
+.item label {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  width: 100%;
+  padding: var(--sp-1) var(--sp-2);
+}
+.name {
+  min-width: 0;
+  font-family: var(--font-title);
+  font-weight: 900;
+  font-size: var(--fs-md);
+  overflow-wrap: anywhere;
+}
+.meta {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--sp-1);
+  font-size: var(--fs-xs);
+  color: var(--c-ink-2);
+}
+
+@media (max-width: 768px) {
+  .list {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}

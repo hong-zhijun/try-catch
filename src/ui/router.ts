@@ -9,6 +9,7 @@ export const ASSETS_ROUTE = '/dev/assets';
 export type Route =
   | { name: 'floor' }
   | { name: 'dex' }
+  | { name: 'team' }
   | { name: 'detail'; id: string }
   | { name: 'encounter'; location: LocationId }
   | { name: 'assets' };
@@ -28,6 +29,9 @@ export function matchRoute(path: string): Route | null {
   }
   if (clean === '/dex') {
     return { name: 'dex' };
+  }
+  if (clean === '/team') {
+    return { name: 'team' };
   }
   if (clean === ASSETS_ROUTE) {
     return { name: 'assets' };

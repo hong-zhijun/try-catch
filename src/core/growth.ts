@@ -1,0 +1,170 @@
+/**
+ * 成长（B4）：经验、升级、学新技能、进化。纯函数，不碰界面和存储，时间由调用方传入。
+ * 规则见 docs/05-v0.2-decisions.md 第 2、3 节（D17、D22–D24）。
+ */
+import { battleConfig } from '../data/battle-config';
+import { creatures } from '../data/creatures';
+import { learnsetOf } from '../data/learnsets';
+import { appendEvent, LOG_LIMIT, markCaught, type Individual, type SaveV2 } from './save';
+import { findCreature } from './spawn';
+import { addExp } from './stats';
+import { isWindowActive } from './time';
+
+/** 一只个体在一次结算里的变化，界面用它写日志、弹进化窗口。 */
+export interface GrowthReport {
+  uid: string;
+  expGained: number;
+  /** 这次升过的所有等级，例如 [12, 13]；没升级为空数组。 */
+  levelsGained: number[];
+  /** 这次新学会的技能 id，按学会顺序。 */
+  newSkills: string[];
+  /** 进化前的编号，没进化为 null。 */
+  evolvedFrom: string | null;
+  /** 进化后的编号，没进化为 null。 */
+  evolvedTo: string | null;
+}
+
+/**
+ * 学会新技能（D17）：levels 里每个等级对应的学习表条目，没学过的追加到 learned。
+ * 新学会了技能时，loadout 换成 learned 的最后 loadoutSize 个。返回新个体和新学会的技能 id。
+ * 没有新技能时原样返回入参。
+ */
+export function learnForLevels(
+  ind: Individual,
+  levels: number[],
+): { individual: Individual; newSkills: string[] } {
+  const learnset = learnsetOf(ind.creatureId);
+  const learned = [...ind.learned];
+  const newSkills: string[] = [];
+  for (const level of [...levels].sort((a, b) => a - b)) {
+    for (const entry of learnset) {
+      if (entry.level !== level || learned.includes(entry.skill)) {
+        continue;
+      }
+      learned.push(entry.skill);
+      newSkills.push(entry.skill);
+    }
+  }
+  if (newSkills.length === 0) {
+    return { individual: ind, newSkills };
+  }
+  return {
+    individual: { ...ind, learned, loadout: learned.slice(-battleConfig.loadoutSize) },
+    newSkills,
+  };
+}
+
+/**
+ * 这只个体现在能进化成谁：找 evolution.from 等于它的编号、且有 evolution.level 的精灵。
+ * 等级够、并且（没有 winWindow，或 wonAt 不为 null 且 wonAt 落在 winWindow 里）时返回目标编号，否则 null。
+ * 溢出姆这种没有 level 的进化不在这里处理（只看有等级的进化）。
+ */
+export function evolutionTarget(ind: Individual, wonAt: number | null): string | null {
+  for (const creature of creatures) {
+    const evolution = creature.evolution;
+    if (
+      evolution === undefined ||
+      evolution.from !== ind.creatureId ||
+      evolution.level === undefined ||
+      ind.level < evolution.level
+    ) {
+      continue;
+    }
+    const timeWindow = evolution.winWindow;
+    if (timeWindow === undefined) {
+      return creature.id;
+    }
+    if (wonAt !== null && isWindowActive(timeWindow, wonAt)) {
+      return creature.id;
+    }
+  }
+  return null;
+}
+
+/** 进化（D22）：换 creatureId，其他字段（uid、等级、经验、学会的技能、出战技能、个体差异、闪光）全部保留。 */
+export function evolve(ind: Individual, targetId: string): Individual {
+  return { ...ind, creatureId: targetId };
+}
+
+/**
+ * 战斗结算（D19、D22、D23）：对 rewards 里每只个体加经验、学技能、判断进化。
+ * 每只个体每场最多进化一次。won 为 true（结果是 win 或 caught）时把 now 当作 wonAt；否则传 null。
+ * 进化后图鉴记为已捕获、追加 evolved 事件和日志。rewards 为空时原样返回 save。
+ */
+export function applyBattleGrowth(
+  save: SaveV2,
+  rewards: { uid: string; exp: number }[],
+  won: boolean,
+  now: number,
+): { save: SaveV2; reports: GrowthReport[] } {
+  if (rewards.length === 0) {
+    return { save, reports: [] };
+  }
+
+  let current = save;
+  const reports: GrowthReport[] = [];
+  for (const reward of rewards) {
+    const index = current.collection.findIndex((item) => item.uid === reward.uid);
+    if (index < 0) {
+      continue;
+    }
+    const before = current.collection[index];
+    const leveled = addExp(before.level, before.exp, reward.exp);
+    // TODO(规则待定): 同一次结算里升级和进化一起发生时，学技能按进化前的学习表算，进化后的形态不补学这一次的技能。
+    const learned = learnForLevels(
+      { ...before, level: leveled.level, exp: leveled.exp },
+      leveled.levelsGained,
+    );
+
+    let ind = learned.individual;
+    const evolvedFrom = ind.creatureId;
+    const target = evolutionTarget(ind, won ? now : null);
+    if (target !== null) {
+      ind = evolve(ind, target);
+    }
+
+    current = {
+      ...current,
+      collection: current.collection.map((item, i) => (i === index ? ind : item)),
+    };
+    if (target !== null) {
+      current = appendEvolution(current, ind, evolvedFrom, target, now);
+    }
+
+    reports.push({
+      uid: ind.uid,
+      expGained: reward.exp,
+      levelsGained: leveled.levelsGained,
+      newSkills: learned.newSkills,
+      evolvedFrom: target === null ? null : evolvedFrom,
+      evolvedTo: target,
+    });
+  }
+
+  return { save: current, reports };
+}
+
+/** 进化的图鉴、事件流水和日志（D22）。 */
+function appendEvolution(
+  save: SaveV2,
+  ind: Individual,
+  fromId: string,
+  toId: string,
+  now: number,
+): SaveV2 {
+  const withDex = markCaught(save, toId);
+  const withEvent = appendEvent(withDex, {
+    at: now,
+    type: 'evolved',
+    creatureId: toId,
+    uid: ind.uid,
+    shiny: ind.shiny,
+    location: ind.location,
+  });
+  const entry = {
+    at: now,
+    text: `evolved: ${findCreature(fromId).name} → ${findCreature(toId).name}`,
+    tone: 'ok' as const,
+  };
+  return { ...withEvent, log: [entry, ...withEvent.log].slice(0, LOG_LIMIT) };
+}

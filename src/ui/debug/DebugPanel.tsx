@@ -2,8 +2,11 @@ import { useEffect, useState, useSyncExternalStore } from 'react';
 import { creatures } from '../../data/creatures';
 import { locations } from '../../data/locations';
 import type { LocationId } from '../../data/types';
+import { versionOf } from '../../core/individual';
+import { findCreature } from '../../core/spawn';
+import { findSkill } from '../../core/stats';
 import { formatClock, formatClockSec, localParts, parseLocalDateTime } from '../../core/time';
-import { gameClock, useGame } from '../../state/game-store';
+import { gameClock, gameStore, useGame } from '../../state/game-store';
 import { Button } from '../components/Button';
 import { Modal } from '../components/Modal';
 import { useToast } from '../components/toast/useToast';
@@ -51,6 +54,7 @@ function Panel() {
   const [creatureId, setCreatureId] = useState(creatures[0].id);
   const [resetOpen, setResetOpen] = useState(false);
   const [allLevel, setAllLevel] = useState('30');
+  const [expAmount, setExpAmount] = useState('100');
 
   const speed = gameClock.getSpeed();
   const timeValue = draft ?? `${localParts(now).date}T${formatClock(now)}`;
@@ -72,6 +76,32 @@ function Panel() {
     }
     debug.setTime(ms);
     setDraft(null);
+  };
+
+  /** 队伍第一只加经验：升级、学技能、进化都用 Toast 提示，和战斗结算走同一套规则。 */
+  const giveLeaderExp = () => {
+    const { save } = gameStore.getState();
+    const leader = save.collection.find((item) => item.uid === save.team[0]);
+    const amount = Number.parseInt(expAmount, 10);
+    if (leader === undefined || Number.isNaN(amount) || amount < 1) {
+      return;
+    }
+    const name = findCreature(leader.creatureId).name;
+    for (const report of debug.giveExp(amount)) {
+      toast({ type: 'info', title: `${name} 获得 ${report.expGained} 经验` });
+      const top = report.levelsGained.at(-1);
+      if (top !== undefined) {
+        const learned = report.newSkills.map((id) => `「${findSkill(id).name}」`).join(' ');
+        toast({
+          type: 'success',
+          title: `${name} 升到 ${versionOf(top)}`,
+          text: learned === '' ? undefined : `学会了 ${learned}`,
+        });
+      }
+      if (report.evolvedTo !== null) {
+        toast({ type: 'success', title: `进化成了 ${findCreature(report.evolvedTo).name}` });
+      }
+    }
   };
 
   const confirmReset = () => {
@@ -186,6 +216,19 @@ function Panel() {
           }}
         >
           设置
+        </button>
+      </div>
+
+      <div className={styles.row}>
+        队伍第一只 +经验
+        <input
+          type="number"
+          min={1}
+          value={expAmount}
+          onChange={(e) => setExpAmount(e.target.value)}
+        />
+        <button type="button" onClick={giveLeaderExp}>
+          加经验
         </button>
       </div>
 

@@ -1,6 +1,6 @@
 import { useStore } from 'zustand';
 import { createStore, type StoreApi } from 'zustand/vanilla';
-import type { BattleResult } from '../core/battle';
+import { battleRewards, type BattleResult, type BattleState } from '../core/battle';
 import { applyAttempt, type AttemptOutcome } from '../core/capture';
 import { createGameClock, createSystemClock, type GameClock } from '../core/clock';
 import { makeId } from '../core/individual';
@@ -11,13 +11,15 @@ import {
   LOG_LIMIT,
   markSeen as markSeenInSave,
   newSave,
-  type Individual,
   type LogEntry,
+  type NewIndividual,
   type SaveEvent,
-  type SaveV1,
+  type SaveV2,
 } from '../core/save';
 import { displayInfo, onPageHidden, onPageVisible } from '../core/specials';
+import { applyBattleGrowth, learnForLevels, type GrowthReport } from '../core/growth';
 import { findCreature } from '../core/spawn';
+import { withLoadout, withTeam } from '../core/team';
 import {
   LOCATION_IDS,
   endEncounter as endInWorld,
@@ -48,8 +50,8 @@ export interface RevealInfo {
 export interface GameState {
   /** 游戏时间，每次 tick 更新。 */
   now: number;
-  /** 统一存档：世界、日志、收集、图鉴、事件流水都在这里。 */
-  save: SaveV1;
+  /** 统一存档：世界、日志、收集、图鉴、事件流水、队伍都在这里。 */
+  save: SaveV2;
   /** 调试用：下一次生成的遭遇为闪光，用掉后自动关闭。 */
   nextShiny: boolean;
   /** 已经看过的遭遇编号。只存在内存里，不写进存档。 */
@@ -60,9 +62,10 @@ export interface GameState {
   beginBattle(location: LocationId): void;
   /**
    * 战斗结束：按结果结束遭遇（win 写 defeated 日志，lose / timeout 离开，fled 和放走一样，
-   * caught / escaped 的遭遇早已由 attempt 结束，这里不改动），然后解除冻结。
+   * caught / escaped 的遭遇早已由 attempt 结束，这里不改动），再把成长结算进存档（B4：经验、升级、
+   * 学技能、进化；只有 win 和 caught 有经验，见 battleRewards），然后解除冻结。返回成长报告给界面。
    */
-  finishBattle(location: LocationId, result: BattleResult): void;
+  finishBattle(location: LocationId, result: BattleResult, battle: BattleState): GrowthReport[];
   /** 离开战斗画面但没有分出结果（页面卸载）：只解除冻结，遭遇保留。 */
   cancelBattle(): void;
   /** 用游戏时钟取当前时间，推进世界，写日志，存档。 */
@@ -76,6 +79,10 @@ export interface GameState {
   release(location: LocationId): void;
   /** 记录图鉴的「遇到」。已经记过时什么也不做。 */
   markSeen(creatureId: string): void;
+  /** 整队替换（顺序即上场顺序）。不合法（超过 3 只、重复、不在收藏里）时忽略。 */
+  setTeam(uids: string[]): void;
+  /** 换这只个体的出战技能。不合法（不在学会的技能里、数量不对）时忽略。 */
+  setLoadout(uid: string, skills: string[]): void;
   /** 把当前所有遭遇记为已看（楼层页可见时调用），没有变化时不更新状态。 */
   markEncountersViewed(): void;
   debug: {
@@ -86,8 +93,10 @@ export interface GameState {
     forceSpawn(location: LocationId, creatureId: string): void;
     clearEncounters(): void;
     setNextShiny(on: boolean): void;
-    /** 把收藏里所有个体的等级设为 level（限制在 1 到 maxLevel 之间），经验清零。 */
+    /** 把收藏里所有个体的等级设为 level（限制在 1 到 maxLevel 之间），经验清零，中间经过的等级学会的技能补上。 */
     setCollectionLevel(level: number): void;
+    /** 队伍第一只加经验（不算战斗胜利，所以附加条件的进化不会触发），返回成长报告。 */
+    giveExp(amount: number): GrowthReport[];
     resetSave(): void;
   };
 }
@@ -116,7 +125,7 @@ export function createGameStore(deps: GameStoreDeps): StoreApi<GameState> {
   const loaded = loadSave(storage, clock.now(), rng, () => reportSaveError(clock.now()));
 
   return createStore<GameState>()((set, get) => {
-    const persist = (save: SaveV1): void => {
+    const persist = (save: SaveV2): void => {
       try {
         writeSave(storage, save);
       } catch (error) {
@@ -126,7 +135,7 @@ export function createGameStore(deps: GameStoreDeps): StoreApi<GameState> {
     };
 
     /** 用一个新存档替换当前存档，更新 updatedAt 并写入。 */
-    const replaceSave = (next: SaveV1, now: number): void => {
+    const replaceSave = (next: SaveV2, now: number): void => {
       const save = { ...next, updatedAt: now };
       set({ now, save });
       persist(save);
@@ -134,7 +143,7 @@ export function createGameStore(deps: GameStoreDeps): StoreApi<GameState> {
 
     /** 合并一处改动，日志按「本次新增在前」排列，并写入。 */
     const commit = (
-      patch: Partial<Pick<SaveV1, 'world' | 'collection' | 'dex' | 'events'>>,
+      patch: Partial<Pick<SaveV2, 'world' | 'collection' | 'dex' | 'events' | 'team'>>,
       now: number,
       extraLog: LogEntry[] = [],
     ): void => {
@@ -174,7 +183,7 @@ export function createGameStore(deps: GameStoreDeps): StoreApi<GameState> {
       beginBattle(location) {
         set({ battling: location });
       },
-      finishBattle(location, result) {
+      finishBattle(location, result, battle) {
         const now = clock.now();
         const save = get().save;
         const encounter = save.world.locations[location].encounter;
@@ -204,7 +213,14 @@ export function createGameStore(deps: GameStoreDeps): StoreApi<GameState> {
           case 'escaped':
             break;
         }
+        // 成长最后结算：遭遇已经先结束，所以 evolved 日志排在 defeated 日志的上面
+        const won = result === 'win' || result === 'caught';
+        const grown = applyBattleGrowth(get().save, battleRewards(battle), won, now);
+        if (grown.save !== get().save) {
+          replaceSave(grown.save, now);
+        }
         set({ battling: null });
+        return grown.reports;
       },
       cancelBattle() {
         set({ battling: null });
@@ -265,7 +281,7 @@ export function createGameStore(deps: GameStoreDeps): StoreApi<GameState> {
         const result = applyAttempt(encounter, hit);
 
         if (result.outcome === 'caught') {
-          const individual: Individual = {
+          const individual: NewIndividual = {
             uid: makeId(rng),
             creatureId: encounter.creatureId,
             level: encounter.level,
@@ -291,6 +307,7 @@ export function createGameStore(deps: GameStoreDeps): StoreApi<GameState> {
               world: ended.world,
               collection: withCaught.collection,
               dex: withCaught.dex,
+              team: withCaught.team,
               events: appendEvent(save, event).events,
             },
             now,
@@ -338,6 +355,18 @@ export function createGameStore(deps: GameStoreDeps): StoreApi<GameState> {
           return;
         }
         commit({ dex: next.dex }, clock.now());
+      },
+      setTeam(uids) {
+        const next = withTeam(get().save, uids);
+        if (next !== null) {
+          commit({ team: next.team }, clock.now());
+        }
+      },
+      setLoadout(uid, skills) {
+        const next = withLoadout(get().save, uid, skills);
+        if (next !== null) {
+          commit({ collection: next.collection }, clock.now());
+        }
       },
       markEncountersViewed() {
         const ids = encounterIds(get().save.world);
@@ -397,12 +426,30 @@ export function createGameStore(deps: GameStoreDeps): StoreApi<GameState> {
           }
           const next = Math.min(battleConfig.maxLevel, Math.max(1, Math.round(level)));
           const now = clock.now();
-          const collection = get().save.collection.map((item) => ({
-            ...item,
-            level: next,
-            exp: 0,
-          }));
+          const collection = get().save.collection.map(
+            (item) =>
+              learnForLevels({ ...item, level: next, exp: 0 }, levelsBetween(item.level, next))
+                .individual,
+          );
           commit({ collection }, now);
+        },
+        giveExp(amount) {
+          const save = get().save;
+          const leader = save.team[0];
+          if (leader === undefined || !Number.isFinite(amount) || amount < 1) {
+            return [];
+          }
+          const now = clock.now();
+          const grown = applyBattleGrowth(
+            save,
+            [{ uid: leader, exp: Math.floor(amount) }],
+            false,
+            now,
+          );
+          if (grown.save !== save) {
+            replaceSave(grown.save, now);
+          }
+          return grown.reports;
         },
         resetSave() {
           const now = clock.now();
@@ -428,6 +475,11 @@ export const gameStore = createGameStore({
 /** 界面里取游戏状态的 hook，selector 与 zustand 相同。 */
 export function useGame<T>(selector: (state: GameState) => T): T {
   return useStore(gameStore, selector);
+}
+
+/** 从 from 升到 to 经过的等级（不含 from，含 to）；to 不大于 from 时为空。 */
+function levelsBetween(from: number, to: number): number[] {
+  return Array.from({ length: Math.max(0, to - from) }, (_, i) => from + 1 + i);
 }
 
 function eventsToLog(events: WorldEvent[]): LogEntry[] {

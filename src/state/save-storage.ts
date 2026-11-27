@@ -1,4 +1,5 @@
-import { migrate, newSave, LOG_LIMIT, type Individual, type LogEntry, type SaveV1 } from '../core/save';
+import { addCaught, migrate, newSave, LOG_LIMIT, type LogEntry, type SaveV2 } from '../core/save';
+import { defaultTeam } from '../core/team';
 import type { Rng } from '../core/rng';
 import { isRecord, parseWorld, sanitizeWorld, type WorldState } from '../core/world';
 import { creatures } from '../data/creatures';
@@ -15,7 +16,7 @@ export const LEGACY_WORLD_KEY = 'tc.world.v1';
 export const LEGACY_COLLECTION_KEY = 'tc.collection.v1';
 
 export interface LoadedSave {
-  save: SaveV1;
+  save: SaveV2;
   /** 本次启动做了旧键迁移。 */
   migratedLegacy: boolean;
 }
@@ -68,12 +69,12 @@ export function loadSave(
 }
 
 /** 写统一存档。写失败抛出，由调用方提示。 */
-export function writeSave(storage: KeyValueStorage, save: SaveV1): void {
+export function writeSave(storage: KeyValueStorage, save: SaveV2): void {
   storage.set(SAVE_KEY, JSON.stringify(save));
 }
 
 /** 以新存档为底，把 M1 的世界、日志和 M2 的收集并进来。 */
-function migrateLegacy(storage: KeyValueStorage, now: number, rng: Rng): SaveV1 {
+function migrateLegacy(storage: KeyValueStorage, now: number, rng: Rng): SaveV2 {
   const fresh = newSave(now, rng);
   let world: WorldState = fresh.world;
   let log: LogEntry[] = [];
@@ -94,13 +95,13 @@ function migrateLegacy(storage: KeyValueStorage, now: number, rng: Rng): SaveV1 
     }
   }
 
-  let save: SaveV1 = { ...fresh, world, log };
+  let save: SaveV2 = { ...fresh, world, log };
   for (const item of loadCollection(storage)) {
     // 旧数据里可能留着已经删掉的精灵编号；跳过，免得写出一份读不回来的存档。
     if (!creatures.some((creature) => creature.id === item.creatureId)) {
       continue;
     }
-    const individual: Individual = {
+    save = addCaught(save, {
       uid: item.uid,
       creatureId: item.creatureId,
       level: item.level,
@@ -110,22 +111,10 @@ function migrateLegacy(storage: KeyValueStorage, now: number, rng: Rng): SaveV1 
       shiny: item.shiny,
       caughtAt: item.caughtAt,
       location: item.location,
-    };
-    save = {
-      ...save,
-      collection: [...save.collection, individual],
-      dex: {
-        seen: save.dex.seen.includes(individual.creatureId)
-          ? save.dex.seen
-          : [...save.dex.seen, individual.creatureId].sort(),
-        caught: save.dex.caught.includes(individual.creatureId)
-          ? save.dex.caught
-          : [...save.dex.caught, individual.creatureId].sort(),
-      },
-    };
+    });
   }
-
-  return save;
+  // D26：迁移后队伍是等级最高的 3 只（addCaught 按到达顺序先填，这里重算）。
+  return { ...save, team: defaultTeam(save.collection) };
 }
 
 /** M1 旧存档里的日志，结构不对的条目丢掉。 */

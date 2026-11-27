@@ -6,6 +6,10 @@
 .check::before { content: "☐"; font-size: var(--fs-md); color: var(--c-ink-3); }
 .on { border-color: var(--c-pen); color: var(--c-pen); }
 .on::before { content: "☑"; color: var(--c-pen); }
+/* 不能改：不响应点击；没勾的铅笔灰，勾着的保持蓝笔色 */
+.off { cursor: not-allowed; }
+.off:not(.on) { color: var(--c-ink-3); }
+.off:not(.on)::before { color: var(--c-ink-3); }
 /* 原生 checkbox 藏起来，但保留键盘焦点 */
 .native { position: absolute; width: 1px; height: 1px; margin: 0; opacity: 0; pointer-events: none; }
 .check:has(.native:focus-visible) { outline: 2px dashed var(--c-pen); outline-offset: 3px; }

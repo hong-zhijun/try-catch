@@ -1,0 +1,24 @@
+/* 进化窗口（B4）：新旧立绘左右排，中间一个楷体箭头；手机端两边一起收窄 */
+.pair {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr);
+  align-items: center;
+  gap: var(--sp-3);
+  margin-top: var(--sp-3);
+}
+.art {
+  width: 100%;
+  max-width: var(--sz-evo-art);
+  margin: 0 auto;
+}
+.arrow {
+  font-family: var(--font-hand);
+  font-size: var(--fs-xl);
+  color: var(--c-pen);
+}
+.text {
+  margin-top: var(--sp-3);
+  text-align: center;
+  font-family: var(--font-title);
+  font-weight: 900;
+}

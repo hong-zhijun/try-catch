@@ -1,0 +1,27 @@
+/* 族群色小圆点（B4），和遭遇页技能按钮上的圆点写法一致；颜色全部来自 theme.ts */
+.dot {
+  flex: none;
+  display: inline-block;
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: var(--c-ink-3);
+}
+.common {
+  background: var(--c-ink-3);
+}
+.bug {
+  background: var(--c-bug);
+}
+.stack {
+  background: var(--c-stack);
+}
+.office {
+  background: var(--c-office);
+}
+.life {
+  background: var(--c-life);
+}
+.mystic {
+  background: var(--c-mystic);
+}

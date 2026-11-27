@@ -1,5 +1,8 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { createGameClock, createManualClock } from '../core/clock';
+import { startBattle, type BattleResult, type BattleState } from '../core/battle';
+import { defaultLoadout, expGain, skillsKnownAt } from '../core/stats';
+import { teamMembers } from './team';
 import { createRng } from '../core/rng';
 import { createWorld, LOCATION_IDS } from '../core/world';
 import { COLLECTION_KEY } from './collection';
@@ -67,7 +70,7 @@ describe('统一存档', () => {
 
     store.getState().tick();
     const raw = saved(storage);
-    expect(raw).toMatchObject({ version: 1, playerId: expect.any(String), updatedAt: WED_0930 });
+    expect(raw).toMatchObject({ version: 2, playerId: expect.any(String), updatedAt: WED_0930 });
     expect(raw.collection).toHaveLength(1);
   });
 
@@ -482,12 +485,24 @@ describe('闪光与重置', () => {
   });
 });
 
-describe('战斗状态（B3）', () => {
+describe('战斗状态（B3）与成长（B4）', () => {
   /** 工位区刷出一只警告虫（001）。 */
   function withWarning(start = WED_0930) {
     const context = setup(start);
     context.store.getState().debug.forceSpawn('workspace', '001');
     return context;
+  }
+
+  /**
+   * 开一场战斗的结算状态：我方是开战时存档里的队伍，野生是 001 Lv.5，结果直接定好。
+   * finishBattle 只用其中的 result 和我方成员，所以不用真的打。
+   */
+  function fightWith(
+    store: ReturnType<typeof setup>['store'],
+    result: BattleResult,
+    wild = { creatureId: '001', level: 5 },
+  ): BattleState {
+    return { ...startBattle(teamMembers(store.getState().save), wild, 3), result };
   }
 
   it('战斗中的遭遇不按 60 分钟超时；没有战斗时同样的时间后会离开', () => {
@@ -510,7 +525,7 @@ describe('战斗状态（B3）', () => {
   it('胜利：遭遇以 defeated 结束，日志写 defeated，战斗状态复位，不抓到', () => {
     const { store } = withWarning();
     store.getState().beginBattle('workspace');
-    store.getState().finishBattle('workspace', 'win');
+    store.getState().finishBattle('workspace', 'win', fightWith(store, 'win'));
 
     const state = store.getState();
     expect(state.battling).toBeNull();
@@ -527,20 +542,24 @@ describe('战斗状态（B3）', () => {
     const { store } = setup(WED_0930);
     store.getState().debug.forceSpawn('pantry', '010');
     store.getState().beginBattle('pantry');
-    store.getState().finishBattle('pantry', 'win');
+    const fight = fightWith(store, 'win', { creatureId: '010', level: 5 });
+    store.getState().finishBattle('pantry', 'win', fight);
     expect(store.getState().save.log[0]).toMatchObject({
       text: 'defeated: null @茶水间',
       tone: 'plain',
     });
   });
 
-  it('输了或超时：遭遇离开（left），战斗状态复位', () => {
+  it('输了或超时：遭遇离开（left），战斗状态复位，没有成长', () => {
     for (const result of ['lose', 'timeout'] as const) {
       const { store } = withWarning();
+      const before = store.getState().save.collection;
       store.getState().beginBattle('workspace');
-      store.getState().finishBattle('workspace', result);
+      const reports = store.getState().finishBattle('workspace', result, fightWith(store, result));
+      expect(reports).toEqual([]);
       expect(store.getState().battling).toBeNull();
       expect(store.getState().save.world.locations.workspace.encounter).toBeNull();
+      expect(store.getState().save.collection).toEqual(before);
       expect(store.getState().save.log[0]).toMatchObject({
         text: 'left: ??? @工位区',
         tone: 'plain',
@@ -551,7 +570,7 @@ describe('战斗状态（B3）', () => {
   it('逃跑：和放走一样，日志 released，事件流水写入', () => {
     const { store } = withWarning();
     store.getState().beginBattle('workspace');
-    store.getState().finishBattle('workspace', 'fled');
+    store.getState().finishBattle('workspace', 'fled', fightWith(store, 'fled'));
 
     const state = store.getState();
     expect(state.battling).toBeNull();
@@ -560,28 +579,92 @@ describe('战斗状态（B3）', () => {
     expect(state.save.events.at(-1)).toMatchObject({ type: 'released', creatureId: '001' });
   });
 
-  it('战斗中抓到：遭遇已由 attempt 结束，finishBattle(caught) 只解除冻结', () => {
+  it('战斗中抓到：遭遇已由 attempt 结束；经验只给上场的队员，抓到的新个体不拿经验', () => {
     const { store } = withWarning();
     store.getState().beginBattle('workspace');
+    // 开战时队伍只有开局的蛋，抓到的个体是开战之后才进来的
+    const fight = fightWith(store, 'caught');
     expect(store.getState().attempt('workspace', true)).toBe('caught');
 
-    const before = store.getState().save;
-    store.getState().finishBattle('workspace', 'caught');
-    expect(store.getState().save).toBe(before);
-    expect(store.getState().battling).toBeNull();
+    const reports = store.getState().finishBattle('workspace', 'caught', fight);
+    const state = store.getState();
+    expect(state.battling).toBeNull();
+    expect(state.save.collection).toHaveLength(2);
+    expect(reports.map((report) => report.uid)).toEqual([state.save.collection[0].uid]);
+    expect(reports[0].expGained).toBe(expGain('001', 5));
+    expect(state.save.collection[1]).toMatchObject({ creatureId: '001', exp: 0, level: 5 });
+    expect(state.save.collection[0].level).toBe(5 + reports[0].levelsGained.length);
   });
 
   it('战斗中捕捉机会用完：遭遇已由 attempt 逃跑，finishBattle(escaped) 不改存档', () => {
     const { store } = withWarning();
     store.getState().beginBattle('workspace');
+    const fight = fightWith(store, 'escaped');
     expect(store.getState().attempt('workspace', false)).toBe('miss');
     expect(store.getState().attempt('workspace', false)).toBe('miss');
     expect(store.getState().attempt('workspace', false)).toBe('escaped');
 
     const before = store.getState().save;
-    store.getState().finishBattle('workspace', 'escaped');
+    expect(store.getState().finishBattle('workspace', 'escaped', fight)).toEqual([]);
     expect(store.getState().save).toBe(before);
     expect(store.getState().battling).toBeNull();
+  });
+
+  it('胜利：队伍成员拿到经验（报告和存档一致），升级时等级跟着涨', () => {
+    const { store } = withWarning();
+    const member = store.getState().save.collection[0];
+    store.getState().beginBattle('workspace');
+    const fight = fightWith(store, 'win', { creatureId: '001', level: 30 });
+
+    const reports = store.getState().finishBattle('workspace', 'win', fight);
+
+    expect(reports).toHaveLength(1);
+    expect(reports[0]).toMatchObject({ uid: member.uid, expGained: expGain('001', 30) });
+    const after = store.getState().save.collection[0];
+    expect(after.level).toBe(member.level + reports[0].levelsGained.length);
+    expect(after.level).toBeGreaterThanOrEqual(member.level);
+  });
+
+  it('周五下午赢一场：缺陷甲 Lv.36 进化成事故龙，图鉴记为已捕获，日志写 evolved', () => {
+    const { store } = setup(at(11, 27, 13));
+    store.getState().debug.forceSpawn('workspace', '002');
+    expect(store.getState().attempt('workspace', true)).toBe('caught');
+    store.getState().debug.setCollectionLevel(36);
+    const caught = store.getState().save.collection[1];
+    // 只让缺陷甲上场，好看清它的结果
+    store.getState().setTeam([caught.uid]);
+
+    store.getState().debug.forceSpawn('workspace', '001');
+    store.getState().beginBattle('workspace');
+    const fight = fightWith(store, 'win');
+    const reports = store.getState().finishBattle('workspace', 'win', fight);
+
+    const state = store.getState();
+    expect(reports[0]).toMatchObject({ uid: caught.uid, evolvedFrom: '002', evolvedTo: '003' });
+    expect(state.save.collection[1].creatureId).toBe('003');
+    expect(state.save.dex.caught).toContain('003');
+    expect(state.save.log[0]).toMatchObject({ text: 'evolved: 缺陷甲 → 事故龙', tone: 'ok' });
+    expect(state.save.log[1]).toMatchObject({ text: 'defeated: 警告虫 @工位区', tone: 'plain' });
+    expect(state.save.events.at(-1)).toMatchObject({ type: 'evolved', creatureId: '003' });
+  });
+
+  it('周四赢一场：缺陷甲不进化（附加条件没满足），队伍仍是它', () => {
+    const { store } = setup(at(11, 26, 13));
+    store.getState().debug.forceSpawn('workspace', '002');
+    expect(store.getState().attempt('workspace', true)).toBe('caught');
+    store.getState().debug.setCollectionLevel(36);
+    const caught = store.getState().save.collection[1];
+    store.getState().setTeam([caught.uid]);
+
+    store.getState().debug.forceSpawn('workspace', '001');
+    store.getState().beginBattle('workspace');
+    const reports = store.getState().finishBattle('workspace', 'win', fightWith(store, 'win'));
+
+    expect(reports[0].evolvedTo).toBeNull();
+    expect(store.getState().save.collection[1].creatureId).toBe('002');
+    expect(store.getState().save.log.some((entry) => entry.text.startsWith('evolved:'))).toBe(
+      false,
+    );
   });
 
   it('cancelBattle：只解除冻结，遭遇保留', () => {
@@ -610,5 +693,84 @@ describe('战斗状态（B3）', () => {
     const before = store.getState().save;
     store.getState().debug.setCollectionLevel(Number.NaN);
     expect(store.getState().save).toBe(before);
+  });
+
+  it('调试：设等级时中间经过的等级学会的技能也补上（learnForLevels）', () => {
+    const { store } = setup(WED_0930);
+    const starter = store.getState().save.collection[0];
+    store.getState().debug.setCollectionLevel(30);
+    const after = store.getState().save.collection[0];
+    expect(after.learned).toEqual(skillsKnownAt(starter.creatureId, 30));
+    expect(after.loadout).toEqual(defaultLoadout(starter.creatureId, 30));
+  });
+
+  it('调试：队伍第一只加经验，不算战斗胜利，所以周五下午的附加条件进化不触发', () => {
+    const { store } = setup(at(11, 27, 13));
+    store.getState().debug.forceSpawn('workspace', '002');
+    store.getState().attempt('workspace', true);
+    store.getState().debug.setCollectionLevel(36);
+    const caught = store.getState().save.collection[1];
+    store.getState().setTeam([caught.uid]);
+
+    const reports = store.getState().debug.giveExp(50);
+    expect(reports[0]).toMatchObject({ uid: caught.uid, expGained: 50, evolvedTo: null });
+    expect(store.getState().save.collection[1].creatureId).toBe('002');
+  });
+
+  it('调试：队伍第一只加经验到 15 级，没有附加条件的进化照常发生', () => {
+    const { store } = setup(WED_0930);
+    const starter = store.getState().save.collection[0];
+    const reports = store.getState().debug.giveExp(10_000);
+    expect(reports[0]).toMatchObject({ uid: starter.uid, evolvedFrom: '030', evolvedTo: '031' });
+    expect(store.getState().save.collection[0].creatureId).toBe('031');
+    expect(store.getState().save.dex.caught).toContain('031');
+  });
+
+  it('调试：队伍为空或给的数不对时什么都不做', () => {
+    const { store } = setup(WED_0930);
+    const before = store.getState().save;
+    expect(store.getState().debug.giveExp(0)).toEqual([]);
+    expect(store.getState().debug.giveExp(Number.NaN)).toEqual([]);
+    expect(store.getState().save).toBe(before);
+    store.getState().setTeam([]);
+    expect(store.getState().debug.giveExp(100)).toEqual([]);
+  });
+
+  it('setTeam：按给定顺序替换队伍并存档；不合法的忽略', () => {
+    const { store, storage } = withWarning();
+    store.getState().attempt('workspace', true);
+    const [starter, caught] = store.getState().save.collection;
+
+    store.getState().setTeam([caught.uid, starter.uid]);
+    expect(store.getState().save.team).toEqual([caught.uid, starter.uid]);
+    expect(saved(storage).team).toEqual([caught.uid, starter.uid]);
+
+    const before = store.getState().save;
+    store.getState().setTeam(['zzzzzzzzzzzz']);
+    store.getState().setTeam([starter.uid, starter.uid]);
+    expect(store.getState().save).toBe(before);
+  });
+
+  it('setLoadout：换成学会的技能并存档；没学会或数量不对的忽略', () => {
+    const { store, storage } = setup(WED_0930);
+    const starter = store.getState().save.collection[0];
+    const picked = starter.learned.slice(0, 2);
+
+    store.getState().setLoadout(starter.uid, picked);
+    expect(store.getState().save.collection[0].loadout).toEqual(picked);
+    expect(saved(storage).collection).toMatchObject([{ loadout: picked }]);
+
+    const before = store.getState().save;
+    store.getState().setLoadout(starter.uid, ['stack-refactor']);
+    store.getState().setLoadout(starter.uid, []);
+    store.getState().setLoadout('zzzzzzzzzzzz', picked);
+    expect(store.getState().save).toBe(before);
+  });
+
+  it('抓到的个体在队伍不满时自动上阵（D27）', () => {
+    const { store } = withWarning();
+    store.getState().attempt('workspace', true);
+    const [starter, caught] = store.getState().save.collection;
+    expect(store.getState().save.team).toEqual([starter.uid, caught.uid]);
   });
 });

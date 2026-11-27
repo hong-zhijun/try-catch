@@ -1,0 +1,184 @@
+/* 队伍页（B4）：档案室风格，白纸卡片、表格线、荧光笔标题线；手机端三个格子竖排 */
+.page {
+  min-width: 0;
+}
+.title {
+  margin: 0;
+  padding-bottom: var(--sp-2);
+  font-family: var(--font-title);
+  font-weight: 900;
+  font-size: var(--fs-xl);
+  letter-spacing: 0.2em;
+  border-bottom: 3px double var(--c-ink);
+}
+.lead {
+  margin: var(--sp-3) 0 var(--sp-5);
+  color: var(--c-ink-2);
+}
+
+/* 出战名单：三个格子 */
+.slots {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  align-items: stretch;
+  gap: var(--sp-5);
+}
+.slot {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  gap: var(--sp-3);
+  min-width: 0;
+  padding: var(--sp-6) var(--sp-4) var(--sp-4);
+  background: var(--c-sheet);
+  border: 1.5px solid var(--c-ink);
+  box-shadow: var(--shadow-paper);
+}
+.clip {
+  top: calc(-1 * var(--sp-3));
+  left: var(--sp-18);
+}
+.slotEmpty {
+  align-items: center;
+  justify-content: center;
+  background: transparent;
+  border-style: dashed;
+  box-shadow: none;
+}
+.emptyText {
+  margin: 0;
+  font-family: var(--font-hand);
+  font-size: var(--fs-md);
+  color: var(--c-ink-3);
+}
+.art {
+  width: var(--sz-team-art);
+  max-width: 100%;
+  margin: 0 auto;
+}
+.nm {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: var(--sp-2);
+  font-family: var(--font-title);
+  font-weight: 900;
+  font-size: var(--fs-lg);
+  overflow-wrap: anywhere;
+}
+.no {
+  font-size: var(--fs-sm);
+  font-weight: 400;
+  color: var(--c-ink-2);
+}
+.tags {
+  display: flex;
+  align-items: center;
+}
+
+/* 出战技能：四行小表格，缺的一行写破折号 */
+.skills {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: var(--fs-sm);
+}
+.skills td {
+  padding: var(--sp-1) var(--sp-2);
+  border-top: 1px solid var(--c-line);
+  vertical-align: middle;
+}
+.skills tr:last-child td {
+  border-bottom: 1px solid var(--c-line);
+}
+.dotCell {
+  width: var(--sp-4);
+  padding-right: 0;
+}
+.skillName {
+  min-width: 0;
+  font-family: var(--font-title);
+  font-weight: 700;
+  overflow-wrap: anywhere;
+}
+.meta {
+  font-size: var(--fs-xs);
+  color: var(--c-ink-2);
+  text-align: right;
+  white-space: nowrap;
+}
+.none {
+  color: var(--c-ink-3);
+  font-family: var(--font-hand);
+  text-align: center;
+}
+
+/* 操作：四个按钮平分，放不下就换行；按钮本身的高度由公共 Button 保证（手机端 44px） */
+.acts {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--sp-2);
+  margin-top: auto;
+}
+.acts > button {
+  flex: 1 1 auto;
+}
+
+/* 待命人员 */
+.cap {
+  margin: var(--sp-9) 0 var(--sp-3);
+  font-family: var(--font-title);
+  font-weight: 700;
+  font-size: var(--fs-13);
+  letter-spacing: 0.2em;
+  color: var(--c-ink-2);
+}
+.noStandby {
+  margin: 0;
+  font-family: var(--font-hand);
+  color: var(--c-ink-3);
+}
+.standby {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  background: var(--c-sheet);
+  border-top: 2px solid var(--c-ink);
+  border-bottom: 1.5px solid var(--c-ink);
+}
+.row {
+  display: flex;
+  align-items: center;
+  gap: var(--sp-3);
+  padding: var(--sp-2) var(--sp-3);
+  border-bottom: 1px solid var(--c-line);
+}
+.row:last-child {
+  border-bottom: 0;
+}
+.thumb {
+  width: var(--sz-thumb);
+  flex: none;
+}
+.rowInfo {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  gap: var(--sp-1);
+  min-width: 0;
+}
+.rowInfo .nm {
+  font-size: var(--fs-md);
+}
+.rowInfo .no {
+  font-size: var(--fs-xs);
+}
+
+@media (max-width: 768px) {
+  .title {
+    font-size: var(--fs-lg);
+  }
+  .slots {
+    grid-template-columns: minmax(0, 1fr);
+    gap: var(--sp-4);
+  }
+}
