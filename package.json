@@ -10,7 +10,8 @@
     "typecheck": "tsc --noEmit",
     "lint": "eslint .",
     "test": "vitest run",
-    "gen:placeholders": "tsx scripts/gen-placeholders.ts"
+    "gen:placeholders": "tsx scripts/gen-placeholders.ts",
+    "art:export": "tsx scripts/export-art.ts"
   },
   "dependencies": {
     "phaser": "^4.2.1",
