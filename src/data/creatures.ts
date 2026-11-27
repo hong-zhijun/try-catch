@@ -107,6 +107,7 @@ export const creatures: CreatureDef[] = [
     evolution: { from: '006', note: '滴答姆遭遇放置超过 30 分钟' },
     special: 'overflow',
     mechanicNote: '每回合自动变大：攻击和体力上升，速度下降',
+    passives: [{ kind: 'grow-each-turn', atk: 1.05, hp: 0.04, spd: 0.92, maxStacks: 5 }],
   },
   {
     id: '008',
@@ -198,6 +199,7 @@ export const creatures: CreatureDef[] = [
     weight: 1,
     evolution: { from: '013', level: 40 },
     mechanicNote: '被动：对手不能连续两回合使用同一个技能',
+    passives: [{ kind: 'ban-repeat' }],
   },
   {
     id: '015',
@@ -237,6 +239,7 @@ export const creatures: CreatureDef[] = [
     wild: true,
     weight: 1,
     mechanicNote: '每场战斗属性随机变化',
+    passives: [{ kind: 'random-family' }],
   },
   {
     id: '018',
@@ -263,6 +266,7 @@ export const creatures: CreatureDef[] = [
     wild: true,
     weight: 1,
     mechanicNote: '被击倒后有 50% 概率以 1 点体力复活，可以反复触发',
+    passives: [{ kind: 'revive', chance: 0.5 }],
   },
   {
     id: '020',
@@ -276,6 +280,7 @@ export const creatures: CreatureDef[] = [
     wild: true,
     weight: 1,
     mechanicNote: '技能很强，但每次出招有 20% 概率打到自己',
+    passives: [{ kind: 'self-hit', chance: 0.2 }],
   },
   {
     id: '021',
@@ -378,6 +383,7 @@ export const creatures: CreatureDef[] = [
       winWindow: { start: '06:00', end: '10:00' },
     },
     mechanicNote: '速度极高，但每 3 回合必须休息 1 回合',
+    passives: [{ kind: 'rest-after', turns: 3 }],
   },
   {
     id: '028',
@@ -433,6 +439,7 @@ export const creatures: CreatureDef[] = [
     weight: 1,
     evolution: { from: '030', level: 15 },
     mechanicNote: '所有技能都要等 1 回合后才生效',
+    passives: [{ kind: 'delayed-moves' }],
   },
   {
     id: '032',

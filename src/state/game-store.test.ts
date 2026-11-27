@@ -503,7 +503,7 @@ describe('战斗状态（B3）与成长（B4）', () => {
     wild = { creatureId: '001', level: 5 },
   ): BattleState {
     return {
-      ...startBattle(teamMembers(store.getState().save), wild, 3, store.getState().now),
+      ...startBattle(teamMembers(store.getState().save), wild, 3, store.getState().now, createRng(1)),
       result,
     };
   }

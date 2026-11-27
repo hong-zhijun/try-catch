@@ -1,4 +1,4 @@
-import type { BattleEvent, BattleState } from '../../../core/battle';
+import type { BattleEvent, BattleState, FieldDrain } from '../../../core/battle';
 import type { Status } from '../../../data/types';
 
 /**
@@ -83,4 +83,9 @@ export function statusTags(statuses: readonly Status[]): string[] {
         return '技能失效';
     }
   });
+}
+
+/** 拖会的工牌标签（B6b）：「拖会 N」，N 是剩下的回合数；没有拖会则为空。双方的工牌都显示。 */
+export function fieldTags(field: FieldDrain | null): string[] {
+  return field === null ? [] : [`拖会 ${field.turnsLeft}`];
 }

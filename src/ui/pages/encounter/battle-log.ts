@@ -42,8 +42,10 @@ function formatMove(event: MoveEvent, attacker: string): string {
   // TODO(规则待定): 命中但既没伤害也没回复（手下留情把对方压到 1 点）时，文案「造成 0 点伤害」是临时写的。
 
   const parts: string[] = [];
-  // 只回复的技能（如摸鱼）不写伤害；其他情况（包括手下留情把对方打到 1 点）都写伤害
-  if (event.damage > 0 || event.healed === 0) {
+  // 只回复的技能（如摸鱼）不写伤害；威力为 0 又没有回复的（召唤小豆子、再对齐一下）也不写；
+  // 其他情况（包括手下留情把对方打到 1 点）都写伤害
+  const dealsDamage = findSkill(event.skill).power > 0;
+  if (event.damage > 0 || (event.healed === 0 && dealsDamage)) {
     let damage = `造成 ${event.damage} 点伤害`;
     if (event.damage > 0) {
       if (event.effectiveness > 1) damage += ' 效果拔群！';
@@ -55,7 +57,7 @@ function formatMove(event: MoveEvent, attacker: string): string {
   if (event.healed > 0) {
     parts.push(`回复了 ${event.healed} 点体力`);
   }
-  return `${head}，${parts.join('，')}`;
+  return parts.length > 0 ? `${head}，${parts.join('，')}` : head;
 }
 
 function endLine(result: BattleResult, wild: string): string {

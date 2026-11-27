@@ -62,7 +62,7 @@ export interface Status {
   turns: number;
 }
 
-/** 被动（B6a 的 7 种，B6b 再追加）。 */
+/** 被动：B6a 的 7 种，B6b 再追加 7 种。 */
 export type Passive =
   | { kind: 'nullify-on-hit'; chance: number } // 002：命中造成伤害后，有 chance 概率给对方挂 nullify
   | { kind: 'enter-slow-all'; turns: number } // 003：上场时双方在场精灵都挂 slow
@@ -70,7 +70,14 @@ export type Passive =
   | { kind: 'time-heal-team'; window: TimeWindow; ratio: number } // 028：战斗时间在窗口内，每回合结束己方全队（没倒下的）回复 最大体力 × ratio
   | { kind: 'time-atk'; window: TimeWindow; multiplier: number } // 029：战斗时间在窗口内，攻击 × multiplier
   | { kind: 'reflect-status' } // 032：别人要给它挂状态时，改为挂到对方身上
-  | { kind: 'team-immune' }; // 034：只要它在队伍里且没倒下，己方全队不会被挂上任何状态
+  | { kind: 'team-immune' } // 034：只要它在队伍里且没倒下，己方全队不会被挂上任何状态
+  | { kind: 'revive'; chance: number } // 019：倒下时 chance 概率以 1 点体力复活，可以反复触发
+  | { kind: 'self-hit'; chance: number } // 020：每次出招 chance 概率打到自己（伤害照算，不触发效果）
+  | { kind: 'delayed-moves' } // 031：技能在下一回合结束时才结算
+  | { kind: 'grow-each-turn'; atk: number; hp: number; spd: number; maxStacks: number } // 007：每回合结束攻击 ×atk，最大体力和当前体力各 +最大体力 × hp，速度 ×spd；整场最多长 maxStacks 次（D60）
+  | { kind: 'ban-repeat' } // 014：它在场时，对方不能连续两回合用同一个技能
+  | { kind: 'rest-after'; turns: number } // 027：连续行动 turns 回合后，下一回合强制休息
+  | { kind: 'random-family' }; // 017：每场战斗开始时随机一个族群当自己的族群（影响受到的克制）
 
 /** 四项基础值。 */
 export interface BaseStats {
@@ -80,12 +87,14 @@ export interface BaseStats {
   spd: number;
 }
 
-/** 技能的附加效果（B6 扩展：B6a 加了 status，B6b 再追加）。 */
+/** 技能的附加效果（B6 扩展：B6a 加了 status，B6b 再加 decoy、field-drain）。 */
 export type SkillEffect =
   | { kind: 'spare' } // 手下留情：最多把对手打到剩 1 点体力
   | { kind: 'drain'; ratio: number } // 回复自己「造成伤害 × ratio」的体力
   | { kind: 'heal'; ratio: number } // 回复自己「最大体力 × ratio」的体力，不造成伤害
-  | { kind: 'status'; status: StatusKind; turns: number; chance: number }; // 命中后按 chance 给对方挂状态
+  | { kind: 'status'; status: StatusKind; turns: number; chance: number } // 命中后按 chance 给对方挂状态
+  | { kind: 'decoy'; ratio: number } // 召唤分身（小豆子）：体力 = 自己最大体力 × ratio，替本体挡伤害，打掉为止（B6b）
+  | { kind: 'field-drain'; turns: number; ratio: number }; // 拖会：接下来 turns 回合，每回合结束双方在场精灵各掉 最大体力 × ratio（B6b，D39）
 
 export interface SkillDef {
   id: string; // kebab-case，例如 'bug-typo'

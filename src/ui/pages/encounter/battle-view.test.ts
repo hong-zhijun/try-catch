@@ -1,6 +1,13 @@
 import { describe, expect, it } from 'vitest';
 import type { BattleEvent, BattleState, Fighter } from '../../../core/battle';
-import { canSwitch, hpAfterEvent, hpViewOf, statusTags, type HpView } from './battle-view';
+import {
+  canSwitch,
+  fieldTags,
+  hpAfterEvent,
+  hpViewOf,
+  statusTags,
+  type HpView,
+} from './battle-view';
 
 function fighter(hp: number): Fighter {
   return {
@@ -12,6 +19,11 @@ function fighter(hp: number): Fighter {
     skills: ['common-poke'],
     participated: false,
     statuses: [],
+    family: 'bug',
+    decoyHp: 0,
+    lastSkill: null,
+    actedStreak: 0,
+    delayed: [],
   };
 }
 
@@ -25,6 +37,7 @@ function state(players: number[], active: number, wildHp: number): BattleState {
     needSwitch: false,
     result: null,
     startedAt: 0,
+    field: null,
   };
 }
 
@@ -103,5 +116,12 @@ describe('statusTags 工牌状态标签（B6a）', () => {
       ]),
     ).toEqual(['减速 3', '动不了', '技能失效']);
     expect(statusTags([])).toEqual([]);
+  });
+});
+
+describe('fieldTags 拖会标签（B6b）', () => {
+  it('拖会时显示剩余回合数，没有拖会则没有标签', () => {
+    expect(fieldTags({ kind: 'drain', turnsLeft: 2, ratio: 1 / 8 })).toEqual(['拖会 2']);
+    expect(fieldTags(null)).toEqual([]);
   });
 });

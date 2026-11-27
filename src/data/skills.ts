@@ -73,6 +73,15 @@ export const skills: SkillDef[] = [
     power: 100,
     accuracy: 90,
   },
+  // 企业级豆树的分身技能（B6b）：不算在「每族群 5 个」里，只出现在 016 的学习表里
+  {
+    id: 'stack-summon-bean',
+    name: '召唤小豆子',
+    family: 'stack',
+    power: 0,
+    accuracy: 100,
+    effects: [{ kind: 'decoy', ratio: 0.25 }],
+  },
 
   // 办公物件系
   { id: 'office-paper-cut', name: '纸片划伤', family: 'office', power: 40, accuracy: 100 },
@@ -96,6 +105,15 @@ export const skills: SkillDef[] = [
     power: 30,
     accuracy: 100,
     effects: [{ kind: 'status', status: 'slow', turns: 3, chance: 1 }],
+  },
+  // 冗长会议魔的拖会技能（B6b）：不算在「每族群 5 个」里，只出现在 024 的学习表里
+  {
+    id: 'office-realign',
+    name: '再对齐一下',
+    family: 'office',
+    power: 0,
+    accuracy: 100,
+    effects: [{ kind: 'field-drain', turns: 3, ratio: 1 / 8 }],
   },
 
   // 续命系

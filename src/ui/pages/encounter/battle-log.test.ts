@@ -80,6 +80,11 @@ describe('formatBattleEvent 战斗日志文案', () => {
     );
   });
 
+  it('威力为 0 又没有回复的效果技能（召唤小豆子、再对齐一下）：只写使用了，不写造成 0 点伤害', () => {
+    expect(formatBattleEvent(move({ skill: 'stack-summon-bean' }), names)).toBe('警告虫 使用了「召唤小豆子」');
+    expect(formatBattleEvent(move({ skill: 'office-realign' }), names)).toBe('警告虫 使用了「再对齐一下」');
+  });
+
   it('倒下：名字 倒下了，哪一方倒下用哪一方的名字', () => {
     expect(formatBattleEvent({ type: 'faint', side: 'player' }, names)).toBe('警告虫 倒下了');
     expect(formatBattleEvent({ type: 'faint', side: 'wild' }, names)).toBe('缺陷甲 倒下了');

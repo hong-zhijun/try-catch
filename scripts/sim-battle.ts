@@ -8,8 +8,9 @@
  * skills 临时缩成贪心选中的那一个，引擎就只会用它。
  */
 import {
+  bannedSkill,
   chooseNext,
-  effectivenessOf,
+  effectivenessAgainst,
   openBattle,
   resolveTurn,
   startBattle,
@@ -80,19 +81,20 @@ function wildLevelOf(rarity: RarityId): number {
 /**
  * 贪心 AI：体力低于阈值且有 heal 技能时用 heal；
  * 否则选「威力 × 命中 / 100 × 克制倍率」最大的技能（同分取靠前的）。
+ * banned 是借用检查禁止的技能（B6b，014 在场时），不选它；出战技能至少有 2 个，所以总有可选的。
+ * 只看威力的贪心不会选分身、拖会这类威力为 0 的技能（它们的分数是 0）。
  */
-function greedySkill(entry: Entry, self: Fighter, foe: Fighter): string {
+function greedySkill(entry: Entry, self: Fighter, foe: Fighter, banned: string | null): string {
+  const legal = entry.loadout.filter((id) => id !== banned);
   if (self.hp < self.stats.hp * HEAL_THRESHOLD) {
-    const heal = entry.loadout.find((id) =>
-      (findSkill(id).effects ?? []).some((e) => e.kind === 'heal'),
-    );
+    const heal = legal.find((id) => (findSkill(id).effects ?? []).some((e) => e.kind === 'heal'));
     if (heal !== undefined) return heal;
   }
-  let best = entry.loadout[0];
+  let best = legal[0];
   let bestScore = -1;
-  for (const id of entry.loadout) {
+  for (const id of legal) {
     const skill = findSkill(id);
-    const score = ((skill.power * skill.accuracy) / 100) * effectivenessOf(id, foe.creatureId);
+    const score = ((skill.power * skill.accuracy) / 100) * effectivenessAgainst(id, foe.family);
     if (score > bestScore) {
       best = id;
       bestScore = score;
@@ -119,6 +121,7 @@ function simulate(
     { creatureId: wildEntry.creatureId, level: wildEntry.level },
     0,
     SIM_NOW,
+    rng,
   );
   // 上场效果（B6a）：开战时结算一次，和界面一样
   state = openBattle(state, rng).state;
@@ -129,8 +132,8 @@ function simulate(
       continue;
     }
     const me = state.player[state.active];
-    const mine = greedySkill(team[state.active], me, state.wild);
-    const theirs = greedySkill(wildEntry, state.wild, me);
+    const mine = greedySkill(team[state.active], me, state.wild, bannedSkill(state, 'player'));
+    const theirs = greedySkill(wildEntry, state.wild, me, bannedSkill(state, 'wild'));
     state = { ...state, wild: { ...state.wild, skills: [theirs] } };
     state = resolveTurn(state, { kind: 'skill', skill: mine }, rng).state;
   }

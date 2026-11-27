@@ -2,6 +2,7 @@ import { versionOf } from '../../core/individual';
 import { displayInfo, isHidden } from '../../core/specials';
 import { findCreature } from '../../core/spawn';
 import type { Encounter } from '../../core/world';
+import type { FamilyId } from '../../data/types';
 import { cx } from '../cx';
 import { FamilyLabel } from './FamilyLabel';
 import { HpBar } from './HpBar';
@@ -16,13 +17,15 @@ export interface BadgeProps {
   hp?: { hp: number; max: number };
   /** 战斗中挂着的状态（B6a）：体力条下面的小标签，文字由界面给。 */
   statusTags?: readonly string[];
+  /** 这一场的族群（B6b，随机族群的精灵）；不给则按精灵配置。 */
+  family?: FamilyId;
 }
 
 /**
  * 遭遇时的工牌：红色挂绳条、名称、编号和版本号、族群标签、稀有度章；战斗中还有体力条和状态标签。
  * 电脑端叠在画面左上，手机端放在画面下方，由 CSS 的断点处理。
  */
-export function Badge({ encounter, caughtIds = [], hp, statusTags = [] }: BadgeProps) {
+export function Badge({ encounter, caughtIds = [], hp, statusTags = [], family }: BadgeProps) {
   const creature = findCreature(encounter.creatureId);
   const info = displayInfo(encounter, caughtIds);
   const name = isHidden(encounter) ? '？？？' : info.name;
@@ -40,7 +43,7 @@ export function Badge({ encounter, caughtIds = [], hp, statusTags = [] }: BadgeP
           </span>
         </div>
         <div className={styles.tags}>
-          {!info.unknown && <FamilyLabel family={creature.family} />}
+          {!info.unknown && <FamilyLabel family={family ?? creature.family} />}
           {/* 空指针的稀有度未知，用样张里未建档的灰色章样式。 */}
           <RarityStamp rarity={info.unknown ? 'debug' : creature.rarity} text={info.rarityText} />
         </div>

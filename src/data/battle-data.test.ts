@@ -13,7 +13,7 @@ const expectedTotals: Record<string, number> = {
   '004': 320,
   '005': 280,
   '006': 230,
-  '007': 310,
+  '007': 290,
   '008': 320,
   '009': 190,
   '010': 360,
@@ -47,7 +47,9 @@ const expectedTotals: Record<string, number> = {
 const EXCLUSIVE = ['stack-abstract-factory', 'stack-enterprise-bus'];
 /** 办公物件系的状态技能（B6a），同样不算在「每族群 5 个」里，只出现在 022、025 的学习表里。 */
 const STATUS_SKILLS = ['office-paper-jam', 'office-sticky-trap'];
-const EXTRA = [...EXCLUSIVE, ...STATUS_SKILLS];
+/** B6b 的分身（016）和拖会（024）技能，同样不算在「每族群 5 个」里，各只出现在一只精灵的学习表里。 */
+const BONUS_SKILLS = ['stack-summon-bean', 'office-realign'];
+const EXTRA = [...EXCLUSIVE, ...STATUS_SKILLS, ...BONUS_SKILLS];
 const FAMILIES: FamilyId[] = ['bug', 'stack', 'office', 'life', 'mystic'];
 
 function total(s: BaseStats): number {
@@ -86,9 +88,9 @@ describe('基础值', () => {
 });
 
 describe('技能表', () => {
-  it('共 33 个，id 唯一', () => {
-    expect(skills).toHaveLength(33);
-    expect(new Set(skills.map((s) => s.id)).size).toBe(33);
+  it('共 35 个，id 唯一', () => {
+    expect(skills).toHaveLength(35);
+    expect(new Set(skills.map((s) => s.id)).size).toBe(35);
   });
 
   it('通用 4 个；每个族群 5 个模板技能；专属 2 个都在技术栈系；状态技能 2 个都在办公物件系', () => {
@@ -101,6 +103,8 @@ describe('技能表', () => {
     expect(exclusive.map((s) => s.family)).toEqual(['stack', 'stack']);
     const status = skills.filter((s) => STATUS_SKILLS.includes(s.id));
     expect(status.map((s) => s.family)).toEqual(['office', 'office']);
+    expect(skills.find((s) => s.id === 'stack-summon-bean')?.family).toBe('stack');
+    expect(skills.find((s) => s.id === 'office-realign')?.family).toBe('office');
   });
 
   it('卡纸只在 022 的学习表里（Lv.32 学会），粘住只在 025 的学习表里（Lv.5 学会）', () => {
@@ -112,14 +116,16 @@ describe('技能表', () => {
     expect(learnsetOf('025').find((e) => e.skill === 'office-sticky-trap')?.level).toBe(5);
   });
 
-  it('命中在 1–100，威力不小于 0，威力为 0 的技能必须带 heal 效果', () => {
+  it('命中在 1–100，威力不小于 0；威力为 0 的技能必须有附加效果（回复、分身或拖会）', () => {
     for (const s of skills) {
       expect(s.accuracy >= 1 && s.accuracy <= 100, `${s.id} 命中 ${s.accuracy}`).toBe(true);
       expect(s.power >= 0, `${s.id} 威力 ${s.power}`).toBe(true);
       if (s.power === 0) {
         expect(
-          s.effects?.some((e) => e.kind === 'heal'),
-          `${s.id} 威力为 0 但没有 heal 效果`,
+          s.effects?.some(
+            (e) => e.kind === 'heal' || e.kind === 'decoy' || e.kind === 'field-drain',
+          ),
+          `${s.id} 威力为 0 但没有附加效果`,
         ).toBe(true);
       }
     }
@@ -151,5 +157,27 @@ describe('学习表', () => {
         `${id} 出现在 ${owners.join('、')}`,
       ).toBe(true);
     }
+  });
+
+  it('召唤小豆子只在 016 的学习表里（Lv.34 学会），再对齐一下只在 024 的学习表里（Lv.38 学会）', () => {
+    const ownersOf = (id: string) =>
+      creatures.filter((c) => learnsetOf(c.id).some((e) => e.skill === id)).map((c) => c.id);
+    expect(ownersOf('stack-summon-bean')).toEqual(['016']);
+    expect(ownersOf('office-realign')).toEqual(['024']);
+    expect(learnsetOf('016').find((e) => e.skill === 'stack-summon-bean')?.level).toBe(34);
+    expect(learnsetOf('024').find((e) => e.skill === 'office-realign')?.level).toBe(38);
+  });
+});
+
+describe('B6b 的被动配置（02 文档 4.2）', () => {
+  it('七种被动配在对应精灵上，参数与任务说明一致', () => {
+    const passivesOfId = (id: string) => creatures.find((c) => c.id === id)?.passives ?? [];
+    expect(passivesOfId('007')).toEqual([{ kind: 'grow-each-turn', atk: 1.05, hp: 0.04, spd: 0.92, maxStacks: 5 }]);
+    expect(passivesOfId('014')).toEqual([{ kind: 'ban-repeat' }]);
+    expect(passivesOfId('017')).toEqual([{ kind: 'random-family' }]);
+    expect(passivesOfId('019')).toEqual([{ kind: 'revive', chance: 0.5 }]);
+    expect(passivesOfId('020')).toEqual([{ kind: 'self-hit', chance: 0.2 }]);
+    expect(passivesOfId('027')).toEqual([{ kind: 'rest-after', turns: 3 }]);
+    expect(passivesOfId('031')).toEqual([{ kind: 'delayed-moves' }]);
   });
 });

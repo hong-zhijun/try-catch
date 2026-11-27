@@ -1,4 +1,4 @@
-import type { StageId } from '../../data/types';
+import type { FamilyId, StageId } from '../../data/types';
 import { versionOf } from '../../core/individual';
 import { findCreature } from '../../core/spawn';
 import { cx } from '../cx';
@@ -16,13 +16,22 @@ export interface FighterBadgeProps {
   hp: { hp: number; max: number };
   /** 挂着的状态（B6a）：体力条下面的小标签，文字由界面给。 */
   statusTags?: readonly string[];
+  /** 这一场的族群（B6b，随机族群的精灵）；不给则按精灵配置。 */
+  family?: FamilyId;
 }
 
 /**
  * 我方在场精灵的工牌（B3）：外观和 Badge 一致，内容是名称、编号和版本号、族群标签、体力条和状态标签，不显示稀有度章。
  * 版本号带阶段后缀（B5）。电脑端叠在画面右下角、倾斜方向和野生工牌相反；手机端放在野生工牌后面，不倾斜。
  */
-export function FighterBadge({ creatureId, level, stage, hp, statusTags = [] }: FighterBadgeProps) {
+export function FighterBadge({
+  creatureId,
+  level,
+  stage,
+  hp,
+  statusTags = [],
+  family,
+}: FighterBadgeProps) {
   const creature = findCreature(creatureId);
 
   return (
@@ -38,7 +47,7 @@ export function FighterBadge({ creatureId, level, stage, hp, statusTags = [] }: 
           </span>
         </div>
         <div className={badgeStyles.tags}>
-          <FamilyLabel family={creature.family} />
+          <FamilyLabel family={family ?? creature.family} />
         </div>
         <HpBar hp={hp.hp} max={hp.max} />
         {statusTags.length > 0 && (

@@ -71,9 +71,13 @@ const extras: Record<string, LearnEntry[]> = {
   // 打印魔王：卡纸（B6a）；便利贴雀：粘住（B6a）
   '022': [{ level: 32, skill: 'office-paper-jam' }],
   '025': [{ level: 5, skill: 'office-sticky-trap' }],
+  // 冗长会议魔：再对齐一下（B6b，拖会）
+  '024': [{ level: 38, skill: 'office-realign' }],
   '015': [{ level: 12, skill: 'stack-abstract-factory' }],
+  // 企业级豆树：召唤小豆子（B6b，分身）
   '016': [
     { level: 12, skill: 'stack-abstract-factory' },
+    { level: 34, skill: 'stack-summon-bean' },
     { level: 36, skill: 'stack-enterprise-bus' },
   ],
 };

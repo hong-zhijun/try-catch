@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import type Phaser from 'phaser';
 import {
+  bannedSkill,
   captureZoneWidth,
   chooseNext,
   openBattle,
@@ -48,6 +49,7 @@ import { BattleControls } from './encounter/BattleControls';
 import { formatBattleEvent, formatGrowth, type BattleNames } from './encounter/battle-log';
 import {
   canSwitch,
+  fieldTags,
   hpAfterEvent,
   hpViewOf,
   statusTags,
@@ -470,6 +472,7 @@ export function EncounterPage({ location }: EncounterPageProps) {
       },
       encounter.attemptsLeft,
       gameStore.getState().now,
+      rng,
     );
     // 上场效果（减速、随机伤害）在开战时结算：先在画面上播出来，播完才能出招
     const { state, events } = openBattle(started, rng);
@@ -776,7 +779,10 @@ export function EncounterPage({ location }: EncounterPageProps) {
             encounter={encounter}
             caughtIds={caughtIds}
             hp={view === null ? undefined : { hp: view.hp.wild, max: view.state.wild.stats.hp }}
-            statusTags={view === null ? undefined : statusTags(view.state.wild.statuses)}
+            family={view === null ? undefined : view.state.wild.family}
+            statusTags={
+              view === null ? undefined : [...statusTags(view.state.wild.statuses), ...fieldTags(view.state.field)]
+            }
           />
           {view !== null && activeFighter !== null && (
             <FighterBadge
@@ -784,7 +790,8 @@ export function EncounterPage({ location }: EncounterPageProps) {
               level={activeFighter.level}
               stage={stageOf(activeFighter.uid)}
               hp={{ hp: view.hp.player[view.hp.active], max: activeFighter.stats.hp }}
-              statusTags={statusTags(activeFighter.statuses)}
+              family={activeFighter.family}
+              statusTags={[...statusTags(activeFighter.statuses), ...fieldTags(view.state.field)]}
             />
           )}
         </div>
@@ -795,6 +802,7 @@ export function EncounterPage({ location }: EncounterPageProps) {
             busy={phase === 'animating'}
             skills={activeSkills}
             canSwitch={canSwitch(view.state)}
+            banned={bannedSkill(view.state, 'player')}
             ruler={ruler}
             onSkill={(skill) => act({ kind: 'skill', skill })}
             onSwitch={openSwitch}
