@@ -1,7 +1,46 @@
 import { useSyncExternalStore } from 'react';
+import { locations } from '../data/locations';
+import type { LocationId } from '../data/types';
 
-/** M0 只有一个路由：素材检查页。访问其他路径会跳转到这里。 */
+/** 素材检查页的路径（开发用，不套应用框架）。 */
 export const ASSETS_ROUTE = '/dev/assets';
+
+export type Route =
+  | { name: 'floor' }
+  | { name: 'dex' }
+  | { name: 'encounter'; location: LocationId }
+  | { name: 'assets' };
+
+function isLocationId(value: string): value is LocationId {
+  return Object.hasOwn(locations, value);
+}
+
+/**
+ * 把 hash 路径（不含 #）映射到页面。
+ * 不认识的路径返回 null，由 App 跳转到 '/'。
+ */
+export function matchRoute(path: string): Route | null {
+  const clean = path.length > 1 && path.endsWith('/') ? path.slice(0, -1) : path;
+  if (clean === '' || clean === '/') {
+    return { name: 'floor' };
+  }
+  if (clean === '/dex') {
+    return { name: 'dex' };
+  }
+  if (clean === ASSETS_ROUTE) {
+    return { name: 'assets' };
+  }
+  const encounter = /^\/encounter\/([^/]+)$/.exec(clean);
+  if (encounter && isLocationId(encounter[1])) {
+    return { name: 'encounter', location: encounter[1] };
+  }
+  return null;
+}
+
+/** 切换 hash 路由，例如 navigate('/dex') 得到 #/dex。 */
+export function navigate(path: string): void {
+  window.location.hash = path;
+}
 
 function subscribe(onChange: () => void): () => void {
   window.addEventListener('hashchange', onChange);

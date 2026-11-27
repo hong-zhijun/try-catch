@@ -1,0 +1,27 @@
+/* 遭遇画面占位页（样张 2 的顶部和返回链接）。 */
+.head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-bottom: 12px;
+}
+.back {
+  font-family: var(--font-title);
+  font-weight: 900;
+  color: var(--c-ink);
+  text-decoration: none;
+  min-height: var(--touch);
+  display: inline-flex;
+  align-items: center;
+}
+.stage {
+  background: var(--c-sheet);
+  box-shadow: var(--shadow-paper);
+  padding: 28px;
+}
+.code {
+  margin: 0 0 8px;
+  font-family: var(--font-num);
+  font-weight: 700;
+  font-size: var(--fs-xl);
+}

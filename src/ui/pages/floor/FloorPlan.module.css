@@ -1,0 +1,259 @@
+/* 楼层平面图。照搬 design/ui-sample.html 的 .fp 系列（样张 1），颜色和字号改用 theme.ts 的变量。 */
+.plan {
+  display: block;
+  width: 100%;
+  height: auto;
+  overflow: visible;
+}
+
+/* 只有房间热区接收鼠标和键盘，其余图形不挡点击 */
+.plan * {
+  pointer-events: none;
+}
+.plan .hit {
+  fill: transparent;
+  cursor: pointer;
+  pointer-events: all;
+  transition: fill 0.15s;
+}
+.plan .hit:hover,
+.plan .hit:focus-visible {
+  fill: var(--c-plan-hover);
+}
+
+/* 墙、门、家具 */
+.plan .wall {
+  fill: none;
+  stroke: var(--c-pen);
+  stroke-width: 3.5;
+  stroke-linecap: square;
+}
+.plan .outer {
+  stroke-width: 6;
+  fill: var(--c-plan-fill);
+}
+.plan .door {
+  fill: none;
+  stroke: var(--c-pen);
+  stroke-width: 1.2;
+}
+.plan .furn {
+  fill: none;
+  stroke: var(--c-pen);
+  stroke-width: 1.6;
+}
+.plan .thin {
+  stroke-width: 1;
+}
+.plan .dash {
+  stroke-dasharray: 6 4;
+}
+.plan .solid {
+  fill: var(--c-pen);
+}
+.plan .solidSoft {
+  fill: var(--c-pen-soft);
+}
+
+/* 底纹：斜线（这会儿没人）、防静电地板格、机柜斜纹 */
+.plan .hatchLine {
+  stroke: var(--c-ink-3);
+  stroke-width: 1;
+  opacity: 0.45;
+}
+.plan .rackLine {
+  stroke: var(--c-pen);
+  stroke-width: 1;
+  opacity: 0.5;
+}
+.plan .tile {
+  fill: none;
+  stroke: var(--c-pen);
+  stroke-width: 0.5;
+  opacity: 0.25;
+}
+
+/* 房间名、英文名、走廊字 */
+.plan .lbl text {
+  font-family: var(--font-title);
+  font-weight: 900;
+  font-size: var(--fs-17);
+  letter-spacing: 0.1em;
+  fill: var(--c-ink);
+}
+.plan .lbl .minor {
+  font-size: var(--fs-13);
+  fill: var(--c-ink-2);
+}
+.plan .en {
+  font-family: var(--font-num);
+  font-weight: 400;
+  font-size: var(--fs-10);
+  letter-spacing: 0.06em;
+  fill: var(--c-pen);
+}
+.plan .corridor {
+  font-family: var(--font-num);
+  font-size: var(--fs-11);
+  fill: var(--c-corridor);
+  letter-spacing: 0.1em;
+}
+
+/* 状态文字（手写体） */
+.plan .st text,
+.plan .handT {
+  font-family: var(--font-hand);
+  font-size: var(--fs-18);
+  fill: var(--c-pen);
+}
+.plan .n {
+  font-family: var(--font-num);
+  font-weight: 700;
+  font-size: var(--fs-md);
+}
+.plan .st .hot {
+  fill: var(--c-seal);
+  font-size: var(--fs-lg);
+}
+.plan .st .dim {
+  fill: var(--c-ink-3);
+}
+.plan .st .up {
+  font-size: var(--fs-md);
+}
+.plan .marker {
+  fill: var(--c-marker);
+}
+
+/* 红笔圈：有遭遇时画出来，画圈动画在新遭遇出现时播一次 */
+.plan .redpen path {
+  fill: none;
+  stroke: var(--c-seal);
+  stroke-width: 2.6;
+  stroke-linecap: round;
+}
+.plan .redpen text {
+  font-family: var(--font-hand);
+  font-weight: 700;
+  font-size: var(--fs-30);
+  fill: var(--c-seal);
+}
+/* 缩小的圈（见 FloorPlan.tsx 的 PEN）：线宽和「!」按缩放倍数放大回来，与其他房间一致 */
+.plan .redpen.s80 path {
+  stroke-width: 3.25;
+}
+.plan .redpen.s80 text {
+  font-size: calc(var(--fs-30) / 0.8);
+}
+.plan .redpen.s75 path {
+  stroke-width: 3.47;
+}
+.plan .redpen.s75 text {
+  font-size: calc(var(--fs-30) / 0.75);
+}
+.plan .draw {
+  stroke-dasharray: 400;
+  stroke-dashoffset: 400;
+  animation: pen 1.1s 0.3s ease-out forwards;
+}
+@keyframes pen {
+  to {
+    stroke-dashoffset: 0;
+  }
+}
+
+/* 天台图纸 */
+.plan .sheet {
+  fill: none;
+  stroke: var(--c-pen);
+  stroke-width: 1.5;
+}
+.plan .paper {
+  fill: var(--c-sheet);
+  stroke: var(--c-sheet-edge);
+  stroke-width: 1;
+  filter: drop-shadow(0 6px 6px var(--c-shadow-soft));
+}
+.plan .parapet {
+  stroke-dasharray: 8 4;
+  stroke-width: 2.5;
+}
+.plan .sheetT {
+  font-family: var(--font-title);
+  font-weight: 900;
+  font-size: var(--fs-15);
+  letter-spacing: 0.1em;
+  fill: var(--c-ink);
+  stroke: none;
+}
+.plan .sheet .handT,
+.plan .sheet .n {
+  stroke: none;
+  fill: var(--c-pen);
+}
+/*
+ * 天台图纸上的状态文字：16px，优先级高于 .st 的通用字号和 .hot 的 20px。
+ * 图纸组带着蓝色描边，这些文字、荧光笔和红笔「!」要去掉描边，否则红字会发黑；
+ * 数字跟随文字的颜色（有遭遇红、等待蓝、没人灰）。
+ */
+.plan .sheet .st .sheetText {
+  font-size: var(--fs-md);
+  stroke: none;
+}
+.plan .sheet .st .sheetText .n {
+  fill: inherit;
+}
+.plan .sheet .marker {
+  stroke: none;
+}
+.plan .sheet .redpen text {
+  stroke: none;
+}
+
+/* 回形针 */
+.plan .pclip {
+  fill: none;
+  stroke: var(--c-clip);
+  stroke-width: 2.5;
+}
+
+/* 图签 */
+.plan .tb {
+  fill: none;
+  stroke: var(--c-ink);
+  stroke-width: 1.2;
+}
+.plan .tb rect {
+  fill: var(--c-tb-fill);
+  stroke-width: 2;
+}
+.plan .tb text {
+  stroke: none;
+  fill: var(--c-tb-text);
+  font-family: var(--font-title);
+  font-size: var(--fs-13);
+}
+.plan .v {
+  fill: var(--c-ink);
+  font-weight: 700;
+}
+.plan .tb .handT {
+  fill: var(--c-pen);
+  font-weight: 400;
+  font-size: var(--fs-17);
+}
+
+/* 手机端：平面图缩小，只留墙、家具、房间名和红圈；状态看下方的地点登记表 */
+@media (max-width: 768px) {
+  .plan .st,
+  .plan .marker,
+  .plan .tb,
+  .plan .corridor,
+  .plan .en {
+    display: none;
+  }
+  .plan {
+    margin: 0 -6px;
+    width: calc(100% + 12px);
+  }
+}

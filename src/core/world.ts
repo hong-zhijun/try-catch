@@ -1,0 +1,246 @@
+import { locations } from '../data/locations';
+import { spawnConfig } from '../data/spawn-config';
+import type { LocationId } from '../data/types';
+import { makeId, rollLevel, rollShiny, rollTraits, type Traits } from './individual';
+import type { Rng } from './rng';
+import { findCreature, rollSpawn } from './spawn';
+
+/** 一次遭遇：地点上出现的一只精灵。 */
+export interface Encounter {
+  id: string;
+  creatureId: string;
+  location: LocationId;
+  level: number;
+  traits: Traits;
+  shiny: boolean;
+  createdAt: number;
+  attemptsLeft: number;
+}
+
+export interface LocationState {
+  encounter: Encounter | null;
+  /** 下一次刷新的时刻。遭遇存在时不使用。 */
+  nextRefreshAt: number;
+  /** 上次刷新没有候选，界面显示「这会儿没人」。 */
+  empty: boolean;
+}
+
+export interface WorldState {
+  version: 1;
+  locations: Record<LocationId, LocationState>;
+}
+
+export type EndReason = 'left' | 'caught' | 'escaped' | 'released' | 'cleared';
+
+export interface WorldEvent {
+  at: number;
+  type: 'spawn' | 'empty' | EndReason;
+  location: LocationId;
+  creatureId?: string;
+}
+
+/** 地点编号，顺序与 src/data/locations.ts 一致。 */
+export const LOCATION_IDS = Object.keys(locations) as LocationId[];
+
+/** 新世界：每个地点的 nextRefreshAt 都是 now，第一次 tick 就会刷一次。 */
+export function createWorld(now: number): WorldState {
+  const states = {} as Record<LocationId, LocationState>;
+  for (const location of LOCATION_IDS) {
+    states[location] = { encounter: null, nextRefreshAt: now, empty: false };
+  }
+  return { version: 1, locations: states };
+}
+
+/** 生成一个遭遇：编号、等级、个体差异、闪光（可指定）、出现时间。 */
+export function createEncounter(
+  creatureId: string,
+  location: LocationId,
+  now: number,
+  rng: Rng,
+  opts?: { shiny?: boolean },
+): Encounter {
+  const creature = findCreature(creatureId);
+  return {
+    id: makeId(rng),
+    creatureId,
+    location,
+    level: rollLevel(creature, rng),
+    traits: rollTraits(rng),
+    shiny: opts?.shiny ?? rollShiny(rng),
+    createdAt: now,
+    attemptsLeft: spawnConfig.attempts,
+  };
+}
+
+/**
+ * 推进世界到 now。纯函数，不修改入参。每个地点按顺序处理：
+ * 1. 有遭遇且已到 60 分钟：遭遇离开，倒计时从到期时刻起算；
+ * 2. 没有遭遇且到了刷新时间：刷新一次。每次 tick 每个地点最多刷一次，离线很久回来也只补一次。
+ */
+export function tick(
+  world: WorldState,
+  now: number,
+  rng: Rng,
+): { world: WorldState; events: WorldEvent[] } {
+  const events: WorldEvent[] = [];
+  const next = {} as Record<LocationId, LocationState>;
+
+  for (const location of LOCATION_IDS) {
+    let state = world.locations[location];
+
+    const encounter = state.encounter;
+    if (encounter !== null) {
+      const leavesAt = encounter.createdAt + spawnConfig.encounterLifetimeMs;
+      if (now >= leavesAt) {
+        events.push({ at: leavesAt, type: 'left', location, creatureId: encounter.creatureId });
+        state = {
+          encounter: null,
+          nextRefreshAt: leavesAt + spawnConfig.refreshIntervalMs,
+          empty: false,
+        };
+      }
+    }
+
+    if (state.encounter === null && now >= state.nextRefreshAt) {
+      const creatureId = rollSpawn(location, now, rng);
+      if (creatureId === null) {
+        state = {
+          encounter: null,
+          nextRefreshAt: now + spawnConfig.refreshIntervalMs,
+          empty: true,
+        };
+        events.push({ at: now, type: 'empty', location });
+      } else {
+        state = {
+          encounter: createEncounter(creatureId, location, now, rng),
+          nextRefreshAt: state.nextRefreshAt,
+          empty: false,
+        };
+        events.push({ at: now, type: 'spawn', location, creatureId });
+      }
+    }
+
+    next[location] = state;
+  }
+
+  return { world: { ...world, locations: next }, events };
+}
+
+/**
+ * 结束遭遇（抓到、离开、逃跑、放生、清空），该地点开始下一轮倒计时。
+ * 没有遭遇时原样返回。
+ */
+export function endEncounter(
+  world: WorldState,
+  location: LocationId,
+  now: number,
+  reason: EndReason,
+): { world: WorldState; events: WorldEvent[] } {
+  const encounter = world.locations[location].encounter;
+  if (encounter === null) {
+    return { world, events: [] };
+  }
+  const state: LocationState = {
+    encounter: null,
+    nextRefreshAt: now + spawnConfig.refreshIntervalMs,
+    empty: false,
+  };
+  return {
+    world: withLocation(world, location, state),
+    events: [{ at: now, type: reason, location, creatureId: encounter.creatureId }],
+  };
+}
+
+/** 调试用：直接用指定精灵替换该地点的遭遇，不检查出没。 */
+export function forceSpawn(
+  world: WorldState,
+  location: LocationId,
+  creatureId: string,
+  now: number,
+  rng: Rng,
+  opts?: { shiny?: boolean },
+): { world: WorldState; events: WorldEvent[] } {
+  const encounter = createEncounter(creatureId, location, now, rng, opts);
+  const state: LocationState = { ...world.locations[location], encounter, empty: false };
+  return {
+    world: withLocation(world, location, state),
+    events: [{ at: now, type: 'spawn', location, creatureId }],
+  };
+}
+
+/**
+ * 读档后把比当前时间还晚的时间戳拉回来。
+ * TODO(规则待定): 文档没写。调试面板把时间拨到未来后刷新页面，游戏时钟回到真实时间，
+ * 存档里的未来时间戳会让地点卡住很久。这里把遭遇的出现时间拉到现在，倒计时最多拉到一个刷新间隔。
+ */
+export function sanitizeWorld(world: WorldState, now: number): WorldState {
+  const cleaned = {} as Record<LocationId, LocationState>;
+  for (const location of LOCATION_IDS) {
+    const state = world.locations[location];
+    const encounter = state.encounter;
+    cleaned[location] = {
+      encounter:
+        encounter !== null && encounter.createdAt > now
+          ? { ...encounter, createdAt: now }
+          : encounter,
+      nextRefreshAt: Math.min(state.nextRefreshAt, now + spawnConfig.refreshIntervalMs),
+      empty: state.empty,
+    };
+  }
+  return { ...world, locations: cleaned };
+}
+
+/** 把存档里读出的未知数据还原成 WorldState，结构不对返回 null。 */
+export function parseWorld(value: unknown): WorldState | null {
+  if (!isRecord(value) || value.version !== 1 || !isRecord(value.locations)) {
+    return null;
+  }
+  const saved = value.locations;
+  const parsed = {} as Record<LocationId, LocationState>;
+  for (const location of LOCATION_IDS) {
+    const state = saved[location];
+    if (
+      !isRecord(state) ||
+      typeof state.nextRefreshAt !== 'number' ||
+      typeof state.empty !== 'boolean'
+    ) {
+      return null;
+    }
+    const { nextRefreshAt, empty } = state;
+    if (state.encounter === null) {
+      parsed[location] = { encounter: null, nextRefreshAt, empty };
+    } else if (isEncounter(state.encounter)) {
+      parsed[location] = { encounter: state.encounter, nextRefreshAt, empty };
+    } else {
+      return null;
+    }
+  }
+  return { version: 1, locations: parsed };
+}
+
+export function isRecord(value: unknown): value is Record<string, unknown> {
+  return typeof value === 'object' && value !== null && !Array.isArray(value);
+}
+
+function isEncounter(value: unknown): value is Encounter {
+  if (!isRecord(value) || !isRecord(value.traits)) {
+    return false;
+  }
+  const traits = value.traits;
+  return (
+    typeof value.id === 'string' &&
+    typeof value.creatureId === 'string' &&
+    typeof value.location === 'string' &&
+    typeof value.level === 'number' &&
+    typeof value.shiny === 'boolean' &&
+    typeof value.createdAt === 'number' &&
+    typeof value.attemptsLeft === 'number' &&
+    typeof traits.indent === 'string' &&
+    typeof traits.schedule === 'string' &&
+    typeof traits.editor === 'string'
+  );
+}
+
+function withLocation(world: WorldState, location: LocationId, state: LocationState): WorldState {
+  return { ...world, locations: { ...world.locations, [location]: state } };
+}

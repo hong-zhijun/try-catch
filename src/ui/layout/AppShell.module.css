@@ -1,0 +1,126 @@
+/* 应用框架。照搬 design/ui-sample.html 的顶栏和 .tabbar（手机端规则在 768px 断点下）。 */
+.topbar {
+  position: sticky;
+  top: 0;
+  z-index: 20;
+  background: var(--c-paper);
+  border-bottom: 3px double var(--c-ink);
+}
+.inner {
+  max-width: 1160px;
+  margin: 0 auto;
+  padding: 12px 24px 10px;
+  display: flex;
+  align-items: baseline;
+  gap: 28px;
+}
+.brand {
+  font-family: var(--font-num);
+  font-weight: 700;
+  font-size: var(--fs-22);
+  letter-spacing: 0.06em;
+  white-space: nowrap;
+}
+.brand b {
+  color: var(--c-seal);
+}
+.brand small {
+  font-family: var(--font-title);
+  font-weight: 700;
+  font-size: var(--fs-13);
+  letter-spacing: 0.2em;
+  color: var(--c-ink-2);
+  margin-left: 8px;
+}
+.nav {
+  display: flex;
+  gap: 20px;
+}
+.nav a {
+  font-family: var(--font-title);
+  font-weight: 900;
+  font-size: var(--fs-md);
+  letter-spacing: 0.15em;
+  color: var(--c-ink-2);
+  text-decoration: none;
+  padding-bottom: 3px;
+  border-bottom: 2px solid transparent;
+}
+.nav a.on {
+  color: var(--c-ink);
+  border-color: var(--c-seal);
+}
+.now {
+  margin-left: auto;
+  white-space: nowrap;
+}
+.time {
+  font-family: var(--font-num);
+  font-weight: 700;
+  font-size: var(--fs-lg);
+}
+.slot {
+  font-family: var(--font-hand);
+  color: var(--c-pen);
+  font-size: var(--fs-17);
+  margin-left: 8px;
+}
+.page {
+  max-width: 1160px;
+  margin: 0 auto;
+  padding: 0 24px 80px;
+}
+.tabbar {
+  display: none;
+}
+
+@media (max-width: 768px) {
+  .inner {
+    padding: 10px 16px 8px;
+    gap: 12px;
+  }
+  .brand {
+    font-size: var(--fs-18);
+  }
+  .brand small,
+  .nav {
+    display: none;
+  }
+  .slot {
+    font-size: var(--fs-15);
+    margin-left: 4px;
+  }
+
+  .tabbar {
+    display: flex;
+    position: fixed;
+    left: 0;
+    right: 0;
+    bottom: 0;
+    z-index: 20;
+    background: var(--c-paper);
+    border-top: 3px double var(--c-ink);
+    padding-bottom: env(safe-area-inset-bottom);
+  }
+  .tabbar a {
+    flex: 1;
+    min-height: var(--sz-row);
+    display: grid;
+    place-items: center;
+    font-family: var(--font-title);
+    font-weight: 900;
+    letter-spacing: 0.3em;
+    text-indent: 0.3em;
+    color: var(--c-ink-2);
+    text-decoration: none;
+  }
+  .tabbar a.on {
+    color: var(--c-ink);
+    box-shadow: inset 0 3px 0 var(--c-seal);
+  }
+
+  /* 给底部导航留出位置 */
+  .page {
+    padding: 0 14px calc(var(--sz-row) + 48px);
+  }
+}

@@ -1,0 +1,201 @@
+import { describe, expect, it } from 'vitest';
+import { spawnConfig } from '../data/spawn-config';
+import type { LocationId } from '../data/types';
+import { createRng } from './rng';
+import {
+  createEncounter,
+  createWorld,
+  endEncounter,
+  forceSpawn,
+  LOCATION_IDS,
+  parseWorld,
+  sanitizeWorld,
+  tick,
+  type Encounter,
+  type WorldState,
+} from './world';
+
+function at(month: number, day: number, hour: number, minute = 0): number {
+  return new Date(2026, month - 1, day, hour, minute).getTime();
+}
+
+const MIN = 60_000;
+const WED_0930 = at(11, 25, 9, 30);
+const WED_1100 = at(11, 25, 11, 0);
+const LIFETIME = spawnConfig.encounterLifetimeMs;
+const REFRESH = spawnConfig.refreshIntervalMs;
+
+function encounterOf(world: WorldState, location: LocationId): Encounter {
+  const e = world.locations[location].encounter;
+  if (e === null) throw new Error(`${location} 没有遭遇`);
+  return e;
+}
+
+describe('createWorld', () => {
+  it('五个地点都是空的，打开后马上刷一次（nextRefreshAt = now）', () => {
+    const world = createWorld(WED_0930);
+    expect(world.version).toBe(1);
+    expect(LOCATION_IDS).toHaveLength(5);
+    for (const loc of LOCATION_IDS) {
+      expect(world.locations[loc]).toEqual({
+        encounter: null,
+        nextRefreshAt: WED_0930,
+        empty: false,
+      });
+    }
+  });
+});
+
+describe('tick 刷新与生命周期', () => {
+  it('第一次 tick 在工位区刷出遭遇，出现时间、捕捉机会和等级都正确', () => {
+    const now = WED_0930;
+    const { world, events } = tick(createWorld(now), now, createRng(1));
+    const e = encounterOf(world, 'workspace');
+    expect(e.createdAt).toBe(now);
+    expect(e.attemptsLeft).toBe(spawnConfig.attempts);
+    expect(e.level).toBeGreaterThanOrEqual(2);
+    expect(e.level).toBeLessThanOrEqual(25);
+    expect(world.locations.workspace.empty).toBe(false);
+    expect(events).toContainEqual({
+      at: now,
+      type: 'spawn',
+      location: 'workspace',
+      creatureId: e.creatureId,
+    });
+  });
+
+  it('茶水间周三 11:00 没有候选：记为这会儿没人，10 分钟后再刷', () => {
+    const { world, events } = tick(createWorld(WED_1100), WED_1100, createRng(2));
+    expect(world.locations.pantry).toEqual({
+      encounter: null,
+      nextRefreshAt: WED_1100 + REFRESH,
+      empty: true,
+    });
+    expect(events).toContainEqual({ at: WED_1100, type: 'empty', location: 'pantry' });
+  });
+
+  it('遭遇 60 分钟后离开，事件时间为到期时刻，倒计时从到期时刻起算', () => {
+    const rng = createRng(3);
+    const start = tick(createWorld(WED_0930), WED_0930, rng).world;
+    expect(encounterOf(start, 'workspace').createdAt).toBe(WED_0930);
+
+    const beforeExpiry = tick(start, WED_0930 + LIFETIME - MIN, rng).world;
+    expect(beforeExpiry.locations.workspace.encounter).not.toBeNull();
+
+    const expiry = WED_0930 + LIFETIME;
+    const atExpiry = tick(start, expiry, rng);
+    expect(atExpiry.world.locations.workspace.encounter).toBeNull();
+    expect(atExpiry.events).toContainEqual(
+      expect.objectContaining({ at: expiry, type: 'left', location: 'workspace' }),
+    );
+    // 倒计时从到期时刻起算，不是从打开页面的时候起算
+    expect(atExpiry.world.locations.workspace.nextRefreshAt).toBe(expiry + REFRESH);
+
+    const midCountdown = tick(atExpiry.world, expiry + REFRESH - MIN, rng);
+    expect(midCountdown.world.locations.workspace.encounter).toBeNull();
+    expect(midCountdown.events.filter((e) => e.location === 'workspace')).toEqual([]);
+
+    const refreshed = tick(atExpiry.world, expiry + REFRESH, rng);
+    expect(refreshed.events.some((e) => e.location === 'workspace' && e.type !== 'left')).toBe(
+      true,
+    );
+  });
+
+  it('离线很久回来：每个地点只补一次，不会一次刷出一堆', () => {
+    const rng = createRng(4);
+    const start = tick(createWorld(WED_0930), WED_0930, rng).world;
+    const later = WED_0930 + 10 * 24 * 60 * MIN;
+    const { world, events } = tick(start, later, rng);
+    for (const loc of LOCATION_IDS) {
+      const spawns = events.filter((e) => e.location === loc && e.type === 'spawn');
+      expect(spawns.length).toBeLessThanOrEqual(1);
+    }
+    expect(encounterOf(world, 'workspace').createdAt).toBe(later);
+  });
+
+  it('tick 不修改入参', () => {
+    const rng = createRng(5);
+    const world = createWorld(WED_0930);
+    const snapshot = JSON.stringify(world);
+    tick(world, WED_0930, rng);
+    expect(JSON.stringify(world)).toBe(snapshot);
+  });
+});
+
+describe('endEncounter 结束遭遇', () => {
+  it('结束后清空遭遇，开始下一轮倒计时，写入对应事件', () => {
+    const rng = createRng(6);
+    const world = tick(createWorld(WED_0930), WED_0930, rng).world;
+    const now = WED_0930 + 5 * MIN;
+    const result = endEncounter(world, 'workspace', now, 'caught');
+    expect(result.world.locations.workspace).toEqual({
+      encounter: null,
+      nextRefreshAt: now + REFRESH,
+      empty: false,
+    });
+    expect(result.events).toHaveLength(1);
+    expect(result.events[0]).toMatchObject({ at: now, type: 'caught', location: 'workspace' });
+  });
+
+  it('没有遭遇时原样返回，不产生事件', () => {
+    const world = createWorld(WED_0930);
+    const result = endEncounter(world, 'pantry', WED_0930, 'left');
+    expect(result.world).toBe(world);
+    expect(result.events).toEqual([]);
+  });
+});
+
+describe('forceSpawn 调试强制刷出', () => {
+  it('直接替换该地点的遭遇，不检查出没时段', () => {
+    const rng = createRng(7);
+    const world = createWorld(WED_0930);
+    // 周五上线鬼在茶水间不出没，但强制刷出不检查
+    const result = forceSpawn(world, 'pantry', '033', WED_0930, rng);
+    expect(encounterOf(result.world, 'pantry').creatureId).toBe('033');
+    expect(result.world.locations.pantry.empty).toBe(false);
+    expect(result.events).toEqual([
+      { at: WED_0930, type: 'spawn', location: 'pantry', creatureId: '033' },
+    ]);
+  });
+
+  it('可以指定闪光', () => {
+    const rng = createRng(8);
+    const shiny = createEncounter('001', 'workspace', WED_0930, rng, { shiny: true });
+    const plain = createEncounter('001', 'workspace', WED_0930, rng, { shiny: false });
+    expect(shiny.shiny).toBe(true);
+    expect(plain.shiny).toBe(false);
+  });
+});
+
+describe('读档与时间戳修正', () => {
+  it('存档 JSON 还原后与原世界相同', () => {
+    const world = tick(createWorld(WED_0930), WED_0930, createRng(9)).world;
+    const restored = parseWorld(JSON.parse(JSON.stringify(world)));
+    expect(restored).toEqual(world);
+  });
+
+  it('结构不对的存档返回 null', () => {
+    expect(parseWorld(null)).toBeNull();
+    expect(parseWorld({ version: 2, locations: {} })).toBeNull();
+    expect(parseWorld({ version: 1 })).toBeNull();
+    const broken = JSON.parse(JSON.stringify(createWorld(WED_0930)));
+    broken.locations.pantry.empty = 'yes';
+    expect(parseWorld(broken)).toBeNull();
+  });
+
+  it('比当前时间还晚的时间戳被拉回到当前时间', () => {
+    const now = WED_0930;
+    const future = now + 24 * 60 * MIN;
+    const world = createWorld(now);
+    world.locations.workspace = {
+      encounter: { ...createEncounter('001', 'workspace', future, createRng(10)) },
+      nextRefreshAt: future,
+      empty: false,
+    };
+    const fixed = sanitizeWorld(world, now);
+    expect(encounterOf(fixed, 'workspace').createdAt).toBe(now);
+    expect(fixed.locations.workspace.nextRefreshAt).toBe(now + REFRESH);
+    // 没有超前的地点保持不变
+    expect(fixed.locations.pantry).toEqual(world.locations.pantry);
+  });
+});

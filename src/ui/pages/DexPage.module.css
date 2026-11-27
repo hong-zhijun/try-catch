@@ -1,0 +1,8 @@
+/* 图鉴占位页。 */
+.note {
+  font-family: var(--font-hand);
+  font-size: var(--fs-lg);
+  color: var(--c-ink-3);
+  text-align: center;
+  padding: 48px 0;
+}

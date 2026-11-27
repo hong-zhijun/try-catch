@@ -1,0 +1,59 @@
+/* 手机端地点登记表（样张 1 的 .rooms）。电脑端不显示。 */
+.rooms {
+  display: none;
+  margin-top: 14px;
+  background: var(--c-sheet);
+  border: 1.5px solid var(--c-ink);
+}
+.row {
+  display: grid;
+  grid-template-columns: 1fr auto;
+  align-items: center;
+  gap: 4px 12px;
+  width: 100%;
+  min-height: var(--sz-row);
+  padding: 8px 14px;
+  border: 0;
+  border-bottom: 1px solid var(--c-line);
+  background: none;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+.row:last-child {
+  border-bottom: 0;
+}
+.rn {
+  font-family: var(--font-title);
+  font-weight: 900;
+  font-size: var(--fs-17);
+  letter-spacing: 0.1em;
+}
+.rs {
+  font-family: var(--font-hand);
+  color: var(--c-pen);
+  font-size: var(--fs-17);
+  text-align: right;
+}
+.hot .rs {
+  color: var(--c-seal);
+}
+.hot .rs mark {
+  background: var(--c-marker);
+  color: inherit;
+  padding: 0 2px;
+}
+.idle {
+  color: var(--c-ink-3);
+  background: repeating-linear-gradient(-45deg, transparent 0 9px, var(--c-idle-hatch) 9px 10px);
+}
+.idle .rs {
+  color: var(--c-ink-3);
+}
+
+@media (max-width: 768px) {
+  .rooms {
+    display: block;
+  }
+}

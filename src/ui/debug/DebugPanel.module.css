@@ -1,0 +1,49 @@
+/* 调试面板：终端配色，和游戏界面明显区分。照搬 design/ui-sample.html 的 .dbg（样张 5）。 */
+.panel {
+  position: fixed;
+  right: 16px;
+  bottom: 16px;
+  z-index: 70;
+  width: var(--sz-dbg);
+  padding: 12px 14px;
+  background: var(--c-term-bg);
+  color: var(--c-term-ink);
+  border: 1px solid var(--c-term-line);
+  border-radius: var(--radius);
+  font-family: var(--font-num);
+  font-size: var(--fs-xs);
+  line-height: 1.8;
+  color-scheme: dark;
+}
+.title {
+  color: var(--c-term-ok);
+  font-weight: 700;
+}
+.row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  margin-top: 6px;
+}
+.row input,
+.row select,
+.row button {
+  font: inherit;
+  color: var(--c-term-ink);
+  background: var(--c-term-field);
+  border: 1px solid var(--c-term-line);
+  border-radius: var(--radius-sm);
+  padding: 2px 6px;
+}
+.row button {
+  cursor: pointer;
+}
+.row .on {
+  color: var(--c-term-ok);
+  border-color: var(--c-term-ok);
+}
+.row .warn {
+  color: var(--c-term-warn);
+  border-color: var(--c-term-warn);
+}

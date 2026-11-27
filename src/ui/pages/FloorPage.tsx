@@ -1,0 +1,43 @@
+import { currentSlot, formatCountdown, localParts } from '../../core/time';
+import { locations } from '../../data/locations';
+import type { LocationId } from '../../data/types';
+import { useGame } from '../../state/game-store';
+import { useToast } from '../components/toast/useToast';
+import { navigate } from '../router';
+import { ActivityLog } from './floor/ActivityLog';
+import { FloorPlan } from './floor/FloorPlan';
+import { RoomList } from './floor/RoomList';
+import { buildRoomStatuses } from './room-status';
+
+/** 楼层页：平面图（电脑）或地点登记表（手机），下方是动态日志。 */
+export function FloorPage() {
+  const world = useGame((s) => s.world);
+  const now = useGame((s) => s.now);
+  const log = useGame((s) => s.log);
+  const toast = useToast();
+
+  const rooms = buildRoomStatuses(world, now);
+  const { date } = localParts(now);
+  const slot = currentSlot(now).label;
+
+  const openRoom = (location: LocationId) => {
+    const status = rooms[location];
+    if (status.kind === 'encounter') {
+      navigate(`/encounter/${location}`);
+      return;
+    }
+    toast({
+      type: 'info',
+      title: '这会儿没有动静',
+      text: `${locations[location].name} · 下次刷新 ${formatCountdown(status.refreshInMs)}`,
+    });
+  };
+
+  return (
+    <>
+      <FloorPlan rooms={rooms} date={date} slot={slot} onRoomClick={openRoom} />
+      <RoomList rooms={rooms} onRoomClick={openRoom} />
+      <ActivityLog entries={log} />
+    </>
+  );
+}

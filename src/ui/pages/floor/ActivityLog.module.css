@@ -1,0 +1,16 @@
+/* 动态日志（样张 1 的 .log）。 */
+.log {
+  margin-top: 18px;
+  font-family: var(--font-num);
+  font-size: var(--fs-13);
+  line-height: 1.8;
+  color: var(--c-ink-2);
+  border-top: 1px dashed var(--c-ink-3);
+  padding-top: 8px;
+}
+.ok {
+  color: var(--c-pen);
+}
+.bad {
+  color: var(--c-seal);
+}
