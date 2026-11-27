@@ -331,3 +331,32 @@ describe('tick 的 frozen（战斗中不判 60 分钟超时，D11）', () => {
     expect(tick(world, expiry, rng, null).world.locations.workspace.encounter).toBeNull();
   });
 });
+
+describe('竞态双子的遭遇（B8）', () => {
+  const NOW = new Date(2026, 10, 26, 11, 20).getTime();
+
+  it('005 的遭遇带 twins: { left: 2 }；其他精灵没有 twins 字段', () => {
+    expect(createEncounter('005', 'workspace', NOW, createRng(1)).twins).toEqual({ left: 2 });
+    const plain = createEncounter('001', 'workspace', NOW, createRng(1));
+    expect(plain).not.toHaveProperty('twins');
+  });
+
+  it('强制刷出的双子也是两只', () => {
+    const forced = forceSpawn(createWorld(NOW), 'workspace', '005', NOW, createRng(1));
+    expect(encounterOf(forced.world, 'workspace').twins).toEqual({ left: 2 });
+  });
+
+  it('读档时 twins 合法就保留，left 不是 1 或 2、firstSchedule 不合法则整份世界判为坏档', () => {
+    const world = forceSpawn(createWorld(NOW), 'workspace', '005', NOW, createRng(1)).world;
+    const restored = parseWorld(JSON.parse(JSON.stringify(world)));
+    expect(restored && encounterOf(restored, 'workspace').twins).toEqual({ left: 2 });
+
+    const bad = JSON.parse(JSON.stringify(world));
+    bad.locations.workspace.encounter.twins = { left: 3 };
+    expect(parseWorld(bad)).toBeNull();
+
+    const badSchedule = JSON.parse(JSON.stringify(world));
+    badSchedule.locations.workspace.encounter.twins = { left: 1, firstSchedule: 'noon' };
+    expect(parseWorld(badSchedule)).toBeNull();
+  });
+});

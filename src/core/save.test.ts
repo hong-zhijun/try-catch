@@ -1,5 +1,6 @@
 import { describe, expect, it, vi } from 'vitest';
 import { creatures } from '../data/creatures';
+import { traitConfig } from '../data/traits';
 import { applyBattleGrowth } from './growth';
 import { createWorld } from './world';
 import { createRng } from './rng';
@@ -17,7 +18,7 @@ import {
   SAVE_VERSION,
   type Individual,
   type SaveEvent,
-  type SaveV3,
+  type SaveV4,
 } from './save';
 import { defaultLoadout, expToNext, skillFieldsOf, skillsKnownAt } from './stats';
 
@@ -49,7 +50,7 @@ function individual(overrides: Partial<Individual> = {}): Individual {
 }
 
 /** 把 v3 存档还原成 v1 的样子：没有 team 和 bestStage，个体没有 learned / loadout，版本号是 1。 */
-function asV1(save: SaveV3): Record<string, unknown> {
+function asV1(save: SaveV4): Record<string, unknown> {
   const raw: Record<string, unknown> = JSON.parse(JSON.stringify(save));
   raw.version = 1;
   delete raw.team;
@@ -65,7 +66,7 @@ function asV1(save: SaveV3): Record<string, unknown> {
 }
 
 /** 把 v3 存档还原成 v2 的样子：版本号是 2，图鉴没有 bestStage（个体本来就带 stage）。 */
-function asV2(save: SaveV3): Record<string, unknown> {
+function asV2(save: SaveV4): Record<string, unknown> {
   const raw = rawOf(save);
   raw.version = 2;
   delete (raw.dex as Record<string, unknown>).bestStage;
@@ -73,7 +74,7 @@ function asV2(save: SaveV3): Record<string, unknown> {
 }
 
 /** 当前版本存档的可变副本，用来改坏某个字段后再 parseSave。 */
-function rawOf(save: SaveV3): Record<string, unknown> {
+function rawOf(save: SaveV4): Record<string, unknown> {
   return JSON.parse(JSON.stringify(save)) as Record<string, unknown>;
 }
 
@@ -253,7 +254,7 @@ describe('migrate', () => {
 
   it('v1 存档升到当前版本：每只补 learned / loadout，队伍是等级最高的 3 只（D26），图鉴补 bestStage', () => {
     const base = newSave(NOW, rng());
-    const save: SaveV3 = {
+    const save: SaveV4 = {
       ...base,
       collection: [
         base.collection[0],
@@ -269,8 +270,11 @@ describe('migrate', () => {
     expect(migrated.version).toBe(SAVE_VERSION);
     expect(migrated.playerId).toBe(save.playerId);
     expect(migrated.collection).toHaveLength(5);
+    // 3 → 4（B8）会给等级 ≥ 20 的补上编辑器技能（追加在 learned 末尾），出战技能不动
+    const editorSkills: Record<string, string> = traitConfig.editorSkill;
     for (const item of migrated.collection) {
-      expect(item.learned).toEqual(skillsKnownAt(item.creatureId, item.level));
+      const editorSkill = item.level >= 20 ? [editorSkills[item.traits.editor]] : [];
+      expect(item.learned).toEqual([...skillsKnownAt(item.creatureId, item.level), ...editorSkill]);
       expect(item.loadout).toEqual(defaultLoadout(item.creatureId, item.level));
     }
     // 30 级最高，然后两只 20 级（caughtAt 早的在前），第 4 名（9 级）不进队伍
@@ -399,7 +403,7 @@ describe('v2 → v3 迁移（B5）', () => {
     const v2 = asV2(addCaught(newSave(NOW, rng()), individual({ uid: 'bbbbbbbbbbbb' })));
     const migrated = migrate(v2, NOW, rng());
 
-    expect(migrated.version).toBe(3);
+    expect(migrated.version).toBe(SAVE_VERSION);
     expect(migrated.dex.bestStage).toEqual({ [STARTER_ID]: 'alpha', '001': 'alpha' });
     expect(migrated.collection.every((item) => item.stage === 'alpha')).toBe(true);
   });
@@ -532,3 +536,104 @@ describe('进化记 bestStage（B5，D37、D38）', () => {
 function event(at: number): SaveEvent {
   return { at, type: 'released', creatureId: '001', location: 'workspace' };
 }
+
+describe('v3 → v4 迁移（B8）', () => {
+  /** v3 存档：和 v4 的结构一样，只是 version 是 3、个体没有补编辑器技能。 */
+  function asV3(save: SaveV4): Record<string, unknown> {
+    const raw = rawOf(save);
+    raw.version = 3;
+    return raw;
+  }
+
+  it('SAVE_VERSION 是 4', () => {
+    expect(SAVE_VERSION).toBe(4);
+    expect(newSave(NOW, rng()).version).toBe(4);
+  });
+
+  it('等级 ≥ 20 且还没学会编辑器技能的个体，补进 learned 末尾；loadout 不动', () => {
+    const base = newSave(NOW, rng());
+    const v3 = asV3({
+      ...base,
+      collection: [
+        individual({
+          uid: 'aaaaaaaaaaaa',
+          creatureId: '001',
+          level: 25,
+          traits: { indent: 'space', schedule: 'early', editor: 'Vim' },
+          learned: ['common-poke', 'bug-typo'],
+          loadout: ['common-poke', 'bug-typo'],
+        }),
+      ],
+      team: ['aaaaaaaaaaaa'],
+    });
+    const migrated = migrate(v3, NOW, rng());
+    const item = migrated.collection.find((x) => x.uid === 'aaaaaaaaaaaa');
+    expect(item?.learned).toEqual(['common-poke', 'bug-typo', 'editor-vim']);
+    expect(item?.loadout).toEqual(['common-poke', 'bug-typo']);
+  });
+
+  it('等级不到 20 的不补；已经学会的不重复补；不在编辑器表里的不补', () => {
+    const base = newSave(NOW, rng());
+    const v3 = asV3({
+      ...base,
+      collection: [
+        individual({
+          uid: 'aaaaaaaaaaaa',
+          creatureId: '001',
+          level: 19,
+          traits: { indent: 'space', schedule: 'early', editor: 'Vim' },
+          learned: ['common-poke'],
+          loadout: ['common-poke'],
+        }),
+        individual({
+          uid: 'bbbbbbbbbbbb',
+          creatureId: '001',
+          level: 30,
+          traits: { indent: 'space', schedule: 'early', editor: 'Vim' },
+          learned: ['common-poke', 'editor-vim'],
+          loadout: ['common-poke', 'editor-vim'],
+        }),
+      ],
+      team: [],
+    });
+    const migrated = migrate(v3, NOW, rng());
+    const low = migrated.collection.find((x) => x.uid === 'aaaaaaaaaaaa');
+    const high = migrated.collection.find((x) => x.uid === 'bbbbbbbbbbbb');
+    expect(low?.learned).toEqual(['common-poke']);
+    expect(high?.learned).toEqual(['common-poke', 'editor-vim']);
+  });
+
+  it('迁移后的存档通过 parseSave 校验，队伍不变', () => {
+    const base = newSave(NOW, rng());
+    const withCaught = addCaught(base, individual({ uid: 'cccccccccccc', creatureId: '002', level: 22 }));
+    const migrated = migrate(asV3(withCaught), NOW, rng());
+    expect(migrated.version).toBe(4);
+    expect(migrated.collection.find((x) => x.uid === 'cccccccccccc')?.learned).toContain(
+      'editor-vim',
+    );
+    // 队伍没满，抓到的那只自动上阵（D27），迁移不改队伍
+    expect(migrated.team).toEqual(withCaught.team);
+  });
+
+});
+
+describe('编辑器技能：新抓到的个体（B8）', () => {
+  it('新抓的 Lv.25 个体自带编辑器技能：learned 里有，出战技能取最后 4 个', () => {
+    // 不传 learned / loadout：和真实抓到时一样，由 skillFieldsOf 按个体差异算
+    const caught = addCaught(newSave(NOW, rng()), {
+      uid: 'dddddddddddd',
+      creatureId: '001',
+      level: 25,
+      exp: 0,
+      stage: 'alpha',
+      traits: { indent: 'space', schedule: 'early', editor: 'Vim' },
+      shiny: false,
+      caughtAt: NOW + 5,
+      location: 'workspace',
+    });
+    const item = caught.collection.find((x) => x.uid === 'dddddddddddd');
+    expect(item?.learned).toContain('editor-vim');
+    expect(item?.loadout).toEqual(defaultLoadout('001', 25, item?.traits));
+    expect(item?.loadout).toHaveLength(4);
+  });
+});

@@ -132,3 +132,48 @@ describe('findSkill', () => {
     expect(() => findSkill('no-such-skill')).toThrow();
   });
 });
+
+describe('个体差异（B8）', () => {
+  const SPACE = { indent: 'space' as const, schedule: 'early' as const, editor: 'Vim' };
+  const TAB = { indent: 'tab' as const, schedule: 'early' as const, editor: 'Vim' };
+
+  it('缩进流派在阶段之后乘四项倍率：空格派体力、防御 ×1.05；Tab 派攻击、速度 ×1.05；不传 traits 不乘', () => {
+    const plain = calcStats('001', 30);
+    const space = calcStats('001', 30, 'alpha', SPACE);
+    expect(space.hp).toBe(Math.floor(plain.hp * 1.05));
+    expect(space.def).toBe(Math.floor(plain.def * 1.05));
+    expect(space.atk).toBe(plain.atk);
+    expect(space.spd).toBe(plain.spd);
+    const tab = calcStats('001', 30, 'alpha', TAB);
+    expect(tab.atk).toBe(Math.floor(plain.atk * 1.05));
+    expect(tab.spd).toBe(Math.floor(plain.spd * 1.05));
+    expect(tab.hp).toBe(plain.hp);
+    expect(tab.def).toBe(plain.def);
+  });
+
+  it('缩进乘在阶段倍率之后，两者一起算', () => {
+    const lts = calcStats('034', 60, 'lts');
+    const withSpace = calcStats('034', 60, 'lts', SPACE);
+    expect(withSpace.def).toBe(Math.floor(lts.def * 1.05));
+  });
+
+  it('编辑器：Lv.20 以上的个体，学习表里 Lv.20 的位置按学习顺序插入编辑器技能', () => {
+    expect(skillsKnownAt('001', 25, SPACE)).toContain('editor-vim');
+    // 001 是 bug 族群：Lv.20 的模板技能是 t3（bug-null-ref），编辑器技能紧跟其后（学习顺序），之后是 Lv.26 的通用技能
+    const known = skillsKnownAt('001', 30, SPACE);
+    const idx = known.indexOf('editor-vim');
+    expect(known[idx - 1]).toBe('bug-null-ref');
+    expect(known.indexOf('common-blame')).toBeGreaterThan(idx);
+  });
+
+  it('编辑器：Lv.19 还没有，不传 traits 也没有（旧数据迁移用）', () => {
+    expect(skillsKnownAt('001', 19, SPACE)).not.toContain('editor-vim');
+    expect(skillsKnownAt('001', 30)).not.toContain('editor-vim');
+  });
+
+  it('编辑器：野生 Lv.20 以上的技能池里有它的编辑器技能；出战技能取最后 4 个', () => {
+    expect(defaultLoadout('001', 25, SPACE)).toContain('editor-vim');
+    expect(defaultLoadout('001', 25, SPACE)).toHaveLength(4);
+    expect(defaultLoadout('001', 19, SPACE)).not.toContain('editor-vim');
+  });
+});

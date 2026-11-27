@@ -14,14 +14,17 @@ type MoveEvent = Extract<BattleEvent, { type: 'move' }>;
 
 /**
  * 把一个战斗事件写成一行日志（不含开头的 `> `）。names 是事件发生时双方在场精灵的显示名。
- * 没有日志行的事件返回 null（抓到的那一下由随后的 end 事件写「caught」）。
+ * 抓到的那一下写 `caught:`（B8 起由 capture 事件写：竞态双子的替补接着上场时，战斗还没结束，所以不能等 end）；
+ * end 事件的 caught 不再重复写。没有日志行的事件返回 null。
  */
 export function formatBattleEvent(event: BattleEvent, names: BattleNames): string | null {
   switch (event.type) {
     case 'switch':
       return `换上了 ${names.player}`;
     case 'capture':
-      return event.hit ? null : `捕捉失败，还剩 ${event.attemptsLeft} 次机会`;
+      return event.hit
+        ? `caught: ${names.wild}`
+        : `捕捉失败，还剩 ${event.attemptsLeft} 次机会`;
     case 'move':
       return formatMove(event, event.side === 'player' ? names.player : names.wild);
     case 'faint':
@@ -29,6 +32,9 @@ export function formatBattleEvent(event: BattleEvent, names: BattleNames): strin
     case 'effect':
       // 状态、被动的文案由引擎拼好（B6a），这里原样写
       return event.text;
+    case 'wild-switch':
+      // 竞态双子（B8）：另一只站到了野生的位置上
+      return `另一只 ${names.wild} 冲了上来`;
     case 'end':
       return endLine(event.result, names.wild);
   }
@@ -60,12 +66,13 @@ function formatMove(event: MoveEvent, attacker: string): string {
   return parts.length > 0 ? `${head}，${parts.join('，')}` : head;
 }
 
-function endLine(result: BattleResult, wild: string): string {
+function endLine(result: BattleResult, wild: string): string | null {
   switch (result) {
     case 'win':
       return `defeated: ${wild}`;
     case 'caught':
-      return `caught: ${wild}`;
+      // 抓到的那一行已经由 capture 事件写过
+      return null;
     case 'escaped':
       return `escaped: ${wild}`;
     case 'lose':

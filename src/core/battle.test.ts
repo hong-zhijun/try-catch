@@ -12,12 +12,27 @@ import {
   startBattle,
   useSkill,
 } from './battle';
-import type { BattleEvent, BattleResult, BattleState, Fighter, FieldDrain } from './battle';
+import type {
+  BattleEvent,
+  BattleResult,
+  BattleState,
+  Fighter,
+  FieldDrain,
+  WildRecord,
+} from './battle';
 import { creatures } from '../data/creatures';
 import type { FamilyId } from '../data/types';
+import type { Traits } from './individual';
 import type { Rng } from './rng';
 import { createRng } from './rng';
-import { calcStats, defaultLoadout } from './stats';
+import { calcStats, defaultLoadout, expGain } from './stats';
+import { spawnConfig } from '../data/spawn-config';
+
+/**
+ * 测试里用的个体差异：空格派、早起型、Vim。早起型只在 6–12 点开战时生效，本文件的战斗默认在 12 点之后开战，
+ * 所以不影响手算的数值；要测作息时另外传时间和个体。
+ */
+const TRAITS: Traits = { indent: 'space', schedule: 'early', editor: 'Vim' };
 
 /**
  * 测试用随机数源：每个方法按脚本顺序返回预设值。
@@ -61,6 +76,7 @@ function fighter(patch: Partial<Fighter> = {}): Fighter {
     uid: 'p1',
     creatureId: '001',
     level: 5,
+    traits: TRAITS,
     skills: ['common-poke'],
     participated: false,
     statuses: [],
@@ -89,6 +105,8 @@ function at(hour: number, minute = 0): number {
 function battle(parts: {
   player: Fighter[];
   wild: Fighter;
+  wildBench?: Fighter[];
+  wildDone?: WildRecord[];
   active?: number;
   attemptsLeft?: number;
   turn?: number;
@@ -100,6 +118,8 @@ function battle(parts: {
     player: parts.player,
     active: parts.active ?? 0,
     wild: parts.wild,
+    wildBench: parts.wildBench ?? [],
+    wildDone: parts.wildDone ?? [],
     attemptsLeft: parts.attemptsLeft ?? 3,
     needSwitch: false,
     result: null,
@@ -670,21 +690,37 @@ describe('battleRewards', () => {
     fighter({ uid: 'b', participated: false, hp: 10 }), // 没上过场：没有
     fighter({ uid: 'c', participated: true, hp: 0 }), // 上过场但倒下了：没有
   ];
-  const finished = (result: BattleResult): BattleState => ({
-    ...battle({ player: members, wild: wild({ creatureId: '003', level: 20 }) }),
+  /** 003 是 ERROR 精灵，Lv.20：floor(100 × 20 / 7) = 285。 */
+  const record = (captured: boolean): WildRecord => ({
+    creatureId: '003',
+    level: 20,
+    traits: TRAITS,
+    captured,
+  });
+  const finished = (result: BattleResult, wildDone: WildRecord[] = []): BattleState => ({
+    ...battle({ player: members, wild: wild({ creatureId: '003', level: 20 }), wildDone }),
     result,
   });
 
   it('打倒或抓到野生精灵时，上过场且没倒下的我方精灵拿全额经验', () => {
-    // 003 是 ERROR 精灵，Lv.20：floor(100 × 20 / 7) = 285
-    expect(battleRewards(finished('win'))).toEqual([{ uid: 'a', exp: 285 }]);
-    expect(battleRewards(finished('caught'))).toEqual([{ uid: 'a', exp: 285 }]);
+    expect(battleRewards(finished('win', [record(false)]))).toEqual([{ uid: 'a', exp: 285 }]);
+    expect(battleRewards(finished('caught', [record(true)]))).toEqual([{ uid: 'a', exp: 285 }]);
   });
 
-  it('其他结果没有奖励', () => {
+  it('两只都打倒或抓到时，经验按只累计（B8，竞态双子）', () => {
+    expect(battleRewards(finished('win', [record(false), record(true)]))).toEqual([
+      { uid: 'a', exp: 570 },
+    ]);
+  });
+
+  it('一只都没打倒、没抓到，怎么结束都没有奖励', () => {
     for (const result of ['lose', 'fled', 'escaped', 'timeout'] as const) {
       expect(battleRewards(finished(result))).toEqual([]);
     }
+  });
+
+  it('打倒了一只之后战斗以别的结果结束，打倒的那只的经验照算（B8，TODO 规则待定）', () => {
+    expect(battleRewards(finished('lose', [record(false)]))).toEqual([{ uid: 'a', exp: 285 }]);
   });
 });
 
@@ -692,10 +728,10 @@ describe('startBattle', () => {
   it('我方满血、第一只在场并标记上场；野生精灵带 defaultLoadout；记下开战时间', () => {
     const state = startBattle(
       [
-        { uid: 'a', creatureId: '001', level: 5, stage: 'alpha', skills: ['common-poke', 'bug-typo'] },
-        { uid: 'b', creatureId: '026', level: 5, stage: 'alpha', skills: ['common-poke'] },
+        { uid: 'a', creatureId: '001', level: 5, stage: 'alpha', traits: TRAITS, skills: ['common-poke', 'bug-typo'] },
+        { uid: 'b', creatureId: '026', level: 5, stage: 'alpha', traits: TRAITS, skills: ['common-poke'] },
       ],
-      { creatureId: '011', level: 5 },
+      [{ creatureId: '011', level: 5, traits: TRAITS }],
       3,
       at(15, 30),
       createRng(1),
@@ -711,13 +747,13 @@ describe('startBattle', () => {
     expect(state.player[0]).toMatchObject({
       uid: 'a',
       creatureId: '001',
-      hp: calcStats('001', 5).hp,
+      hp: calcStats('001', 5, 'alpha', TRAITS).hp,
       participated: true,
       statuses: [],
     });
     expect(state.player[1]).toMatchObject({
       uid: 'b',
-      hp: calcStats('026', 5).hp,
+      hp: calcStats('026', 5, 'alpha', TRAITS).hp,
       participated: false,
     });
     expect(state.wild).toMatchObject({
@@ -727,28 +763,51 @@ describe('startBattle', () => {
       participated: false,
       statuses: [],
     });
-    expect(state.wild.hp).toBe(calcStats('011', 5).hp);
-    expect(state.wild.skills).toEqual(defaultLoadout('011', 5));
+    expect(state.wild.hp).toBe(calcStats('011', 5, 'alpha', TRAITS).hp);
+    expect(state.wild.skills).toEqual(defaultLoadout('011', 5, TRAITS));
+    expect(state.wildBench).toEqual([]);
+    expect(state.wildDone).toEqual([]);
   });
 
   it('我方属性按队员的阶段算（B5）；野生精灵按 alpha', () => {
     const state = startBattle(
-      [{ uid: 'a', creatureId: '034', level: 60, stage: 'lts', skills: ['common-poke'] }],
-      { creatureId: '034', level: 60 },
+      [{ uid: 'a', creatureId: '034', level: 60, stage: 'lts', traits: TRAITS, skills: ['common-poke'] }],
+      [{ creatureId: '034', level: 60, traits: TRAITS }],
       3,
       at(12),
       createRng(1),
     );
-    expect(state.player[0].stats).toEqual(calcStats('034', 60, 'lts'));
-    expect(state.player[0].stats.atk).toBe(135);
-    expect(state.wild.stats).toEqual(calcStats('034', 60));
+    expect(state.player[0].stats).toEqual(calcStats('034', 60, 'lts', TRAITS));
+    expect(state.wild.stats).toEqual(calcStats('034', 60, 'alpha', TRAITS));
   });
 
-  it('队伍为空、出战技能数量不对、技能不存在时报错', () => {
-    const member = (skills: string[]) => ({ uid: 'a', creatureId: '001', level: 5, stage: 'alpha' as const, skills });
-    const wildDef = { creatureId: '001', level: 5 };
+  it('队伍为空、野生方不是 1–2 只、出战技能数量不对、技能不存在时报错', () => {
+    const member = (skills: string[]) => ({
+      uid: 'a',
+      creatureId: '001',
+      level: 5,
+      stage: 'alpha' as const,
+      traits: TRAITS,
+      skills,
+    });
+    const wildDef = [{ creatureId: '001', level: 5, traits: TRAITS }];
+    expect(() => startBattle([member(['common-poke'])], [], 3, at(12), createRng(1))).toThrow(
+      RangeError,
+    );
+    expect(() =>
+      startBattle(
+        [member(['common-poke'])],
+        [...wildDef, wildDef[0], wildDef[0]],
+        3,
+        at(12),
+        createRng(1),
+      ),
+    ).toThrow(RangeError);
     expect(() => startBattle([], wildDef, 3, at(12), createRng(1))).toThrow(RangeError);
     expect(() => startBattle([member([])], wildDef, 3, at(12), createRng(1))).toThrow(RangeError);
+    expect(() =>
+      startBattle([member(['common-poke'])], wildDef, 3, at(12), createRng(1)),
+    ).not.toThrow();
     expect(() =>
       startBattle(
         [member(['common-poke', 'bug-typo', 'common-spare', 'bug-memory-leak', 'common-slack'])],
@@ -932,8 +991,8 @@ describe('状态与被动（B6a）', () => {
   describe('被动 enter-slow-all（003 事故龙）', () => {
     const teamWith003 = () =>
       startBattle(
-        [{ uid: 'a', creatureId: '003', level: 5, stage: 'alpha', skills: ['common-poke'] }],
-        { creatureId: '001', level: 5 },
+        [{ uid: 'a', creatureId: '003', level: 5, stage: 'alpha', traits: TRAITS, skills: ['common-poke'] }],
+        [{ creatureId: '001', level: 5, traits: TRAITS }],
         3,
         at(12),
         createRng(1),
@@ -1555,8 +1614,8 @@ describe('B6b 的机制', () => {
   describe('随机族群 random-family（017 类型喵）', () => {
     it('开战时从五个族群里随机一个，播报「这场是 …」；克制按这一场的族群算', () => {
       const started = startBattle(
-        [{ uid: 'a', creatureId: '017', level: 5, stage: 'alpha', skills: ['common-poke'] }],
-        { creatureId: '001', level: 5 },
+        [{ uid: 'a', creatureId: '017', level: 5, stage: 'alpha', traits: TRAITS, skills: ['common-poke'] }],
+        [{ creatureId: '001', level: 5, traits: TRAITS }],
         3,
         at(12),
         scripted({ pick: [2] }), // 第 3 个族群：办公物件系
@@ -1577,6 +1636,162 @@ describe('B6b 的机制', () => {
         scripted({ chance: [true, false], next: [1] }),
       );
       expect(hit.event.effectiveness).toBe(0.67);
+    });
+  });
+});
+
+describe('个体差异与竞态双子（B8）', () => {
+  const EARLY: Traits = { indent: 'space', schedule: 'early', editor: 'Vim' };
+  const NIGHT: Traits = { indent: 'space', schedule: 'night', editor: 'Vim' };
+  const member = (traits: Traits = TRAITS) => ({
+    uid: 'a',
+    creatureId: '001',
+    level: 5,
+    stage: 'alpha' as const,
+    traits,
+    skills: ['common-poke'],
+  });
+  const twinWild = (patch: Partial<Fighter> = {}) =>
+    wild({ creatureId: '005', level: 5, traits: TRAITS, ...patch });
+
+  describe('作息（D44）', () => {
+    it('早起型在 06:00–12:00 开战时四项 ×1.1（向下取整），20:00 不加', () => {
+      const morning = startBattle([member(EARLY)], [{ creatureId: '001', level: 5, traits: EARLY }], 3, at(7), createRng(1));
+      expect(morning.player[0].stats).toEqual({
+        hp: Math.floor(calcStats('001', 5, 'alpha', EARLY).hp * 1.1),
+        atk: Math.floor(calcStats('001', 5, 'alpha', EARLY).atk * 1.1),
+        def: Math.floor(calcStats('001', 5, 'alpha', EARLY).def * 1.1),
+        spd: Math.floor(calcStats('001', 5, 'alpha', EARLY).spd * 1.1),
+      });
+      expect(morning.wild.stats.atk).toBe(Math.floor(calcStats('001', 5, 'alpha', EARLY).atk * 1.1));
+
+      const evening = startBattle([member(EARLY)], [{ creatureId: '001', level: 5, traits: EARLY }], 3, at(20), createRng(1));
+      expect(evening.player[0].stats).toEqual(calcStats('001', 5, 'alpha', EARLY));
+    });
+
+    it('夜猫型跨午夜：01:00 加，12:00 不加', () => {
+      const late = startBattle([member(NIGHT)], [{ creatureId: '001', level: 5, traits: NIGHT }], 3, at(1), createRng(1));
+      expect(late.player[0].stats.spd).toBe(Math.floor(calcStats('001', 5, 'alpha', NIGHT).spd * 1.1));
+      const noon = startBattle([member(NIGHT)], [{ creatureId: '001', level: 5, traits: NIGHT }], 3, at(12), createRng(1));
+      expect(noon.player[0].stats).toEqual(calcStats('001', 5, 'alpha', NIGHT));
+    });
+
+    it('早起型的我方精灵在 08:00 开战时，日志里有「精神抖擞」；窗口外不写', () => {
+      const started = startBattle([member(EARLY)], [{ creatureId: '001', level: 5, traits: TRAITS }], 3, at(8), createRng(1));
+      const { events } = openBattle(started, createRng(1));
+      expect(events).toContainEqual({ type: 'effect', side: 'player', text: '警告虫 是早起型，精神抖擞' });
+
+      const noon = startBattle([member(EARLY)], [{ creatureId: '001', level: 5, traits: TRAITS }], 3, at(12), createRng(1));
+      expect(openBattle(noon, createRng(1)).events.filter((e) => e.type === 'effect')).toEqual([]);
+    });
+
+    it('夜猫型在 01:00 开战时写「越夜越强」，野生也一样', () => {
+      const started = startBattle([member(NIGHT)], [{ creatureId: '001', level: 5, traits: NIGHT }], 3, at(1), createRng(1));
+      expect(openBattle(started, createRng(1)).events).toContainEqual({
+        type: 'effect',
+        side: 'player',
+        text: '警告虫 是夜猫型，越夜越强',
+      });
+    });
+  });
+
+  describe('替补与竞态双子', () => {
+    it('野生方 2 只：第一只在场，第二只进替补席', () => {
+      const state = startBattle(
+        [member()],
+        [
+          { creatureId: '005', level: 5, traits: TRAITS },
+          { creatureId: '005', level: 7, traits: NIGHT },
+        ],
+        3,
+        at(12),
+        createRng(1),
+      );
+      expect(state.wild.level).toBe(5);
+      expect(state.wildBench.map((f) => f.level)).toEqual([7]);
+      expect(state.wildDone).toEqual([]);
+    });
+
+    it('在场的野生倒下：替补上场（wild-switch），战斗继续、没有 win；替补也倒下才 win，两只的经验都算', () => {
+      const first = twinWild({ hp: 1 });
+      const second = twinWild({ hp: 1, traits: NIGHT, level: 6 });
+      const state = battle({
+        player: [fighter({ uid: 'a', hp: 30, participated: true })],
+        wild: first,
+        wildBench: [second],
+      });
+
+      const turn1 = resolveTurn(state, { kind: 'skill', skill: 'common-poke' }, createRng(1));
+      expect(turn1.events).toContainEqual({ type: 'faint', side: 'wild' });
+      expect(turn1.events).toContainEqual({ type: 'wild-switch' });
+      expect(turn1.events.some((e) => e.type === 'end')).toBe(false);
+      expect(turn1.state.result).toBeNull();
+      expect(turn1.state.wild.level).toBe(6);
+      expect(turn1.state.wildBench).toEqual([]);
+      expect(turn1.state.wildDone).toEqual([
+        { creatureId: '005', level: 5, traits: TRAITS, captured: false },
+      ]);
+      // 替补刚上场的这回合不挨招：野生没有出手
+      expect(turn1.events.some((e) => e.type === 'move' && e.side === 'wild')).toBe(false);
+
+      const turn2 = resolveTurn(turn1.state, { kind: 'skill', skill: 'common-poke' }, createRng(1));
+      expect(turn2.state.result).toBe('win');
+      expect(turn2.state.wildDone).toHaveLength(2);
+      const expEach = expGain('005', 5);
+      expect(battleRewards(turn2.state)).toEqual([{ uid: 'a', exp: expEach + expGain('005', 6) }]);
+    });
+
+    it('倒下的那一招的附加效果不结算到替补身上（「粘住」不会让替补减速）', () => {
+      const first = twinWild({ hp: 1 });
+      const second = twinWild({ hp: 30 });
+      const state = battle({
+        player: [fighter({ hp: 30, skills: ['office-sticky-trap'] })],
+        wild: first,
+        wildBench: [second],
+      });
+      const { state: next } = resolveTurn(state, { kind: 'skill', skill: 'office-sticky-trap' }, createRng(1));
+      expect(next.wild.level).toBe(5);
+      expect(next.wild.statuses).toEqual([]);
+    });
+
+    it('战斗中抓到在场的那只，替补接着上场：捕捉机会重置为 3，战斗继续，不算胜利', () => {
+      const state = battle({
+        player: [fighter({ hp: 30 })],
+        wild: twinWild(),
+        wildBench: [twinWild({ traits: NIGHT })],
+        attemptsLeft: 1,
+      });
+      const { state: next, events } = resolveTurn(state, { kind: 'capture', hit: true }, createRng(1));
+      expect(events).toContainEqual({ type: 'capture', hit: true, attemptsLeft: 0 });
+      expect(events).toContainEqual({ type: 'wild-switch' });
+      expect(next.result).toBeNull();
+      expect(next.attemptsLeft).toBe(spawnConfig.attempts);
+      expect(next.wild.traits.schedule).toBe('night');
+      expect(next.wildBench).toEqual([]);
+      expect(next.wildDone).toEqual([
+        { creatureId: '005', level: 5, traits: TRAITS, captured: true },
+      ]);
+      // 替补刚上场，这回合野生不出手
+      expect(events.some((e) => e.type === 'move' && e.side === 'wild')).toBe(false);
+    });
+
+    it('战斗中抓到在场的那只，没有替补：caught，战斗结束', () => {
+      const state = battle({ player: [fighter({ hp: 30 })], wild: twinWild() });
+      const { state: next, events } = resolveTurn(state, { kind: 'capture', hit: true }, createRng(1));
+      expect(next.result).toBe('caught');
+      expect(events.at(-1)).toEqual({ type: 'end', result: 'caught' });
+      expect(next.wildDone).toEqual([{ creatureId: '005', level: 5, traits: TRAITS, captured: true }]);
+    });
+
+    it('替补还在时，最后一次机会没中：逃跑，两只（或剩下的一只）一起跑掉', () => {
+      const state = battle({
+        player: [fighter({ hp: 30 })],
+        wild: twinWild(),
+        wildBench: [twinWild()],
+        attemptsLeft: 1,
+      });
+      const { state: next } = resolveTurn(state, { kind: 'capture', hit: false }, createRng(1));
+      expect(next.result).toBe('escaped');
     });
   });
 });

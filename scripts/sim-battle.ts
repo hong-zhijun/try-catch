@@ -6,6 +6,9 @@
  *
  * 引擎的野生方在技能里随机挑，贪心选中的技能没法直接传进去，所以每回合把野生方的
  * skills 临时缩成贪心选中的那一个，引擎就只会用它。
+ *
+ * 个体差异（B8）：每只参战精灵随机一套（缩进、作息、编辑器），和真实遭遇一样；等级到 20 的编辑器技能也进出战池。
+ * 作息只在开战时间落在窗口内时生效，模拟的开战时间是中午，所以作息不影响结果。
  */
 import {
   bannedSkill,
@@ -16,6 +19,7 @@ import {
   startBattle,
 } from '../src/core/battle';
 import type { BattleResult, BattleState, Fighter, TeamMember } from '../src/core/battle';
+import { rollTraits, type Traits } from '../src/core/individual';
 import { createRng } from '../src/core/rng';
 import type { Rng } from '../src/core/rng';
 import { defaultLoadout, findSkill } from '../src/core/stats';
@@ -55,15 +59,17 @@ const CONTROL_PAIRS: [string, string][] = [
   ['030', '026'],
 ];
 
-/** 一只参战的精灵：编号、等级和出战技能（defaultLoadout，D18）。 */
+/** 一只参战的精灵：编号、等级、个体差异和出战技能（defaultLoadout，D18；编辑器技能按个体差异进池，B8）。 */
 interface Entry {
   creatureId: string;
   level: number;
+  traits: Traits;
   loadout: string[];
 }
 
-function entryOf(def: CreatureDef, level: number): Entry {
-  return { creatureId: def.id, level, loadout: defaultLoadout(def.id, level) };
+function entryOf(def: CreatureDef, level: number, rng: Rng): Entry {
+  const traits = rollTraits(rng);
+  return { creatureId: def.id, level, traits, loadout: defaultLoadout(def.id, level, traits) };
 }
 
 function creatureById(id: string): CreatureDef {
@@ -114,11 +120,12 @@ function simulate(
     creatureId: e.creatureId,
     level: e.level,
     stage: 'alpha',
+    traits: e.traits,
     skills: e.loadout,
   }));
   let state: BattleState = startBattle(
     members,
-    { creatureId: wildEntry.creatureId, level: wildEntry.level },
+    [{ creatureId: wildEntry.creatureId, level: wildEntry.level, traits: wildEntry.traits }],
     0,
     SIM_NOW,
     rng,
@@ -155,7 +162,7 @@ function duel(
   for (let g = 0; g < games; g++) {
     const aIsPlayer = g < games / 2;
     const [me, foe] = aIsPlayer ? [a, b] : [b, a];
-    const { result } = simulate([entryOf(me, LEVEL)], entryOf(foe, LEVEL), rng);
+    const { result } = simulate([entryOf(me, LEVEL, rng)], entryOf(foe, LEVEL, rng), rng);
     if (result === 'timeout') {
       draws += 1;
     } else if ((result === 'win') === aIsPlayer) {
@@ -254,12 +261,12 @@ function table3(): Table {
   const rows: string[][] = [];
   for (const wildDef of creatures.filter((c) => c.wild)) {
     const level = wildLevelOf(wildDef.rarity);
-    const wildEntry = entryOf(wildDef, level);
+    const wildEntry = entryOf(wildDef, level, rng);
     let wins = 0;
     let timeouts = 0;
     let turnSum = 0;
     for (let g = 0; g < WILD_GAMES; g++) {
-      const team = pickTeam(pool, rng).map((c) => entryOf(c, level));
+      const team = pickTeam(pool, rng).map((c) => entryOf(c, level, rng));
       const { result, turns } = simulate(team, wildEntry, rng);
       turnSum += turns;
       if (result === 'win') wins += 1;

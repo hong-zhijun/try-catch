@@ -1,10 +1,11 @@
 import { useStore } from 'zustand';
 import { createStore, type StoreApi } from 'zustand/vanilla';
-import { battleRewards, type BattleResult, type BattleState } from '../core/battle';
+import { battleRewards, type BattleResult, type BattleState, type WildSpec } from '../core/battle';
 import { applyAttempt, type AttemptOutcome } from '../core/capture';
 import { createGameClock, createSystemClock, type GameClock } from '../core/clock';
 import { makeId, rollTraits } from '../core/individual';
 import { createRng, type Rng } from '../core/rng';
+import { rollSecondTwin } from '../core/twins';
 import {
   addCaught,
   addToCollection,
@@ -15,7 +16,7 @@ import {
   type LogEntry,
   type NewIndividual,
   type SaveEvent,
-  type SaveV3,
+  type SaveV4,
 } from '../core/save';
 import { displayInfo, onPageHidden, onPageVisible } from '../core/specials';
 import { applyBattleGrowth, learnForLevels, type GrowthReport } from '../core/growth';
@@ -34,6 +35,7 @@ import {
 } from '../core/world';
 import { battleConfig } from '../data/battle-config';
 import { locations } from '../data/locations';
+import { spawnConfig } from '../data/spawn-config';
 import type { LocationId } from '../data/types';
 import { loadSave, writeSave } from './save-storage';
 import { notifySaveError } from './save-error';
@@ -56,7 +58,7 @@ export interface GameState {
   /** 游戏时间，每次 tick 更新。 */
   now: number;
   /** 统一存档：世界、日志、收集、图鉴、事件流水、队伍都在这里。 */
-  save: SaveV3;
+  save: SaveV4;
   /** 调试用：下一次生成的遭遇为闪光，用掉后自动关闭。 */
   nextShiny: boolean;
   /** 已经看过的遭遇编号。只存在内存里，不写进存档。 */
@@ -78,8 +80,22 @@ export interface GameState {
   /** 页面前后台切换：让海森堡虫累计后台时长，返回本次现身的遭遇。 */
   pageVisibility(visible: boolean): RevealInfo[];
   endEncounter(location: LocationId, reason: EndReason): void;
-  /** 一次捕捉尝试：更新遭遇；抓到则加入存档。返回本次结果。 */
+  /**
+   * 直接捕捉的一次尝试（不进战斗）：更新遭遇；抓到则加入存档。竞态双子（B8）先抓到的那只时遭遇不结束，
+   * 另一只留下（作息相反），捕捉机会重置。返回本次结果；'caught' 时遭遇可能还在，看 world 里还有没有。
+   */
   attempt(location: LocationId, hit: boolean): AttemptOutcome;
+  /**
+   * 战斗中的一次捕捉（B8）：引擎已经结算成 next（resolveTurn 的返回值）。hit 时抓到的入库；
+   * 战斗还没结束（竞态双子的替补接着上场）时遭遇换成替补、捕捉机会重置；战斗结束（抓到、逃跑）时遭遇结束。
+   * 没中且没有逃跑：只更新剩余次数。
+   */
+  battleCapture(location: LocationId, hit: boolean, next: BattleState): void;
+  /**
+   * 战斗中野生方换上替补（B8，竞态双子：在场的那只倒下）：遭遇换成替补的精灵，遭遇里只剩它一只。
+   * 捕捉机会不动（只有抓到时才重置）。
+   */
+  battleWildSwitch(location: LocationId, wild: WildSpec): void;
   /** 放走这只精灵，结束遭遇。 */
   release(location: LocationId): void;
   /** 记录图鉴的「遇到」。已经记过时什么也不做。 */
@@ -137,7 +153,7 @@ export function createGameStore(deps: GameStoreDeps): StoreApi<GameState> {
   const loaded = loadSave(storage, clock.now(), rng, () => reportSaveError(clock.now()));
 
   return createStore<GameState>()((set, get) => {
-    const persist = (save: SaveV3): void => {
+    const persist = (save: SaveV4): void => {
       try {
         writeSave(storage, save);
       } catch (error) {
@@ -147,7 +163,7 @@ export function createGameStore(deps: GameStoreDeps): StoreApi<GameState> {
     };
 
     /** 用一个新存档替换当前存档，更新 updatedAt 并写入。 */
-    const replaceSave = (next: SaveV3, now: number): void => {
+    const replaceSave = (next: SaveV4, now: number): void => {
       const save = { ...next, updatedAt: now };
       set({ now, save });
       persist(save);
@@ -155,7 +171,7 @@ export function createGameStore(deps: GameStoreDeps): StoreApi<GameState> {
 
     /** 合并一处改动，日志按「本次新增在前」排列，并写入。 */
     const commit = (
-      patch: Partial<Pick<SaveV3, 'world' | 'collection' | 'dex' | 'events' | 'team'>>,
+      patch: Partial<Pick<SaveV4, 'world' | 'collection' | 'dex' | 'events' | 'team'>>,
       now: number,
       extraLog: LogEntry[] = [],
     ): void => {
@@ -305,7 +321,6 @@ export function createGameStore(deps: GameStoreDeps): StoreApi<GameState> {
             location,
           };
           const withCaught = addCaught(save, individual);
-          const ended = endInWorld(withCaught.world, location, now, 'caught');
           const event: SaveEvent = {
             at: now,
             type: 'caught',
@@ -314,6 +329,31 @@ export function createGameStore(deps: GameStoreDeps): StoreApi<GameState> {
             shiny: individual.shiny,
             location,
           };
+          if (encounter.twins?.left === 2) {
+            // 竞态双子（B8，D41、D42）：先抓到的这只。遭遇不结束，另一只留下、作息和它相反，捕捉机会重置。
+            // TODO(规则待定): 另一只沿用遭遇的 id、闪光和出现时间（60 分钟计时照常），只重新生成个体差异和等级；文档没写。
+            const second = rollSecondTwin(encounter.creatureId, encounter.traits.schedule, rng);
+            const remaining: Encounter = {
+              ...encounter,
+              level: second.level,
+              traits: second.traits,
+              attemptsLeft: spawnConfig.attempts,
+              twins: { left: 1, firstSchedule: encounter.traits.schedule },
+            };
+            commit(
+              {
+                world: replaceEncounter(save.world, location, remaining),
+                collection: withCaught.collection,
+                dex: withCaught.dex,
+                team: withCaught.team,
+                events: appendEvent(save, event).events,
+              },
+              now,
+              [outcomeLog('caught', encounter, now, save.dex.caught)],
+            );
+            return result.outcome;
+          }
+          const ended = endInWorld(withCaught.world, location, now, 'caught');
           commit(
             {
               world: ended.world,
@@ -341,6 +381,108 @@ export function createGameStore(deps: GameStoreDeps): StoreApi<GameState> {
           commit({ world: replaceEncounter(save.world, location, result.encounter) }, now);
         }
         return result.outcome;
+      },
+      battleCapture(location, hit, next) {
+        const now = clock.now();
+        const save = get().save;
+        const encounter = save.world.locations[location].encounter;
+        if (encounter === null) {
+          return;
+        }
+        if (hit) {
+          // 引擎把抓到的那只记在 wildDone 里（B8），个体按它建
+          const record = next.wildDone.filter((item) => item.captured).at(-1);
+          if (record === undefined) {
+            return;
+          }
+          const individual: NewIndividual = {
+            uid: makeId(rng),
+            creatureId: record.creatureId,
+            level: record.level,
+            exp: 0,
+            stage: 'alpha',
+            traits: record.traits,
+            shiny: encounter.shiny,
+            caughtAt: now,
+            location,
+          };
+          const withCaught = addCaught(save, individual);
+          const event: SaveEvent = {
+            at: now,
+            type: 'caught',
+            creatureId: record.creatureId,
+            uid: individual.uid,
+            shiny: individual.shiny,
+            location,
+          };
+          const common = {
+            collection: withCaught.collection,
+            dex: withCaught.dex,
+            team: withCaught.team,
+            events: appendEvent(save, event).events,
+          };
+          const log = [outcomeLog('caught', encounter, now, save.dex.caught)];
+          if (next.result === null) {
+            // 竞态双子（B8）：替补接着上场，遭遇还在，并且立刻换成替补（不等画面播完，免得中途离开留下已抓到的那只）。
+            // 捕捉机会已由引擎重置；作息以先抓到的这只为准（D42）。
+            const remaining: Encounter = {
+              ...encounter,
+              creatureId: next.wild.creatureId,
+              level: next.wild.level,
+              traits: next.wild.traits,
+              attemptsLeft: spawnConfig.attempts,
+              twins: { left: 1, firstSchedule: record.traits.schedule },
+            };
+            commit({ ...common, world: replaceEncounter(save.world, location, remaining) }, now, log);
+            return;
+          }
+          const ended = endInWorld(save.world, location, now, 'caught');
+          commit({ ...common, world: ended.world }, now, log);
+          return;
+        }
+        if (next.result === 'escaped') {
+          const ended = endInWorld(save.world, location, now, 'escaped');
+          const event: SaveEvent = {
+            at: now,
+            type: 'escaped',
+            creatureId: encounter.creatureId,
+            location,
+          };
+          commit({ world: ended.world, events: appendEvent(save, event).events }, now, [
+            outcomeLog('escaped', encounter, now, save.dex.caught),
+          ]);
+          return;
+        }
+        // 没中：这一下只减剩余次数，遭遇留在原地
+        commit(
+          {
+            world: replaceEncounter(save.world, location, {
+              ...encounter,
+              attemptsLeft: next.attemptsLeft,
+            }),
+          },
+          now,
+        );
+      },
+      battleWildSwitch(location, wild) {
+        // TODO(规则待定): 在场的那只倒下、替补上场后，遭遇只剩它，twins.left 记为 1；文档没写 left 怎么算。
+        const now = clock.now();
+        const save = get().save;
+        const encounter = save.world.locations[location].encounter;
+        if (encounter === null) {
+          return;
+        }
+        // 替补换上来：遭遇的精灵换成它，只剩它一只（D41）。其他（捕捉机会、图鉴）不动。
+        const replaced: Encounter = {
+          ...encounter,
+          creatureId: wild.creatureId,
+          level: wild.level,
+          traits: wild.traits,
+        };
+        if (encounter.twins !== undefined) {
+          replaced.twins = { ...encounter.twins, left: 1 };
+        }
+        commit({ world: replaceEncounter(save.world, location, replaced) }, now);
       },
       release(location) {
         const now = clock.now();

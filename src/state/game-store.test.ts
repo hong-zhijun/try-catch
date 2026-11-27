@@ -1,6 +1,9 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { createGameClock, createManualClock } from '../core/clock';
-import { startBattle, type BattleResult, type BattleState } from '../core/battle';
+import { resolveTurn, startBattle, type BattleResult, type BattleState } from '../core/battle';
+import { battleWildSpecs } from '../core/twins';
+import { spawnConfig } from '../data/spawn-config';
+import type { Encounter } from '../core/world';
 import { defaultLoadout, expGain, skillsKnownAt } from '../core/stats';
 import { teamMembers } from './team';
 import { createRng } from '../core/rng';
@@ -70,7 +73,7 @@ describe('统一存档', () => {
 
     store.getState().tick();
     const raw = saved(storage);
-    expect(raw).toMatchObject({ version: 3, playerId: expect.any(String), updatedAt: WED_0930 });
+    expect(raw).toMatchObject({ version: 4, playerId: expect.any(String), updatedAt: WED_0930 });
     expect(raw.collection).toHaveLength(1);
   });
 
@@ -502,10 +505,20 @@ describe('战斗状态（B3）与成长（B4）', () => {
     result: BattleResult,
     wild = { creatureId: '001', level: 5 },
   ): BattleState {
-    return {
-      ...startBattle(teamMembers(store.getState().save), wild, 3, store.getState().now, createRng(1)),
-      result,
-    };
+    const traits = { indent: 'space' as const, schedule: 'early' as const, editor: 'Vim' };
+    const started = startBattle(
+      teamMembers(store.getState().save),
+      [{ ...wild, traits }],
+      3,
+      store.getState().now,
+      createRng(1),
+    );
+    // 打倒或抓到的那只记在 wildDone 里，经验按它算（B8）
+    const won = result === 'win' || result === 'caught';
+    const wildDone = won
+      ? [{ creatureId: wild.creatureId, level: wild.level, traits, captured: result === 'caught' }]
+      : [];
+    return { ...started, result, wildDone };
   }
 
   it('战斗中的遭遇不按 60 分钟超时；没有战斗时同样的时间后会离开', () => {
@@ -703,8 +716,9 @@ describe('战斗状态（B3）与成长（B4）', () => {
     const starter = store.getState().save.collection[0];
     store.getState().debug.setCollectionLevel(30);
     const after = store.getState().save.collection[0];
-    expect(after.learned).toEqual(skillsKnownAt(starter.creatureId, 30));
-    expect(after.loadout).toEqual(defaultLoadout(starter.creatureId, 30));
+    // 越过 Lv.20 时，编辑器技能也按学习顺序补上（B8），所以用带个体差异的学习表算
+    expect(after.learned).toEqual(skillsKnownAt(starter.creatureId, 30, starter.traits));
+    expect(after.loadout).toEqual(defaultLoadout(starter.creatureId, 30, starter.traits));
   });
 
   it('调试：队伍第一只加经验，不算战斗胜利，所以周五下午的附加条件进化不触发', () => {
@@ -827,5 +841,105 @@ describe('合并分支与复制（B5）', () => {
     expect(() => store.getState().mergeBranch(starter.uid, [])).toThrow();
     expect(() => store.getState().mergeBranch(starter.uid, ['zzzzzzzzzzzz'])).toThrow();
     expect(store.getState().save).toBe(before);
+  });
+});
+
+describe('竞态双子（B8）', () => {
+  /** 工位区的当前遭遇；没有就抛错，免得测试里悄悄拿到 null。 */
+  function encOf(store: ReturnType<typeof setup>['store']): Encounter {
+    const found = store.getState().save.world.locations.workspace.encounter;
+    if (found === null) throw new Error('工位区没有遭遇');
+    return found;
+  }
+
+  /** 工位区刷出一只竞态双子（两只都在）。 */
+  function withTwins() {
+    const h = setup(at(11, 25, 10, 0));
+    h.store.getState().debug.forceSpawn('workspace', '005');
+    return h;
+  }
+
+  const other = (schedule: string) => (schedule === 'early' ? 'night' : 'early');
+
+  it('直接抓到第一只：遭遇还在、只剩一只、捕捉机会重置，另一只的作息和先抓的相反；第二只抓到后遭遇结束', () => {
+    const { store } = withTwins();
+    const first = encOf(store);
+    expect(first.twins).toEqual({ left: 2 });
+
+    expect(store.getState().attempt('workspace', true)).toBe('caught');
+    const remaining = encOf(store);
+    expect(remaining.twins).toEqual({ left: 1, firstSchedule: first.traits.schedule });
+    expect(remaining.traits.schedule).toBe(other(first.traits.schedule));
+    expect(remaining.attemptsLeft).toBe(spawnConfig.attempts);
+    expect(store.getState().save.log[0].text).toContain('caught: 竞态双子');
+
+    expect(store.getState().attempt('workspace', true)).toBe('caught');
+    expect(store.getState().save.world.locations.workspace.encounter).toBeNull();
+
+    const caught = store.getState().save.collection.filter((item) => item.creatureId === '005');
+    expect(caught).toHaveLength(2);
+    expect(caught.map((item) => item.traits.schedule).sort()).toEqual(['early', 'night']);
+  });
+
+  it('双子没抓到：剩余次数减一，遭遇还在；机会用完两只一起跑掉', () => {
+    const { store } = withTwins();
+    expect(store.getState().attempt('workspace', false)).toBe('miss');
+    expect(encOf(store).attemptsLeft).toBe(spawnConfig.attempts - 1);
+    expect(encOf(store).twins).toEqual({ left: 2 });
+    store.getState().attempt('workspace', false);
+    expect(store.getState().attempt('workspace', false)).toBe('escaped');
+    expect(store.getState().save.world.locations.workspace.encounter).toBeNull();
+    expect(store.getState().save.collection).toHaveLength(1);
+  });
+
+  it('战斗中抓到在场的那只（替补接着上场）：入库，遭遇换成替补、只剩一只，捕捉机会重置，战斗不结束', () => {
+    const { store } = withTwins();
+    const enc = encOf(store);
+    const member = teamMembers(store.getState().save);
+    const rng = createRng(4);
+    const started = startBattle(member, battleWildSpecs(enc, '竞态双子', rng), enc.attemptsLeft, store.getState().now, rng);
+
+    const turn = resolveTurn(started, { kind: 'capture', hit: true }, rng);
+    store.getState().battleCapture('workspace', true, turn.state);
+    expect(turn.state.result).toBeNull();
+    expect(store.getState().save.collection.filter((item) => item.creatureId === '005')).toHaveLength(1);
+    expect(encOf(store).attemptsLeft).toBe(spawnConfig.attempts);
+    expect(encOf(store).twins).toEqual({ left: 1, firstSchedule: enc.traits.schedule });
+    // 遭遇立刻换成替补（不等画面播完），作息是相反的那只
+    expect(encOf(store).traits).toEqual(turn.state.wild.traits);
+    expect(encOf(store).traits.schedule).toBe(other(enc.traits.schedule));
+
+    // 画面里替补站到野生的位置时再同步一次：结果不变
+    store.getState().battleWildSwitch('workspace', turn.state.wild);
+    expect(encOf(store).traits).toEqual(turn.state.wild.traits);
+    expect(encOf(store).twins).toEqual({ left: 1, firstSchedule: enc.traits.schedule });
+  });
+
+  it('战斗中抓到在场的那只，没有替补：遭遇结束（caught）', () => {
+    const { store } = setup(at(11, 25, 10, 0));
+    store.getState().debug.forceSpawn('workspace', '001');
+    const enc = encOf(store);
+    const rng = createRng(4);
+    const started = startBattle(teamMembers(store.getState().save), [{ creatureId: '001', level: enc.level, traits: enc.traits }], enc.attemptsLeft, store.getState().now, rng);
+    const turn = resolveTurn(started, { kind: 'capture', hit: true }, rng);
+    store.getState().battleCapture('workspace', true, turn.state);
+    expect(store.getState().save.world.locations.workspace.encounter).toBeNull();
+    expect(store.getState().save.collection).toHaveLength(2);
+  });
+
+  it('战斗中没中：只减剩余次数；最后一次没中：遭遇结束（escaped）', () => {
+    const { store } = setup(at(11, 25, 10, 0));
+    store.getState().debug.forceSpawn('workspace', '001');
+    const enc = encOf(store);
+    const rng = createRng(4);
+    const started = startBattle(teamMembers(store.getState().save), [{ creatureId: '001', level: enc.level, traits: enc.traits }], enc.attemptsLeft, store.getState().now, rng);
+    const miss = resolveTurn(started, { kind: 'capture', hit: false }, rng);
+    store.getState().battleCapture('workspace', false, miss.state);
+    expect(encOf(store).attemptsLeft).toBe(spawnConfig.attempts - 1);
+
+    const last = { ...miss.state, attemptsLeft: 1 };
+    const escaped = resolveTurn(last, { kind: 'capture', hit: false }, rng);
+    store.getState().battleCapture('workspace', false, escaped.state);
+    expect(store.getState().save.world.locations.workspace.encounter).toBeNull();
   });
 });

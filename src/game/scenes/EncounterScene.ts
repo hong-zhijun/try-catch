@@ -297,6 +297,41 @@ export class EncounterScene extends Phaser.Scene {
     }
   }
 
+  /**
+   * 野生方换了一只（B8，竞态双子）：旧的 200ms 淡出，新的按入场播（字符拼合、淡入）。
+   * next 是新精灵的画布数据，之后 applyEncounter 就按它比较。战斗里用，页面不在战斗中时不调用。
+   */
+  async switchWild(next: EncounterSceneData): Promise<void> {
+    await this.animating(async () => {
+      const old = this.creature;
+      if (old !== null) {
+        this.idleTween?.stop();
+        this.idleTween = null;
+        await this.tweenAsync({
+          targets: old,
+          alpha: 0,
+          duration: SWITCH_OUT_MS,
+          ease: 'Quad.easeIn',
+        });
+      }
+      this.clearArt();
+      this.encounter = next;
+      this.creatureSize = this.sizeOf(next);
+      this.showArt(true);
+      if (!next.unknown && !next.hidden) {
+        void playGather(
+          this,
+          this.look,
+          this.particles,
+          this.creatureHome.x,
+          this.creatureHome.y,
+          this.creatureSize,
+          familyColor[findCreature(next.creatureId).family],
+        );
+      }
+    });
+  }
+
   /** 按当前 encounter 重画：空指针用虚线圆，其他用立绘，entrance 控制入场动画。 */
   private showArt(entrance: boolean): void {
     if (this.requireEncounter().unknown) {

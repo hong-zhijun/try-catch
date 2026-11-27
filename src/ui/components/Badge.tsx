@@ -38,6 +38,10 @@ export function Badge({ encounter, caughtIds = [], hp, statusTags = [], family }
       <div className={styles.bd}>
         <div className={styles.nm}>
           {name}
+          {/* 竞态双子（B8）：工牌名称后面标剩下几只 */}
+          {encounter.twins !== undefined && (
+            <span className="num"> ×{encounter.twins.left}</span>
+          )}
           <span className={cx('num', styles.no)}>
             #{creature.id} · {versionOf(encounter.level)}
           </span>

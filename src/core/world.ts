@@ -2,9 +2,20 @@ import { locations } from '../data/locations';
 import { spawnConfig } from '../data/spawn-config';
 import { specialConfig } from '../data/special-config';
 import type { LocationId } from '../data/types';
+import type { Schedule } from '../data/traits';
 import { makeId, rollLevel, rollShiny, rollTraits, type Traits } from './individual';
 import type { Rng } from './rng';
 import { findCreature, findCreatureBySpecial, rollSpawn } from './spawn';
+
+/**
+ * 竞态双子（B8，D41、D42）的遭遇状态。encounter 的精灵数据永远是「当前显示的那只」：
+ * left 是遭遇里还剩几只（2 = 两只都在，1 = 先抓到了一只，另一只留下）；
+ * firstSchedule 是先抓到的那只的作息（它决定另一只的作息，相反）。
+ */
+export interface TwinState {
+  left: number;
+  firstSchedule?: Schedule;
+}
 
 /** 一次遭遇：地点上出现的一只精灵。 */
 export interface Encounter {
@@ -24,6 +35,8 @@ export interface Encounter {
   hiddenSince?: number;
   /** 滴答姆变成溢出姆后，记录原来的精灵编号。 */
   origin?: string;
+  /** 竞态双子（B8）：只有 special === 'race-twins' 的遭遇有。 */
+  twins?: TwinState;
 }
 
 export interface LocationState {
@@ -94,6 +107,10 @@ export function createEncounter(
   if (creature.special === 'heisenberg') {
     encounter.hidden = true;
     encounter.hiddenAccumMs = 0;
+  }
+  // 竞态双子（B8）：一次遭遇是两只，先抓哪只由玩家定。
+  if (creature.special === 'race-twins') {
+    encounter.twins = { left: 2 };
   }
   return encounter;
 }
@@ -312,9 +329,23 @@ function isEncounter(value: unknown): value is Encounter {
     (value.hiddenAccumMs === undefined || typeof value.hiddenAccumMs === 'number') &&
     (value.hiddenSince === undefined || typeof value.hiddenSince === 'number') &&
     (value.origin === undefined || typeof value.origin === 'string') &&
+    (value.twins === undefined || isTwinState(value.twins)) &&
     typeof traits.indent === 'string' &&
     typeof traits.schedule === 'string' &&
     typeof traits.editor === 'string'
+  );
+}
+
+/** 竞态双子的状态：left 只能是 1 或 2，firstSchedule 有就必须是合法的作息。 */
+function isTwinState(value: unknown): value is TwinState {
+  if (!isRecord(value)) {
+    return false;
+  }
+  return (
+    (value.left === 1 || value.left === 2) &&
+    (value.firstSchedule === undefined ||
+      value.firstSchedule === 'early' ||
+      value.firstSchedule === 'night')
   );
 }
 

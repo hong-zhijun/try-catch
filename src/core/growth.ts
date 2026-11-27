@@ -5,13 +5,14 @@
 import { battleConfig } from '../data/battle-config';
 import { creatures } from '../data/creatures';
 import { learnsetOf } from '../data/learnsets';
+import type { Passive } from '../data/types';
 import {
   appendEvent,
   LOG_LIMIT,
   markCaught,
   recordBestStage,
   type Individual,
-  type SaveV3,
+  type SaveV4,
 } from './save';
 import { findCreature } from './spawn';
 import { levelCapOf } from './stage';
@@ -34,6 +35,7 @@ export interface GrowthReport {
 
 /**
  * 学会新技能（D17）：levels 里每个等级对应的学习表条目，没学过的追加到 learned。
+ * 编辑器技能（B8，D45）也在学习表里（按个体的编辑器、在 Lv.20 插入），所以升到或越过 20 级时照常学会。
  * 新学会了技能时，loadout 换成 learned 的最后 loadoutSize 个。返回新个体和新学会的技能 id。
  * 没有新技能时原样返回入参。
  */
@@ -41,7 +43,7 @@ export function learnForLevels(
   ind: Individual,
   levels: number[],
 ): { individual: Individual; newSkills: string[] } {
-  const learnset = learnsetOf(ind.creatureId);
+  const learnset = learnsetOf(ind.creatureId, ind.traits.editor);
   const learned = [...ind.learned];
   const newSkills: string[] = [];
   for (const level of [...levels].sort((a, b) => a - b)) {
@@ -101,11 +103,11 @@ export function evolve(ind: Individual, targetId: string): Individual {
  * 进化后图鉴记为已捕获、追加 evolved 事件和日志。rewards 为空时原样返回 save。
  */
 export function applyBattleGrowth(
-  save: SaveV3,
+  save: SaveV4,
   rewards: { uid: string; exp: number }[],
   won: boolean,
   now: number,
-): { save: SaveV3; reports: GrowthReport[] } {
+): { save: SaveV4; reports: GrowthReport[] } {
   if (rewards.length === 0) {
     return { save, reports: [] };
   }
@@ -118,7 +120,12 @@ export function applyBattleGrowth(
       continue;
     }
     const before = current.collection[index];
-    const leveled = addExp(before.level, before.exp, reward.exp, levelCapOf(before));
+    const leveled = addExp(
+      before.level,
+      before.exp,
+      indentExpOf(before, reward.exp),
+      levelCapOf(before),
+    );
     // TODO(规则待定): 同一次结算里升级和进化一起发生时，学技能按进化前的学习表算，进化后的形态不补学这一次的技能。
     const learned = learnForLevels(
       { ...before, level: leveled.level, exp: leveled.exp },
@@ -155,6 +162,21 @@ export function applyBattleGrowth(
 }
 
 /**
+ * 缩进流派的经验倍率（B8，D43）：有 indent-exp 被动的个体（缩进蛇、缩进巨蟒），经验 × 对应倍率，向下取整；
+ * 其他精灵原样返回。倍率按个体的缩进流派取（空格派 space、Tab 派 tab）。
+ */
+function indentExpOf(ind: Individual, exp: number): number {
+  const passive = (findCreature(ind.creatureId).passives ?? []).find(
+    (p): p is Extract<Passive, { kind: 'indent-exp' }> => p.kind === 'indent-exp',
+  );
+  if (passive === undefined) {
+    return exp;
+  }
+  const rate = ind.traits.indent === 'space' ? passive.space : passive.tab;
+  return Math.floor(exp * rate + 1e-9);
+}
+
+/**
  * 这次实际攒进去的经验：等级 L、经验 e 的总进度是 L³ − 1 + e（每升一级正好是 (L+1)³ − L³），两次之差。
  * 升到上限时超出的部分被清掉，不算；已经在上限或以上时为 0。
  * TODO(规则待定): 超出上限被清掉的经验，expGained 是记实际攒进去的部分（现在）还是记满额；文档没写。
@@ -169,12 +191,12 @@ function absorbedExp(
 
 /** 进化的图鉴、事件流水和日志（D22）。进化后的编号记入 bestStage（D38），阶段保留（D37）。 */
 function appendEvolution(
-  save: SaveV3,
+  save: SaveV4,
   ind: Individual,
   fromId: string,
   toId: string,
   now: number,
-): SaveV3 {
+): SaveV4 {
   const withDex = recordBestStage(markCaught(save, toId), toId, ind.stage);
   const withEvent = appendEvent(withDex, {
     at: now,

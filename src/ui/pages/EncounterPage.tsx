@@ -10,6 +10,7 @@ import {
   type BattleEvent,
   type BattleResult,
   type BattleState,
+  type Fighter,
   type PlayerAction,
 } from '../../core/battle';
 import { judge, rollZone, type AttemptOutcome, type Zone } from '../../core/capture';
@@ -23,9 +24,11 @@ import {
 import type { GrowthReport } from '../../core/growth';
 import { findCreature } from '../../core/spawn';
 import { findSkill } from '../../core/stats';
+import { battleWildSpecs } from '../../core/twins';
 import type { Encounter } from '../../core/world';
 import { locations } from '../../data/locations';
 import { spawnConfig } from '../../data/spawn-config';
+import { scheduleLabels } from '../../data/traits';
 import type { LocationId, StageId } from '../../data/types';
 import { PhaserHost } from '../../game/PhaserHost';
 import {
@@ -33,6 +36,7 @@ import {
   ENCOUNTER_HEIGHT,
   ENCOUNTER_WIDTH,
   type BattlePlayer,
+  type EncounterSceneData,
 } from '../../game/scenes/EncounterScene';
 import { gameStore, rng, useGame } from '../../state/game-store';
 import { teamMembers } from '../../state/team';
@@ -63,6 +67,19 @@ import styles from './EncounterPage.module.css';
 function nameOfMember(state: BattleState, uid: string): string {
   const fighter = state.player.find((member) => member.uid === uid);
   return fighter === undefined ? '' : findCreature(fighter.creatureId).name;
+}
+
+/** 画布里精灵的数据：按遭遇当前的精灵、闪光和显示缩放（竞态双子只剩一只时缩小）算。 */
+function sceneDataOf(location: LocationId, target: Encounter): EncounterSceneData {
+  const state = gameStore.getState();
+  return {
+    creatureId: target.creatureId,
+    location,
+    shiny: target.shiny,
+    displayScale: captureParams(target, state.now).displayScale,
+    hidden: isHidden(target),
+    unknown: displayInfo(target, state.save.dex.caught).unknown,
+  };
 }
 
 export interface EncounterPageProps {
@@ -106,6 +123,8 @@ export function EncounterPage({ location }: EncounterPageProps) {
   const caughtIds = useGame((s) => s.save.dex.caught);
   const teamSize = useGame((s) => s.save.team.length);
   const attempt = useGame((s) => s.attempt);
+  const battleCapture = useGame((s) => s.battleCapture);
+  const battleWildSwitch = useGame((s) => s.battleWildSwitch);
   const release = useGame((s) => s.release);
   const markSeen = useGame((s) => s.markSeen);
   const beginBattle = useGame((s) => s.beginBattle);
@@ -122,7 +141,8 @@ export function EncounterPage({ location }: EncounterPageProps) {
     return { params, zone: rollZone(params.zoneWidth, rng) };
   });
   const [phase, setPhase] = useState<Phase>('ready');
-  const [result, setResult] = useState<ResultLine | null>(null);
+  /** 遭遇弹窗里非战斗时的结果行（抓到、逃跑、捕捉失败；竞态双子先抓到一只时是两行）。 */
+  const [results, setResults] = useState<ResultLine[]>([]);
   const [leaveOpen, setLeaveOpen] = useState(false);
   const [mode, setMode] = useState<Mode>('encounter');
   const [battle, setBattle] = useState<BattleState | null>(null);
@@ -242,7 +262,8 @@ export function EncounterPage({ location }: EncounterPageProps) {
   // 遭遇已经结束时（抓到 / 逃跑 / 放走）不再改画布，免得演出中途被换掉。
   useEffect(() => {
     const scene = sceneRef.current;
-    if (scene === null || encounter === null || liveEncounter === null) {
+    // 战斗中野生方换了谁由战斗演出负责（替补入场，见 playEvents），这里不跟着 store 改画布
+    if (scene === null || encounter === null || liveEncounter === null || mode === 'battle') {
       return;
     }
     scene.applyEncounter({
@@ -253,7 +274,7 @@ export function EncounterPage({ location }: EncounterPageProps) {
       hidden: liveHidden,
       unknown: liveUnknown,
     });
-  }, [encounter, liveEncounter, liveDisplayScale, liveHidden, liveUnknown, location]);
+  }, [encounter, liveEncounter, liveDisplayScale, liveHidden, liveUnknown, location, mode]);
 
   /** 演出结束后的收尾：成功、失败、逃跑。 */
   const playOutcome = useCallback(
@@ -281,7 +302,32 @@ export function EncounterPage({ location }: EncounterPageProps) {
         if (!aliveRef.current) {
           return;
         }
-        setResult({ tone: 'ok', keyword: 'caught:', text: ` ${name}` });
+        const remaining = gameStore.getState().save.world.locations[attempted.location].encounter;
+        if (remaining !== null) {
+          // 竞态双子（B8，D41）：先抓到的这只。另一只留下，立绘换成它，遭遇弹窗里提示一句，重新开始瞄准。
+          if (scene) {
+            try {
+              await scene.switchWild(sceneDataOf(attempted.location, remaining));
+            } catch {
+              // 演出出错不影响结果
+            }
+          }
+          if (!aliveRef.current) {
+            return;
+          }
+          setResults([
+            { tone: 'ok', keyword: 'caught:', text: ` ${name}` },
+            {
+              tone: 'plain',
+              text: `另一只还在，看起来${scheduleLabels[remaining.traits.schedule]}`,
+            },
+          ]);
+          resolvingRef.current = false;
+          setEncounter(remaining);
+          beginReady(remaining);
+          return;
+        }
+        setResults([{ tone: 'ok', keyword: 'caught:', text: ` ${name}` }]);
         timerRef.current = window.setTimeout(() => {
           if (aliveRef.current) {
             navigate('/');
@@ -294,7 +340,7 @@ export function EncounterPage({ location }: EncounterPageProps) {
         if (!aliveRef.current) {
           return;
         }
-        setResult({ tone: 'bad', keyword: 'escaped:', text: ` ${name}` });
+        setResults([{ tone: 'bad', keyword: 'escaped:', text: ` ${name}` }]);
         navigate('/');
         return;
       }
@@ -309,7 +355,7 @@ export function EncounterPage({ location }: EncounterPageProps) {
         navigate('/');
         return;
       }
-      setResult({ tone: 'plain', text: `捕捉失败，还剩 ${latest.attemptsLeft} 次机会` });
+      setResults([{ tone: 'plain', text: `捕捉失败，还剩 ${latest.attemptsLeft} 次机会` }]);
       // 这次尝试结束，遭遇还在，重新开始瞄准
       resolvingRef.current = false;
       setEncounter(latest);
@@ -463,13 +509,10 @@ export function EncounterPage({ location }: EncounterPageProps) {
     if (team.length === 0) {
       return;
     }
+    // 竞态双子（B8）：两只都在（left 为 2）时，另一只进替补席
     const started = startBattle(
       team,
-      {
-        creatureId: encounter.creatureId,
-        level: encounter.level,
-        name: wildOf(encounter.creatureId).name,
-      },
+      battleWildSpecs(encounter, wildOf(encounter.creatureId).name, rng),
       encounter.attemptsLeft,
       gameStore.getState().now,
       rng,
@@ -519,12 +562,11 @@ export function EncounterPage({ location }: EncounterPageProps) {
     busyStart();
     resolvingRef.current = true;
     const hit = judge(pos, hitZone(aim.zone, encounter));
-    const outcome = attempt(location, hit);
-    if (outcome === 'miss') {
-      // 遭遇还在，这一回合只是没抓到
-      resolvingRef.current = false;
-    }
+    // 引擎先结算（替补上场、捕捉机会都在它里面定），store 再照结果更新遭遇（B8）
     const { state, events } = resolveTurn(current, { kind: 'capture', hit }, rng);
+    battleCapture(location, hit, state);
+    // 战斗还没结束（没抓到，或竞态双子的替补接着上场）时遭遇还在，不算「已经结束」
+    resolvingRef.current = state.result !== null;
     void playEvents(current, state, events);
   };
 
@@ -583,15 +625,26 @@ export function EncounterPage({ location }: EncounterPageProps) {
     events: BattleEvent[],
   ): Promise<void> => {
     let shown = hpViewOf(before);
+    /** 这一回合里野生方在场的那只：替补上场（wild-switch）之后就是替补，名字和立绘都按它。 */
+    let wildNow: Fighter = before.wild;
     for (const event of events) {
       if (!aliveRef.current) {
         return;
       }
-      const after = hpAfterEvent(shown, event);
+      if (event.type === 'wild-switch') {
+        // 竞态双子（B8）：替补站到野生的位置。遭遇换成它（store 里只剩它一只），战况里的野生也换成它。
+        wildNow = next.wild;
+        battleWildSwitch(location, next.wild);
+        updateBattle({ ...before, wild: next.wild });
+      }
+      const after =
+        event.type === 'wild-switch'
+          ? { ...hpAfterEvent(shown, event), wild: next.wild.hp }
+          : hpAfterEvent(shown, event);
       shown = after;
       const names: BattleNames = {
         player: findCreature(next.player[after.active].creatureId).name,
-        wild: wildOf(next.wild.creatureId).name,
+        wild: wildOf(wildNow.creatureId).name,
       };
       const line = formatBattleEvent(event, names);
       // 出招的体力和日志在冲刺落地时才变（onImpact）；其他事件立刻生效
@@ -646,6 +699,14 @@ export function EncounterPage({ location }: EncounterPageProps) {
         case 'capture': {
           const captured = names.wild;
           await perform((scene) => scene.playCapture(event.hit, captured));
+          break;
+        }
+        case 'wild-switch': {
+          // 替补入场：store 已经换成它了（上面），画布里旧的淡出，新的入场
+          const latest = gameStore.getState().save.world.locations[location].encounter;
+          if (latest !== null) {
+            await perform((scene) => scene.switchWild(sceneDataOf(location, latest)));
+          }
           break;
         }
         case 'end':
@@ -848,17 +909,17 @@ export function EncounterPage({ location }: EncounterPageProps) {
               ) : (
                 <div>&gt; 一只野生的 {name} 出现了</div>
               )}
-              {result !== null && (
-                <div>
+              {results.map((line, index) => (
+                <div key={index}>
                   &gt;{' '}
-                  {result.keyword !== undefined && (
-                    <span className={result.tone === 'ok' ? styles.ok : styles.bad}>
-                      {result.keyword}
+                  {line.keyword !== undefined && (
+                    <span className={line.tone === 'ok' ? styles.ok : styles.bad}>
+                      {line.keyword}
                     </span>
                   )}
-                  {result.text}
+                  {line.text}
                 </div>
-              )}
+              ))}
             </>
           )}
         </div>

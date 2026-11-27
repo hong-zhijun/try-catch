@@ -96,11 +96,17 @@ describe('formatBattleEvent 战斗日志文案', () => {
     ).toBe('换上了 冗长豆');
   });
 
-  it('捕捉没中写剩余次数，中了由随后的 end 事件写 caught', () => {
+  it('捕捉没中写剩余次数，中了写 caught（B8：替补接着上场时战斗还没结束，所以由 capture 事件写）', () => {
     expect(formatBattleEvent({ type: 'capture', hit: false, attemptsLeft: 2 }, names)).toBe(
       '捕捉失败，还剩 2 次机会',
     );
-    expect(formatBattleEvent({ type: 'capture', hit: true, attemptsLeft: 2 }, names)).toBeNull();
+    expect(formatBattleEvent({ type: 'capture', hit: true, attemptsLeft: 2 }, names)).toBe(
+      'caught: 缺陷甲',
+    );
+  });
+
+  it('替补上场写「另一只 X 冲了上来」（B8）', () => {
+    expect(formatBattleEvent({ type: 'wild-switch' }, names)).toBe('另一只 缺陷甲 冲了上来');
   });
 
   it('效果（状态、被动，B6a）：原样输出引擎拼好的 text，有没有数字都一样', () => {
@@ -122,7 +128,8 @@ describe('formatBattleEvent 战斗日志文案', () => {
     const end = (result: Extract<BattleEvent, { type: 'end' }>['result']) =>
       formatBattleEvent({ type: 'end', result }, names);
     expect(end('win')).toBe('defeated: 缺陷甲');
-    expect(end('caught')).toBe('caught: 缺陷甲');
+    // 抓到的那一行已经由 capture 事件写过，end 不再重复
+    expect(end('caught')).toBeNull();
     expect(end('escaped')).toBe('escaped: 缺陷甲');
     expect(end('lose')).toBe('我方全部倒下，缺陷甲 离开了');
     expect(end('timeout')).toBe('拖得太久，缺陷甲 离开了');

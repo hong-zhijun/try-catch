@@ -77,7 +77,8 @@ export type Passive =
   | { kind: 'grow-each-turn'; atk: number; hp: number; spd: number; maxStacks: number } // 007：每回合结束攻击 ×atk，最大体力和当前体力各 +最大体力 × hp，速度 ×spd；整场最多长 maxStacks 次（D60）
   | { kind: 'ban-repeat' } // 014：它在场时，对方不能连续两回合用同一个技能
   | { kind: 'rest-after'; turns: number } // 027：连续行动 turns 回合后，下一回合强制休息
-  | { kind: 'random-family' }; // 017：每场战斗开始时随机一个族群当自己的族群（影响受到的克制）
+  | { kind: 'random-family' } // 017：每场战斗开始时随机一个族群当自己的族群（影响受到的克制）
+  | { kind: 'indent-exp'; space: number; tab: number }; // 011、012：缩进流派的经验倍率（B8，D43）：空格派 × space，Tab 派 × tab
 
 /** 四项基础值。 */
 export interface BaseStats {

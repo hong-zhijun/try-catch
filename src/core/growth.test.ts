@@ -3,7 +3,7 @@ import { creatures } from '../data/creatures';
 import { learnsetOf } from '../data/learnsets';
 import { createRng } from './rng';
 import { applyBattleGrowth, evolutionTarget, evolve, learnForLevels } from './growth';
-import { newSave, type Individual, type SaveV3 } from './save';
+import { newSave, type Individual, type SaveV4 } from './save';
 import { defaultLoadout, expToNext, skillsKnownAt } from './stats';
 
 /** 本地时间。2026-11-27 是周五，2026-11-26 是周四。 */
@@ -36,7 +36,7 @@ function individual(overrides: Partial<Individual> = {}): Individual {
 }
 
 /** 收藏里放这些个体的存档（其余是新存档）。 */
-function saveOf(...collection: Individual[]): SaveV3 {
+function saveOf(...collection: Individual[]): SaveV4 {
   return {
     ...newSave(0, createRng(1)),
     collection,
@@ -178,7 +178,8 @@ describe('applyBattleGrowth 战斗结算', () => {
     );
 
     expect(result.save.collection[0]).toMatchObject({ uid: 'aaaaaaaaaaaa', level: 5, exp: 10 });
-    expect(result.save.collection[1]).toMatchObject({ uid: 'bbbbbbbbbbbb', level: 5, exp: 20 });
+    // 012 是缩进巨蟒，空格派经验 × 1.2（B8，D43）：20 → 24
+    expect(result.save.collection[1]).toMatchObject({ uid: 'bbbbbbbbbbbb', level: 5, exp: 24 });
     expect(result.reports).toEqual([
       {
         uid: 'aaaaaaaaaaaa',
@@ -190,7 +191,7 @@ describe('applyBattleGrowth 战斗结算', () => {
       },
       {
         uid: 'bbbbbbbbbbbb',
-        expGained: 20,
+        expGained: 24,
         levelsGained: [],
         newSkills: [],
         evolvedFrom: null,
@@ -362,5 +363,54 @@ describe('数据一致性（进化关系）', () => {
         expect(creatures.some((from) => from.id === c.evolution?.from)).toBe(true);
       }
     }
+  });
+});
+
+describe('个体差异的成长（B8）', () => {
+  it('升到 Lv.20 时学会编辑器技能（和普通学习表一样进 learned）', () => {
+    const ind = individual({ creatureId: '001', level: 19, exp: 0 });
+    const { individual: next, newSkills } = learnForLevels(ind, [20]);
+    expect(newSkills).toContain('editor-vim');
+    expect(next.learned).toContain('editor-vim');
+    // 已经学会了就不重复
+    expect(learnForLevels(next, [20]).newSkills).toEqual([]);
+  });
+
+  it('越过 Lv.20（一次升好几级）也会学会；不同编辑器学的是各自的技能', () => {
+    const ind = individual({ creatureId: '001', level: 18, traits: { indent: 'space', schedule: 'early', editor: 'VS Code' } });
+    const { individual: next, newSkills } = learnForLevels(ind, [19, 20, 21]);
+    expect(newSkills).toContain('editor-vscode');
+    expect(newSkills).not.toContain('editor-vim');
+    expect(next.learned.filter((s) => s === 'editor-vscode')).toHaveLength(1);
+  });
+
+  it('缩进蛇：空格派经验 ×1.2、Tab 派 ×0.8（向下取整）；其他精灵不受影响', () => {
+    const space = individual({ uid: 'aaaaaaaaaaaa', creatureId: '011', level: 5 });
+    const tab = individual({
+      uid: 'bbbbbbbbbbbb',
+      creatureId: '011',
+      level: 5,
+      traits: { indent: 'tab', schedule: 'early', editor: 'Vim' },
+    });
+    const other = individual({
+      uid: 'cccccccccccc',
+      creatureId: '001',
+      level: 5,
+      traits: { indent: 'tab', schedule: 'early', editor: 'Vim' },
+    });
+    const result = applyBattleGrowth(
+      saveOf(space, tab, other),
+      [
+        { uid: 'aaaaaaaaaaaa', exp: 10 },
+        { uid: 'bbbbbbbbbbbb', exp: 10 },
+        { uid: 'cccccccccccc', exp: 10 },
+      ],
+      false,
+      SETTLE_AT,
+    );
+    const byUid = (uid: string) => result.save.collection.find((item) => item.uid === uid);
+    expect(byUid('aaaaaaaaaaaa')?.exp).toBe(12);
+    expect(byUid('bbbbbbbbbbbb')?.exp).toBe(8);
+    expect(byUid('cccccccccccc')?.exp).toBe(10);
   });
 });

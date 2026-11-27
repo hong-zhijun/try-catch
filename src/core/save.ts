@@ -3,6 +3,7 @@ import { locations } from '../data/locations';
 import { skills } from '../data/skills';
 import { stageConfig } from '../data/stage-config';
 import type { LocationId, StageId } from '../data/types';
+import { traitConfig } from '../data/traits';
 import { makeId, rollTraits, type Traits } from './individual';
 import type { Rng } from './rng';
 import { skillFieldsOf } from './stats';
@@ -10,7 +11,7 @@ import { defaultTeam, isValidLoadout, TEAM_SIZE } from './team';
 import { createWorld, isRecord, parseWorld, sanitizeWorld, type WorldState } from './world';
 
 /** 存档版本。数据结构变化时加一，并在 migrations 里写升级步骤。 */
-export const SAVE_VERSION = 3;
+export const SAVE_VERSION = 4;
 
 /** 事件流水最多保留的条数，超出时丢掉最旧的。 */
 export const MAX_EVENTS = 500;
@@ -75,8 +76,8 @@ export interface SaveEvent {
   location: LocationId | 'starter';
 }
 
-export interface SaveV3 {
-  version: 3;
+export interface SaveV4 {
+  version: 4;
   /** 新存档时生成的随机 ID，为以后的账号系统预留。 */
   playerId: string;
   createdAt: number;
@@ -97,7 +98,9 @@ export type Migration = (save: Record<string, unknown>) => Record<string, unknow
  * 逐级迁移表。
  * 1 → 2（B4）：每只个体补 learned / loadout（D17），队伍默认是等级最高的 3 只（D26）。
  * 2 → 3（B5）：图鉴补 bestStage，按收藏里每种精灵的最高阶段算（v2 里都是 alpha）。
+ * 3 → 4（B8）：等级 ≥ 编辑器技能等级（20）且还没学会对应编辑器技能的个体，补进 learned（D45）；loadout 不动。
  * 这里只补字段，不做校验；结构不对的留给 parseSave 判成坏档。
+ * 1 → 2 用的 withSkillFields 不传个体差异（当时还没有编辑器技能），编辑器技能由 3 → 4 补上。
  */
 export const migrations: Record<number, Migration> = {
   1: (save) => {
@@ -112,6 +115,12 @@ export const migrations: Record<number, Migration> = {
       : save.dex;
     return { ...save, version: 3, dex };
   },
+  3: (save) => {
+    const collection = Array.isArray(save.collection)
+      ? save.collection.map(withEditorSkill)
+      : save.collection;
+    return { ...save, version: 4, collection };
+  },
 };
 
 const STARTER_LEVEL = 5;
@@ -120,13 +129,13 @@ const TONES = new Set<LogEntry['tone']>(['ok', 'bad', 'plain']);
 const EVENT_TYPES = new Set<SaveEvent['type']>(['caught', 'escaped', 'released', 'evolved']);
 
 /** 新存档：空世界，收集里放一只开局赠送的 Hello World 蛋（Lv.5），队伍就是它。 */
-export function newSave(now: number, rng: Rng): SaveV3 {
+export function newSave(now: number, rng: Rng): SaveV4 {
   const starter = creatures.find((c) => c.special === 'starter');
   if (!starter) {
     throw new Error('找不到 special === "starter" 的精灵，检查 src/data/creatures.ts');
   }
 
-  const base: SaveV3 = {
+  const base: SaveV4 = {
     version: SAVE_VERSION,
     playerId: makeId(rng),
     createdAt: now,
@@ -162,7 +171,7 @@ export function migrate(
   now: number,
   rng: Rng,
   table: Record<number, Migration> = migrations,
-): SaveV3 {
+): SaveV4 {
   if (!isRecord(raw) || !isVersion(raw.version)) {
     return newSave(now, rng);
   }
@@ -189,7 +198,7 @@ export function migrate(
 }
 
 /** 记录「遇到」：加入 dex.seen，去重、排序。已经记过时原样返回。 */
-export function markSeen(save: SaveV3, creatureId: string): SaveV3 {
+export function markSeen(save: SaveV4, creatureId: string): SaveV4 {
   if (save.dex.seen.includes(creatureId)) {
     return save;
   }
@@ -203,7 +212,7 @@ export function markSeen(save: SaveV3, creatureId: string): SaveV3 {
  * 记录图鉴「抓到」：同时写 dex.seen 和 dex.caught，但不加入收集。
  * 进化后的新形态用它（D22：图鉴里进化形态记为已捕获）。已经记过时原样返回。
  */
-export function markCaught(save: SaveV3, creatureId: string): SaveV3 {
+export function markCaught(save: SaveV4, creatureId: string): SaveV4 {
   const seen = markSeen(save, creatureId);
   if (seen.dex.caught.includes(creatureId)) {
     return seen;
@@ -218,7 +227,7 @@ export function markCaught(save: SaveV3, creatureId: string): SaveV3 {
  * 记录达到过的最高阶段（dex.bestStage，D38）：只升不降。已经记过更高的，原样返回。
  * 抓到、进化、升阶时都要调用。
  */
-export function recordBestStage(save: SaveV3, creatureId: string, stage: StageId): SaveV3 {
+export function recordBestStage(save: SaveV4, creatureId: string, stage: StageId): SaveV4 {
   const prev: StageId | undefined = save.dex.bestStage[creatureId];
   if (prev !== undefined && higherStage(prev, stage) === prev) {
     return save;
@@ -233,7 +242,7 @@ export function recordBestStage(save: SaveV3, creatureId: string, stage: StageId
  * 把一只个体放进收藏：图鉴记为抓到（seen、caught），更新 bestStage。不动队伍。
  * 开局之外的「复制」之类的调试操作用它，免得自动上阵。
  */
-export function addToCollection(save: SaveV3, ind: NewIndividual): SaveV3 {
+export function addToCollection(save: SaveV4, ind: NewIndividual): SaveV4 {
   return insertIndividual(save, individualOf(ind));
 }
 
@@ -241,7 +250,7 @@ export function addToCollection(save: SaveV3, ind: NewIndividual): SaveV3 {
  * 记录一只抓到的个体：加入 collection，写图鉴的 seen 和 caught。
  * 技能字段不传时按等级补齐（skillFieldsOf）；队伍不满 TEAM_SIZE 时自动加到队尾（D27）。
  */
-export function addCaught(save: SaveV3, ind: NewIndividual): SaveV3 {
+export function addCaught(save: SaveV4, ind: NewIndividual): SaveV4 {
   const individual = individualOf(ind);
   const added = insertIndividual(save, individual);
   const team = added.team.length < TEAM_SIZE ? [...added.team, individual.uid] : added.team;
@@ -249,12 +258,12 @@ export function addCaught(save: SaveV3, ind: NewIndividual): SaveV3 {
 }
 
 /** 追加一条事件，超过 MAX_EVENTS 时丢掉最旧的。 */
-export function appendEvent(save: SaveV3, event: SaveEvent): SaveV3 {
+export function appendEvent(save: SaveV4, event: SaveEvent): SaveV4 {
   return { ...save, events: [...save.events, event].slice(-MAX_EVENTS) };
 }
 
-/** 把存档里读出的未知数据还原成 SaveV3，结构不对返回 null。 */
-export function parseSave(value: unknown, now: number): SaveV3 | null {
+/** 把存档里读出的未知数据还原成 SaveV4，结构不对返回 null。 */
+export function parseSave(value: unknown, now: number): SaveV4 | null {
   if (
     !isRecord(value) ||
     value.version !== SAVE_VERSION ||
@@ -296,7 +305,7 @@ export function parseSave(value: unknown, now: number): SaveV3 | null {
 
 /** 个体的技能字段不传时按等级补齐，然后就是存进收藏的样子。 */
 function individualOf(ind: NewIndividual): Individual {
-  const fields = skillFieldsOf(ind.creatureId, ind.level);
+  const fields = skillFieldsOf(ind.creatureId, ind.level, ind.traits);
   return {
     ...ind,
     learned: ind.learned ?? fields.learned,
@@ -305,7 +314,7 @@ function individualOf(ind: NewIndividual): Individual {
 }
 
 /** 放进收藏并写图鉴（seen、caught、bestStage），不动队伍。 */
-function insertIndividual(save: SaveV3, individual: Individual): SaveV3 {
+function insertIndividual(save: SaveV4, individual: Individual): SaveV4 {
   const withDex = recordBestStage(
     markCaught(save, individual.creatureId),
     individual.creatureId,
@@ -516,6 +525,33 @@ function withSkillFields(item: unknown): unknown {
     return item;
   }
   return { ...item, ...skillFieldsOf(item.creatureId, item.level) };
+}
+
+/**
+ * 迁移 3 → 4 用（B8，D45）：等级到了编辑器技能等级、还没学会对应的编辑器技能，就补进 learned（追加在末尾）。
+ * loadout 不动。结构不对、编辑器没有对应技能的原样返回，留给 parseSave 判断。
+ */
+function withEditorSkill(item: unknown): unknown {
+  if (
+    !isRecord(item) ||
+    typeof item.level !== 'number' ||
+    !isRecord(item.traits) ||
+    typeof item.traits.editor !== 'string' ||
+    !Array.isArray(item.learned) ||
+    item.level < traitConfig.editorSkillLevel
+  ) {
+    return item;
+  }
+  const table: Record<string, string> = traitConfig.editorSkill;
+  if (!Object.hasOwn(table, item.traits.editor)) {
+    return item;
+  }
+  const skill = table[item.traits.editor];
+  const learned: unknown[] = item.learned;
+  if (learned.includes(skill)) {
+    return item;
+  }
+  return { ...item, learned: [...learned, skill] };
 }
 
 /** 迁移 1 → 2 用：按等级、抓到时间选默认队伍；缺字段的项不参与，parseSave 会判坏档。 */

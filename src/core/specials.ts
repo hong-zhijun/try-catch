@@ -27,19 +27,21 @@ type TickSlimeStage = (typeof specialConfig.tickSlime.stages)[number];
 /**
  * 捕捉参数。默认按精灵稀有度取 captureConfig，显示缩放为 1。
  * 滴答姆按遭遇存在时长分阶段：显示变大、判定区变窄。
+ * 竞态双子只剩一只（B8）时显示缩小到 specialConfig.raceTwins.singleDisplayScale（立绘本来画的是两只）。
  */
 export function captureParams(encounter: Encounter, now: number): CaptureParams {
   const creature = findCreature(encounter.creatureId);
   const base = captureConfig[creature.rarity];
+  const twinScale = encounter.twins?.left === 1 ? specialConfig.raceTwins.singleDisplayScale : 1;
   if (creature.special !== 'tick-slime') {
-    return { zoneWidth: base.zoneWidth, oneWayMs: base.oneWayMs, displayScale: 1 };
+    return { zoneWidth: base.zoneWidth, oneWayMs: base.oneWayMs, displayScale: twinScale };
   }
 
   const stage = tickSlimeStage(now - encounter.createdAt);
   return {
     zoneWidth: base.zoneWidth * stage.zoneWidthScale,
     oneWayMs: base.oneWayMs,
-    displayScale: stage.displayScale,
+    displayScale: stage.displayScale * twinScale,
   };
 }
 

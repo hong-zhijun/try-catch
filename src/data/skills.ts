@@ -136,4 +136,41 @@ export const skills: SkillDef[] = [
   { id: 'mystic-incense', name: '烧香', family: 'mystic', power: 70, accuracy: 95 },
   { id: 'mystic-friday-deploy', name: '周五上线', family: 'mystic', power: 90, accuracy: 85 },
   { id: 'mystic-schrodinger', name: '薛定谔的修复', family: 'mystic', power: 120, accuracy: 70 },
+
+  // 编辑器隐藏技能（B8，D45）：每种编辑器一个，只有该编辑器的个体能在 Lv.20 学会（见 traitConfig），
+  // 不算在「每族群 5 个」里，族群为 null（通用，不吃克制）。
+  { id: 'editor-vim', name: ':wq', family: null, power: 80, accuracy: 95 },
+  {
+    id: 'editor-emacs',
+    name: 'M-x butterfly',
+    family: null,
+    power: 70,
+    accuracy: 100,
+    effects: [{ kind: 'drain', ratio: 0.3 }],
+  },
+  {
+    id: 'editor-vscode',
+    name: '装个插件',
+    family: null,
+    power: 0,
+    accuracy: 100,
+    effects: [{ kind: 'heal', ratio: 0.35 }],
+  },
+  {
+    id: 'editor-jetbrains',
+    name: '索引中……',
+    family: null,
+    power: 60,
+    accuracy: 100,
+    effects: [{ kind: 'status', status: 'slow', turns: 2, chance: 0.5 }],
+  },
+  { id: 'editor-sublime', name: '多光标', family: null, power: 90, accuracy: 85 },
+  {
+    id: 'editor-notepad',
+    name: '另存为',
+    family: null,
+    power: 50,
+    accuracy: 100,
+    effects: [{ kind: 'status', status: 'nullify', turns: 1, chance: 0.3 }],
+  },
 ];

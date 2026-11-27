@@ -5,7 +5,7 @@
 import { stageConfig } from '../data/stage-config';
 import type { StageId } from '../data/types';
 import { versionOf } from './individual';
-import { LOG_LIMIT, recordBestStage, type Individual, type LogEntry, type SaveV3 } from './save';
+import { LOG_LIMIT, recordBestStage, type Individual, type LogEntry, type SaveV4 } from './save';
 import { findCreature } from './spawn';
 
 /** 还能升阶的阶段（lts 之外）。 */
@@ -37,7 +37,7 @@ export function mergeCostOf(ind: Individual): number | null {
  * 能当材料的个体（D35、D36）：同一个 creatureId、不是目标本身、不在队伍里；按等级从低到高排。
  * 同等级保持收藏里的原顺序。目标不存在时返回空数组。
  */
-export function mergeCandidates(save: SaveV3, targetUid: string): Individual[] {
+export function mergeCandidates(save: SaveV4, targetUid: string): Individual[] {
   const target = save.collection.find((item) => item.uid === targetUid);
   if (target === undefined) {
     return [];
@@ -59,11 +59,11 @@ export function mergeCandidates(save: SaveV3, targetUid: string): Individual[] {
  * materialUids 的数量必须正好等于 mergeCostOf，不能重复，且都在 mergeCandidates 里，否则抛错。
  */
 export function mergeBranch(
-  save: SaveV3,
+  save: SaveV4,
   targetUid: string,
   materialUids: string[],
   now: number,
-): SaveV3 {
+): SaveV4 {
   const target = save.collection.find((item) => item.uid === targetUid);
   if (target === undefined) {
     throw new Error(`找不到要升阶的个体 ${targetUid}`);
@@ -93,7 +93,7 @@ export function mergeBranch(
     text: `merged: ${findCreature(target.creatureId).name} → ${versionOf(target.level, next)}`,
     tone: 'ok',
   };
-  const merged: SaveV3 = {
+  const merged: SaveV4 = {
     ...save,
     collection,
     log: [entry, ...save.log].slice(0, LOG_LIMIT),

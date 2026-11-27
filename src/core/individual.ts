@@ -24,6 +24,11 @@ export function rollTraits(rng: Rng): Traits {
   };
 }
 
+/** 相反的作息（B8，D42：竞态双子的第二只和先抓的那只作息相反）。 */
+export function oppositeSchedule(schedule: Schedule): Schedule {
+  return schedule === 'early' ? 'night' : 'early';
+}
+
 /**
  * 等级。有进化等级的取 [level, level + evolvedLevelSpan]；
  * 其他按稀有度取野生等级区间。两端都包含。

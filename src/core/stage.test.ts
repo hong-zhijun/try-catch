@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { createRng } from './rng';
-import { newSave, type Individual, type SaveV3 } from './save';
+import { newSave, type Individual, type SaveV4 } from './save';
 import { skillFieldsOf } from './stats';
 import {
   levelCapOf,
@@ -31,7 +31,7 @@ function ind(overrides: Partial<Individual> & Pick<Individual, 'uid'>): Individu
 }
 
 /** 只替换收藏和队伍的存档（其余是新存档，图鉴里有开局的蛋）。 */
-function saveWith(collection: Individual[], team: string[]): SaveV3 {
+function saveWith(collection: Individual[], team: string[]): SaveV4 {
   return { ...newSave(NOW, createRng(3)), collection, team };
 }
 
@@ -132,7 +132,7 @@ describe('mergeBranch 合并分支（D33、D36）', () => {
 
   it('更新 bestStage：只升不降（图鉴里已经记过更高的阶段，升阶时不会被降回去）', () => {
     const base = saveWith([target, material], ['tttttttttttt']);
-    const withRecord: SaveV3 = {
+    const withRecord: SaveV4 = {
       ...base,
       dex: { ...base.dex, bestStage: { '001': 'rc' } },
     };

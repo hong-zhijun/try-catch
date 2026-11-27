@@ -160,6 +160,7 @@ export const creatures: CreatureDef[] = [
     wild: true,
     weight: 1,
     mechanicNote: '空格派个体成长更快，Tab 派相反',
+    passives: [{ kind: 'indent-exp', space: 1.2, tab: 0.8 }],
   },
   {
     id: '012',
@@ -173,6 +174,7 @@ export const creatures: CreatureDef[] = [
     weight: 1,
     evolution: { from: '011', level: 30 },
     mechanicNote: '能学的技能最多，但速度慢',
+    passives: [{ kind: 'indent-exp', space: 1.2, tab: 0.8 }],
   },
   {
     id: '013',

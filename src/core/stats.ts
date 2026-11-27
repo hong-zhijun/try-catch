@@ -4,7 +4,9 @@ import { creatures } from '../data/creatures';
 import { learnsetOf } from '../data/learnsets';
 import { skills } from '../data/skills';
 import { stageConfig } from '../data/stage-config';
+import { traitConfig } from '../data/traits';
 import type { BaseStats, SkillDef, StageId } from '../data/types';
+import type { Traits } from './individual';
 
 function baseOf(creatureId: string): BaseStats {
   const b: BaseStats | undefined = baseStats[creatureId];
@@ -17,16 +19,33 @@ function baseOf(creatureId: string): BaseStats {
  *  体力 = floor(b.hp × 2 × L / 100) + L + 10
  *  其他 = floor(b.x × 2 × L / 100) + 5
  * 发布阶段（B5，D34）：四项都乘 1 + statBonusPerStage × 阶段序号，再向下取整。stage 不传按 alpha。
+ * 缩进流派（B8，D43）：阶段算完之后，再乘缩进流派的四项倍率，向下取整。traits 不传则不乘。
+ * 作息（D44）不在这里算：它按战斗开始的时间判断，见 battle.ts 的 startBattle。
  */
-export function calcStats(creatureId: string, level: number, stage: StageId = 'alpha'): BaseStats {
+export function calcStats(
+  creatureId: string,
+  level: number,
+  stage: StageId = 'alpha',
+  traits?: Traits,
+): BaseStats {
   const b = baseOf(creatureId);
   const other = (base: number): number => Math.floor((base * 2 * level) / 100) + 5;
   const rate = 1 + stageConfig.statBonusPerStage * stageConfig.order.indexOf(stage);
-  return {
+  const stats: BaseStats = {
     hp: scaleStat(Math.floor((b.hp * 2 * level) / 100) + level + 10, rate),
     atk: scaleStat(other(b.atk), rate),
     def: scaleStat(other(b.def), rate),
     spd: scaleStat(other(b.spd), rate),
+  };
+  if (traits === undefined) {
+    return stats;
+  }
+  const indent = traitConfig.indent[traits.indent];
+  return {
+    hp: scaleStat(stats.hp, indent.hp),
+    atk: scaleStat(stats.atk, indent.atk),
+    def: scaleStat(stats.def, indent.def),
+    spd: scaleStat(stats.spd, indent.spd),
   };
 }
 
@@ -80,10 +99,13 @@ export function addExp(
   return { level: lv, exp: pool, levelsGained };
 }
 
-/** 到某个等级为止能学会的全部技能 id，按学习顺序，去重。 */
-export function skillsKnownAt(creatureId: string, level: number): string[] {
+/**
+ * 到某个等级为止能学会的全部技能 id，按学习顺序，去重。
+ * traits 带来编辑器（B8，D45）：Lv.20 时按学习顺序插进编辑器技能；不传则没有编辑器技能（旧数据迁移用）。
+ */
+export function skillsKnownAt(creatureId: string, level: number, traits?: Traits): string[] {
   const known: string[] = [];
-  for (const entry of learnsetOf(creatureId)) {
+  for (const entry of learnsetOf(creatureId, traits?.editor)) {
     if (entry.level > level || known.includes(entry.skill)) continue;
     known.push(entry.skill);
   }
@@ -91,19 +113,23 @@ export function skillsKnownAt(creatureId: string, level: number): string[] {
 }
 
 /** 默认出战技能：skillsKnownAt 的最后 loadoutSize 个（D17、D18）。 */
-export function defaultLoadout(creatureId: string, level: number): string[] {
-  return skillsKnownAt(creatureId, level).slice(-battleConfig.loadoutSize);
+export function defaultLoadout(creatureId: string, level: number, traits?: Traits): string[] {
+  return skillsKnownAt(creatureId, level, traits).slice(-battleConfig.loadoutSize);
 }
 
 /**
  * 新个体（抓到、开局赠送、迁移、换算）的技能字段：到这个等级为止学会的全部技能，出战带默认的 4 个（D17）。
- * 所有新建个体都用它，不要各写一份。
+ * 所有新建个体都用它，不要各写一份。traits 带编辑器技能（B8）。
  */
 export function skillFieldsOf(
   creatureId: string,
   level: number,
+  traits?: Traits,
 ): { learned: string[]; loadout: string[] } {
-  return { learned: skillsKnownAt(creatureId, level), loadout: defaultLoadout(creatureId, level) };
+  return {
+    learned: skillsKnownAt(creatureId, level, traits),
+    loadout: defaultLoadout(creatureId, level, traits),
+  };
 }
 
 /** 按 id 查技能，找不到抛错。 */

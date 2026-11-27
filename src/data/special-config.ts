@@ -17,4 +17,8 @@ export const specialConfig = {
       { fromMs: 20 * 60_000, displayScale: 1.4, zoneWidthScale: 0.7 },
     ],
   },
+  raceTwins: {
+    /** 竞态双子只剩一只时，画面里的立绘缩小到这个倍数（B8，立绘本来画的是两只，暂时这样表示）。 */
+    singleDisplayScale: 0.8,
+  },
 } as const;

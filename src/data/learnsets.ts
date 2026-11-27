@@ -1,4 +1,5 @@
 import { creatures } from './creatures';
+import { traitConfig } from './traits';
 import type { FamilyId, LearnEntry } from './types';
 
 /**
@@ -82,15 +83,26 @@ const extras: Record<string, LearnEntry[]> = {
   ],
 };
 
+/** 编辑器名 → 隐藏技能 id（B8，D45）。没有这个编辑器（不该出现）时返回 undefined。 */
+function editorSkillOf(editor: string | undefined): string | undefined {
+  if (editor === undefined) return undefined;
+  const table: Record<string, string> = traitConfig.editorSkill;
+  return Object.hasOwn(table, editor) ? table[editor] : undefined;
+}
+
 /**
  * 某只精灵的完整学习表：模板 + 额外条目，按等级升序（等级相同保持原顺序）。
- * 只读配置，族群从 creatures 里按编号查。
+ * editor 是个体的编辑器（B8）：有对应的隐藏技能时，按 traitConfig.editorSkillLevel 插进学习顺序。
+ * 不传 editor 时没有编辑器技能（旧数据迁移用）。只读配置，族群从 creatures 里按编号查。
  */
-export function learnsetOf(creatureId: string): LearnEntry[] {
+export function learnsetOf(creatureId: string, editor?: string): LearnEntry[] {
   const c = creatures.find((x) => x.id === creatureId);
   if (!c) throw new Error(`找不到精灵 ${creatureId}`);
-  // Array.prototype.sort 是稳定排序，同一等级保持「模板在前、额外条目在后」的顺序
-  return [...familyTemplate[c.family], ...(extras[creatureId] ?? [])].sort(
+  const editorSkill = editorSkillOf(editor);
+  const editorEntries: LearnEntry[] =
+    editorSkill === undefined ? [] : [{ level: traitConfig.editorSkillLevel, skill: editorSkill }];
+  // Array.prototype.sort 是稳定排序，同一等级保持「模板在前、额外条目在后、编辑器技能最后」的顺序
+  return [...familyTemplate[c.family], ...(extras[creatureId] ?? []), ...editorEntries].sort(
     (a, b) => a.level - b.level,
   );
 }

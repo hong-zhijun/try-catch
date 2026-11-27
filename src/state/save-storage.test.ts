@@ -1,8 +1,9 @@
 import { describe, expect, it, vi } from 'vitest';
 import { createRng } from '../core/rng';
-import { newSave } from '../core/save';
+import { newSave, SAVE_VERSION } from '../core/save';
 import { defaultLoadout, skillsKnownAt } from '../core/stats';
 import { createWorld } from '../core/world';
+import { traitConfig } from '../data/traits';
 import {
   LEGACY_COLLECTION_KEY,
   LEGACY_WORLD_KEY,
@@ -223,13 +224,16 @@ describe('B4 存档 v1 → v2', () => {
     const { save, migratedLegacy } = loadSave(storage, NOW + MIN, rng());
 
     expect(migratedLegacy).toBe(false);
-    expect(save.version).toBe(3);
+    expect(save.version).toBe(SAVE_VERSION);
     expect(save.playerId).toBe(base.playerId);
     // 30、20、9 级排前三；开局的 5 级蛋不在队伍里
     expect(save.team).toEqual(['cccccccccccc', 'aaaaaaaaaaaa', 'bbbbbbbbbbbb']);
     expect(save.collection).toHaveLength(4);
+    // 3 → 4（B8）会给等级 ≥ 20 的补上编辑器技能（追加在 learned 末尾），出战技能不动
+    const editorSkills: Record<string, string> = traitConfig.editorSkill;
     for (const item of save.collection) {
-      expect(item.learned).toEqual(skillsKnownAt(item.creatureId, item.level));
+      const editorSkill = item.level >= 20 ? [editorSkills[item.traits.editor]] : [];
+      expect(item.learned).toEqual([...skillsKnownAt(item.creatureId, item.level), ...editorSkill]);
       expect(item.loadout).toEqual(defaultLoadout(item.creatureId, item.level));
     }
   });
@@ -281,7 +285,7 @@ describe('B4 存档 v1 → v2', () => {
       learned: skillsKnownAt('001', 3),
       loadout: defaultLoadout('001', 3),
     });
-    expect(JSON.parse(storage.get(SAVE_KEY) ?? '{}')).toMatchObject({ version: 3 });
+    expect(JSON.parse(storage.get(SAVE_KEY) ?? '{}')).toMatchObject({ version: SAVE_VERSION });
   });
 });
 
@@ -291,6 +295,6 @@ describe('writeSave', () => {
     writeSave(storage, newSave(NOW, rng()));
     const raw = storage.get(SAVE_KEY);
     expect(raw).not.toBeNull();
-    expect(JSON.parse(raw ?? '{}')).toMatchObject({ version: 3, collection: expect.any(Array) });
+    expect(JSON.parse(raw ?? '{}')).toMatchObject({ version: SAVE_VERSION, collection: expect.any(Array) });
   });
 });

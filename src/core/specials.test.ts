@@ -222,3 +222,14 @@ describe('空指针', () => {
     expect(displayInfo(encounter('004'), ['010']).name).toBe('海森堡虫');
   });
 });
+
+describe('竞态双子只剩一只（B8）', () => {
+  it('两只都在时显示缩放为 1；只剩一只时缩小到 specialConfig.raceTwins.singleDisplayScale（0.8）', () => {
+    const both = encounter('005', { twins: { left: 2 } });
+    const one = encounter('005', { twins: { left: 1 } });
+    expect(captureParams(both, NOW).displayScale).toBe(1);
+    expect(captureParams(one, NOW).displayScale).toBe(0.8);
+    // 判定区宽度不变
+    expect(captureParams(one, NOW).zoneWidth).toBe(captureParams(both, NOW).zoneWidth);
+  });
+});

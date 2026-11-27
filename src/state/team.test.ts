@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { addCaught, newSave, type Individual, type SaveV3 } from '../core/save';
+import { addCaught, newSave, type Individual, type SaveV4 } from '../core/save';
 import { createRng } from '../core/rng';
 import { defaultLoadout } from '../core/stats';
 import { teamMembers } from './team';
@@ -24,7 +24,7 @@ function individual(uid: string, creatureId: string, level: number, loadout: str
 }
 
 /** 只替换收藏和队伍的存档（其余部分是新存档）。 */
-function saveWith(collection: Individual[], team: string[]): SaveV3 {
+function saveWith(collection: Individual[], team: string[]): SaveV4 {
   return { ...newSave(0, createRng(1)), collection, team };
 }
 
@@ -51,6 +51,7 @@ describe('teamMembers 队伍成员', () => {
       creatureId: '001',
       level: 10,
       stage: 'alpha',
+      traits: { indent: 'space', schedule: 'early', editor: 'Vim' },
       skills: picked,
     });
     expect(member.skills).not.toEqual(defaultLoadout('001', 10));

@@ -1,10 +1,14 @@
 /**
- * 回合制战斗引擎（B2 规则见 docs/05-v0.2-decisions.md 第 1–3 节；B6a、B6b 的状态与被动见 docs/tasks/B6.md）。
+ * 回合制战斗引擎（B2 规则见 docs/05-v0.2-decisions.md 第 1–3 节；B6a、B6b 的状态与被动见 docs/tasks/B6.md；
+ * B8 的个体差异、竞态双子见 docs/05-v0.2-decisions.md 第 8 节和 docs/tasks/B8.md）。
  * 纯逻辑：所有函数都不修改入参，随机数只通过传入的 rng 取得，时间只用 startBattle 传入的 now（游戏时钟）。
  */
 import { battleConfig } from '../data/battle-config';
 import { creatures } from '../data/creatures';
 import { families } from '../data/families';
+import { spawnConfig } from '../data/spawn-config';
+import type { Schedule } from '../data/traits';
+import { scheduleLabels, traitConfig } from '../data/traits';
 import type {
   BaseStats,
   CreatureDef,
@@ -15,6 +19,7 @@ import type {
   Status,
   StatusKind,
 } from '../data/types';
+import type { Traits } from './individual';
 import type { Rng } from './rng';
 import { calcStats, defaultLoadout, expGain, findSkill } from './stats';
 import { isWindowActive } from './time';
@@ -26,6 +31,8 @@ export interface Fighter {
   /** 界面和日志里显示的名字。缺省取精灵配置里的名字；野生空指针没抓到时由界面传 null，避免文案提前揭晓。 */
   name?: string;
   level: number;
+  /** 个体差异（B8）：缩进和作息影响属性，编辑器影响出战技能；抓到野生精灵时要用它建个体。 */
+  traits: Traits;
   stats: BaseStats; // calcStats 的结果，stats.hp 是最大体力（007 会让它变大）
   hp: number; // 当前体力，0 表示倒下
   skills: string[]; // 出战技能 id，1–4 个
@@ -41,6 +48,25 @@ export interface Fighter {
   actedStreak: number;
   /** 记下了还没结算的技能（B6b，031 用），按记下的先后排列。 */
   delayed: DelayedSkill[];
+}
+
+/** 野生方的一只（B8）：开战参数。startBattle 的野生参数是 1–2 只，第一只先上场。 */
+export interface WildSpec {
+  creatureId: string;
+  level: number;
+  traits: Traits;
+  name?: string;
+}
+
+/**
+ * 野生方一只精灵的结局（B8）：打倒（captured 为 false）或抓到（true）。
+ * 战斗结束时按它们累计经验（battleRewards）；抓到的那只的 traits 用来建个体。
+ */
+export interface WildRecord {
+  creatureId: string;
+  level: number;
+  traits: Traits;
+  captured: boolean;
 }
 
 /** 记下、等下一回合结束时再结算的技能（031）。turn 是记下它时的回合序号（BattleState.turn）。 */
@@ -68,7 +94,11 @@ export interface BattleState {
   turn: number; // 已经结束的回合数，开始时为 0
   player: Fighter[]; // 我方队伍，按队伍顺序
   active: number; // 我方在场的下标
-  wild: Fighter;
+  wild: Fighter; // 野生方在场的那只
+  /** 野生方的替补（B8，竞态双子的第二只）：还没上场的，在场的倒下或被抓到时，第一只活着的替补上场。 */
+  wildBench: Fighter[];
+  /** 野生方已经结束的（打倒或抓到的），按结束的先后排列；战斗结束时按它们累计经验（B8）。 */
+  wildDone: WildRecord[];
   attemptsLeft: number; // 剩余捕捉机会
   needSwitch: boolean; // 我方在场的倒下了、还有能上场的，等玩家选下一只
   result: BattleResult | null; // 不为 null 表示战斗结束
@@ -111,14 +141,17 @@ export type BattleEvent =
    */
   | { type: 'effect'; side: 'player' | 'wild'; text: string; damage?: number; healed?: number }
   | { type: 'faint'; side: 'player' | 'wild' }
+  /** 野生方换上替补（B8，竞态双子）：在场的倒下或被抓到后，替补站到野生的位置。界面据此换立绘、写日志。 */
+  | { type: 'wild-switch' }
   | { type: 'end'; result: BattleResult };
 
-/** 队伍里的一只我方精灵。stage 决定属性倍率（B5，D34）。 */
+/** 队伍里的一只我方精灵。stage 决定属性倍率（B5，D34）；traits 是个体差异（B8）。 */
 export interface TeamMember {
   uid: string;
   creatureId: string;
   level: number;
   stage: StageId;
+  traits: Traits;
   skills: string[];
 }
 
@@ -164,6 +197,7 @@ const triggerOf: Record<Passive['kind'], Trigger | null> = {
   'ban-repeat': null,
   'rest-after': 'before-move',
   'random-family': 'battle-start',
+  'indent-exp': null,
 };
 
 /** 状态在日志里的说法（「便利贴雀 被粘住了，速度下降」）。 */
@@ -171,6 +205,12 @@ const STATUS_PHRASE: Record<StatusKind, string> = {
   slow: '速度下降',
   stun: '动不了',
   nullify: '技能失效',
+};
+
+/** 作息生效时开战的那一句（B8，D44）：「{名} 是早起型，精神抖擞」「{名} 是夜猫型，越夜越强」。 */
+const SCHEDULE_PHRASE: Record<Schedule, string> = {
+  early: '精神抖擞',
+  night: '越夜越强',
 };
 
 /**
@@ -438,6 +478,16 @@ function say(events: BattleEvent[], side: Side, text: string): void {
   events.push({ type: 'effect', side, text });
 }
 
+/**
+ * 作息生效时开战的一句（B8，D44）。窗口按开战时间判断，不在窗口内不写。
+ * 「{名} 是早起型，精神抖擞」「{名} 是夜猫型，越夜越强」。
+ */
+function scheduleLine(events: BattleEvent[], side: Side, fighter: Fighter, startedAt: number): void {
+  const { schedule } = fighter.traits;
+  if (!isWindowActive(traitConfig.schedule[schedule].window, startedAt)) return;
+  say(events, side, `${nameOf(fighter)} 是${scheduleLabels[schedule]}，${SCHEDULE_PHRASE[schedule]}`);
+}
+
 /** 出招了：记下用的技能，连续出招的回合数加一（B6b）。 */
 // TODO(规则待定): 借用检查的「用过」怎么算：这里把失效、记进 TODO 也算用过；动不了、强制休息、捕捉的回合断开。
 function acted(fighter: Fighter, skillId: string): Fighter {
@@ -460,26 +510,77 @@ function familyForBattle(def: CreatureDef, rng: Rng): FamilyId {
 }
 
 /**
+ * 作息（B8，D44）：战斗开始时间在窗口内，四项属性 × multiplier，向下取整。不在窗口内原样返回。
+ * 在 calcStats（阶段、缩进）之后算，我方和野生都一样。
+ */
+function applySchedule(stats: BaseStats, traits: Traits, now: number): BaseStats {
+  const { window, multiplier } = traitConfig.schedule[traits.schedule];
+  if (!isWindowActive(window, now)) return stats;
+  return {
+    hp: scale(stats.hp, multiplier),
+    atk: scale(stats.atk, multiplier),
+    def: scale(stats.def, multiplier),
+    spd: scale(stats.spd, multiplier),
+  };
+}
+
+/** 野生方的一只开战状态：属性按个体差异算，技能是默认出战技能（含编辑器技能，D18、D45），族群按配置或随机（B6b）。 */
+function wildFighter(spec: WildSpec, now: number, rng: Rng): Fighter {
+  const stats = applySchedule(
+    calcStats(spec.creatureId, spec.level, 'alpha', spec.traits),
+    spec.traits,
+    now,
+  );
+  return {
+    uid: null,
+    creatureId: spec.creatureId,
+    name: spec.name,
+    level: spec.level,
+    traits: spec.traits,
+    stats,
+    hp: stats.hp,
+    skills: defaultLoadout(spec.creatureId, spec.level, spec.traits),
+    participated: false,
+    statuses: [],
+    family: familyForBattle(creatureDefOf(spec.creatureId), rng),
+    decoyHp: 0,
+    lastSkill: null,
+    actedStreak: 0,
+    delayed: [],
+  };
+}
+
+/**
  * 开始战斗：我方体力全满（D7），第一只在场并标记 participated；野生精灵带 defaultLoadout（D18）。
- * attemptsLeft 是整场战斗共享的捕捉机会（D4）。now 是开战时的游戏时间（B6a），按时段触发的效果都用它判断。
- * rng 用来给 random-family 的精灵抽这一场的族群（B6b），抽的顺序是我方队伍按顺序，最后是野生。
+ * wild 是野生方 1–2 只（B8，竞态双子），第一只先上场，其余进替补席（wildBench）。
+ * attemptsLeft 是整场战斗共享的捕捉机会（D4）。now 是开战时的游戏时间（B6a），按时段触发的效果都用它判断，
+ * 作息（B8）也按它算四项属性。
+ * rng 用来给 random-family 的精灵抽这一场的族群（B6b），抽的顺序是我方队伍按顺序，然后是野生（按列表顺序）。
  * 这里不结算上场效果（需要随机数）：界面在它之后调用 openBattle。
  */
 export function startBattle(
   team: TeamMember[],
-  wild: { creatureId: string; level: number; name?: string },
+  wild: readonly WildSpec[],
   attemptsLeft: number,
   now: number,
   rng: Rng,
 ): BattleState {
   if (team.length === 0) throw new RangeError('队伍为空，不能开始战斗');
+  if (wild.length < 1 || wild.length > 2) {
+    throw new RangeError(`野生方需要 1–2 只，收到 ${wild.length} 只`);
+  }
   const player = team.map((member, index): Fighter => {
     checkSkills(member.creatureId, member.skills);
-    const stats = calcStats(member.creatureId, member.level, member.stage);
+    const stats = applySchedule(
+      calcStats(member.creatureId, member.level, member.stage, member.traits),
+      member.traits,
+      now,
+    );
     return {
       uid: member.uid,
       creatureId: member.creatureId,
       level: member.level,
+      traits: member.traits,
       stats,
       hp: stats.hp,
       skills: [...member.skills],
@@ -492,27 +593,14 @@ export function startBattle(
       delayed: [],
     };
   });
-  const wildStats = calcStats(wild.creatureId, wild.level);
+  const [first, ...bench] = wild.map((spec) => wildFighter(spec, now, rng));
   return {
     turn: 0,
     player,
     active: 0,
-    wild: {
-      uid: null,
-      creatureId: wild.creatureId,
-      name: wild.name,
-      level: wild.level,
-      stats: wildStats,
-      hp: wildStats.hp,
-      skills: defaultLoadout(wild.creatureId, wild.level),
-      participated: false,
-      statuses: [],
-      family: familyForBattle(creatureDefOf(wild.creatureId), rng),
-      decoyHp: 0,
-      lastSkill: null,
-      actedStreak: 0,
-      delayed: [],
-    },
+    wild: first,
+    wildBench: bench,
+    wildDone: [],
     attemptsLeft,
     needSwitch: false,
     result: null,
@@ -539,9 +627,8 @@ function enter(state: BattleState, to: number, events: BattleEvent[]): BattleSta
   };
 }
 
-/** 倒下处理（D5、D6）：野生倒下即胜利；我方在场倒下，有后备就等玩家选人，否则全灭。 */
-function onFaint(state: BattleState, side: Side): BattleState {
-  if (side === 'wild') return { ...state, result: 'win', needSwitch: false };
+/** 我方在场的倒下（D6）：有后备就等玩家选人，否则全灭。野生方的倒下见 wildFallen。 */
+function onFaint(state: BattleState): BattleState {
   const hasBackup = state.player.some((f, i) => i !== state.active && f.hp > 0);
   return hasBackup
     ? { ...state, needSwitch: true }
@@ -564,7 +651,54 @@ function faintOn(state: BattleState, side: Side, rng: Rng, events: BattleEvent[]
   }
   events.push({ type: 'faint', side });
   if (state.result !== null) return state;
-  return onFaint(state, side);
+  if (side === 'wild') return wildFallen(state, rng, events);
+  return onFaint(state);
+}
+
+/**
+ * 野生在场的精灵倒下（B8，竞态双子）：记入 wildDone。替补里有活着的，它上场（bringWildIn），战斗继续；
+ * 没有了 → win（D5）。
+ */
+function wildFallen(state: BattleState, rng: Rng, events: BattleEvent[]): BattleState {
+  const done: BattleState = { ...state, wildDone: [...state.wildDone, recordOf(state.wild, false)] };
+  if (!done.wildBench.some((f) => f.hp > 0)) {
+    return { ...done, result: 'win', needSwitch: false };
+  }
+  return bringWildIn(done, rng, events);
+}
+
+/** 一只野生精灵的结局记录（B8）。 */
+function recordOf(fighter: Fighter, captured: boolean): WildRecord {
+  return { creatureId: fighter.creatureId, level: fighter.level, traits: fighter.traits, captured };
+}
+
+/**
+ * 替补上场（B8）：替补里第一只活着的站到野生的位置，写 wild-switch，结算它的上场效果（enter，和我方换人一样）。
+ * 上场效果可能直接把它打倒（于是再走一次倒下处理）。调用方保证替补里有活着的。
+ */
+function bringWildIn(state: BattleState, rng: Rng, events: BattleEvent[]): BattleState {
+  const index = state.wildBench.findIndex((f) => f.hp > 0);
+  const entered: BattleState = {
+    ...state,
+    wild: state.wildBench[index],
+    wildBench: state.wildBench.filter((_, i) => i !== index),
+  };
+  events.push({ type: 'wild-switch' });
+  const before = downSnapshot(entered);
+  return settleFaints(fireEnter(entered, 'wild', rng, events), before, rng, events);
+}
+
+/**
+ * 战斗中抓到野生在场的那只（B8，竞态双子）：记入 wildDone。有活着的替补就替补上场、捕捉机会重置为
+ * spawnConfig.attempts，战斗继续；没有替补 → caught，战斗结束（D4 的抓到）。
+ * 调用方已经把这一次的机会扣过了；重置在这里做。
+ */
+function captureWild(state: BattleState, rng: Rng, events: BattleEvent[]): BattleState {
+  const done: BattleState = { ...state, wildDone: [...state.wildDone, recordOf(state.wild, true)] };
+  if (!done.wildBench.some((f) => f.hp > 0)) {
+    return { ...done, result: 'caught' };
+  }
+  return bringWildIn({ ...done, attemptsLeft: spawnConfig.attempts }, rng, events);
 }
 
 /**
@@ -795,11 +929,16 @@ function strike(
     events,
   );
   let next = result.state;
+  const eventsBefore = events.length;
   if (fighterOn(next, result.target).hp <= 0) {
     next = faintOn(next, result.target, rng, events);
   }
+  // 挨打的那只这一下倒下了（不是复活）：野生方的话它已经换下场了，换上来的替补不挨这一招（B8）
+  const fainted = events
+    .slice(eventsBefore)
+    .some((e) => e.type === 'faint' && e.side === result.target);
   // 没倒下（含复活）、命中、不是自伤，才结算命中之后的效果
-  if (result.hit && !result.selfHit && fighterOn(next, result.target).hp > 0) {
+  if (result.hit && !result.selfHit && !fainted && fighterOn(next, result.target).hp > 0) {
     next = afterHit(next, from, skillId, result.damage, rng, events);
   }
   return next;
@@ -824,7 +963,10 @@ function exchangeBlows(
   const skillOf = (side: Side): string => (side === 'player' ? playerSkill : wildSkill);
 
   let next = strike(state, order[0], skillOf(order[0]), rng, events);
-  if (next.wild.hp > 0 && next.player[next.active].hp > 0) {
+  // 替补刚上场（B8）的这回合不出手：它不是挨招的那只，原来选的招不适用
+  // TODO(规则待定): 替补上场的这回合不出手、待生效的技能落在上场的替补身上，文档没写。
+  const switched = events.some((e) => e.type === 'wild-switch');
+  if (next.wild.hp > 0 && next.player[next.active].hp > 0 && !switched) {
     next = strike(next, order[1], skillOf(order[1]), rng, events);
   }
   return next;
@@ -1119,6 +1261,12 @@ export function openBattle(
   if (passiveOf(state.wild, 'random-family') !== undefined) {
     say(events, 'wild', `${nameOf(state.wild)} 这场是 ${families[state.wild.family].name}`);
   }
+  // 作息（B8，D44）：开战时在窗口内的，报一句。我方全部活着的队员（替补也是，它们的属性一样生效）和野生在场的那只。
+  // TODO(规则待定): 替补野生上场时不再报作息（它的属性开战时已经算进去了）；文档只写了「开战」时报。
+  for (const member of state.player) {
+    if (member.hp > 0) scheduleLine(events, 'player', member, state.startedAt);
+  }
+  if (state.wild.hp > 0) scheduleLine(events, 'wild', state.wild, state.startedAt);
   // TODO(规则待定): 开战时玩家在场精灵的上场效果先结算、野生在后；文档没写先后。
   const before = downSnapshot(state);
   let next = fireEnter(state, 'player', rng, events);
@@ -1189,7 +1337,7 @@ export function resolveTurn(
       next = withFighter(next, 'player', idle(next.player[next.active]));
       next = { ...next, attemptsLeft };
       if (action.hit) {
-        next = { ...next, result: 'caught' };
+        next = captureWild(next, rng, events);
       } else if (attemptsLeft === 0) {
         next = { ...next, result: 'escaped' };
       }
@@ -1203,8 +1351,8 @@ export function resolveTurn(
   if (next.result === null && !next.needSwitch) {
     if (playerSkill !== null) {
       next = exchangeBlows(next, playerSkill, rng, events);
-    } else {
-      // 换人或没抓到：只有野生精灵出手，打的是此刻在场的那只
+    } else if (!events.some((e) => e.type === 'wild-switch')) {
+      // 换人或没抓到：只有野生精灵出手，打的是此刻在场的那只。抓到后替补刚上场（B8）的这回合它不出手
       next = strike(
         next,
         'wild',
@@ -1249,12 +1397,14 @@ export function captureZoneWidth(baseWidth: number, state: BattleState): number 
 }
 
 /**
- * 战斗奖励（D19）：结果为 win 或 caught 时，每只 participated 且没倒下的我方精灵拿 expGain 的全额经验；
- * 其他结果返回空数组。
+ * 战斗奖励（D19）：每打倒或抓到一只野生精灵（wildDone），按它的 expGain 算一份经验，加起来，
+ * 给每只 participated 且没倒下的我方精灵全额（B8：竞态双子两只都算，战斗结束时一次结算）。
+ * 一只都没结束（wildDone 为空）时返回空数组。
+ * TODO(规则待定): 打倒了一只之后，战斗以别的结果结束（我方全灭、超时、逃跑、捕捉机会用完），打倒的那只的经验照算；文档只写了「打倒」「抓到」。
  */
 export function battleRewards(state: BattleState): { uid: string; exp: number }[] {
-  if (state.result !== 'win' && state.result !== 'caught') return [];
-  const exp = expGain(state.wild.creatureId, state.wild.level);
+  if (state.wildDone.length === 0) return [];
+  const exp = state.wildDone.reduce((sum, r) => sum + expGain(r.creatureId, r.level), 0);
   const rewards: { uid: string; exp: number }[] = [];
   for (const fighter of state.player) {
     if (fighter.uid !== null && fighter.participated && fighter.hp > 0) {

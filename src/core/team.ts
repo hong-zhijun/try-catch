@@ -1,5 +1,5 @@
 import { battleConfig } from '../data/battle-config';
-import type { Individual, SaveV3 } from './save';
+import type { Individual, SaveV4 } from './save';
 
 /**
  * 队伍最多几只（D25）。放在这里而不是 battle-config，是为了不动 src/data 里已经定好的数值；
@@ -32,7 +32,7 @@ export function defaultTeam(
  * 整队替换（D25）：uid 0 到 TEAM_SIZE 个、不重复、都在收藏里，顺序即上场顺序。
  * 不合法返回 null，调用方忽略这次操作。
  */
-export function withTeam(save: SaveV3, uids: readonly string[]): SaveV3 | null {
+export function withTeam(save: SaveV4, uids: readonly string[]): SaveV4 | null {
   if (uids.length > TEAM_SIZE || new Set(uids).size !== uids.length) {
     return null;
   }
@@ -46,7 +46,7 @@ export function withTeam(save: SaveV3, uids: readonly string[]): SaveV3 | null {
  * 换技能（D17）：个体必须存在，skills 合法（见 isValidLoadout）。
  * 不合法返回 null，调用方忽略这次操作。
  */
-export function withLoadout(save: SaveV3, uid: string, skills: readonly string[]): SaveV3 | null {
+export function withLoadout(save: SaveV4, uid: string, skills: readonly string[]): SaveV4 | null {
   const target = save.collection.find((item) => item.uid === uid);
   if (target === undefined || !isValidLoadout(target.learned, skills)) {
     return null;

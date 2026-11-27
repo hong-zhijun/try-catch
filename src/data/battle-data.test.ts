@@ -49,7 +49,16 @@ const EXCLUSIVE = ['stack-abstract-factory', 'stack-enterprise-bus'];
 const STATUS_SKILLS = ['office-paper-jam', 'office-sticky-trap'];
 /** B6b 的分身（016）和拖会（024）技能，同样不算在「每族群 5 个」里，各只出现在一只精灵的学习表里。 */
 const BONUS_SKILLS = ['stack-summon-bean', 'office-realign'];
-const EXTRA = [...EXCLUSIVE, ...STATUS_SKILLS, ...BONUS_SKILLS];
+/** B8 的编辑器隐藏技能（每种编辑器一个，只有该编辑器的个体能在 Lv.20 学会），族群为 null，不算在族群的 5 个里。 */
+const EDITOR = [
+  'editor-vim',
+  'editor-emacs',
+  'editor-vscode',
+  'editor-jetbrains',
+  'editor-sublime',
+  'editor-notepad',
+];
+const EXTRA = [...EXCLUSIVE, ...STATUS_SKILLS, ...BONUS_SKILLS, ...EDITOR];
 const FAMILIES: FamilyId[] = ['bug', 'stack', 'office', 'life', 'mystic'];
 
 function total(s: BaseStats): number {
@@ -88,13 +97,14 @@ describe('基础值', () => {
 });
 
 describe('技能表', () => {
-  it('共 35 个，id 唯一', () => {
-    expect(skills).toHaveLength(35);
-    expect(new Set(skills.map((s) => s.id)).size).toBe(35);
+  it('共 41 个（B8 加了 6 个编辑器技能），id 唯一', () => {
+    expect(skills).toHaveLength(41);
+    expect(new Set(skills.map((s) => s.id)).size).toBe(41);
   });
 
-  it('通用 4 个；每个族群 5 个模板技能；专属 2 个都在技术栈系；状态技能 2 个都在办公物件系', () => {
-    expect(skills.filter((s) => s.family === null)).toHaveLength(4);
+  it('通用 4 个（编辑器技能 6 个也是通用，B8）；每个族群 5 个模板技能；专属 2 个都在技术栈系；状态技能 2 个都在办公物件系', () => {
+    expect(skills.filter((s) => s.family === null && !EDITOR.includes(s.id))).toHaveLength(4);
+    expect(skills.filter((s) => EDITOR.includes(s.id))).toHaveLength(6);
     for (const f of FAMILIES) {
       const own = skills.filter((s) => s.family === f && !EXTRA.includes(s.id));
       expect(own, f).toHaveLength(5);
