@@ -14,6 +14,7 @@ import type { Individual } from '../../core/save';
 import { CreatureArt } from '../components/CreatureArt';
 import { Clip } from '../components/Clip';
 import { FamilyLabel } from '../components/FamilyLabel';
+import { Modal } from '../components/Modal';
 import { RarityStamp } from '../components/RarityStamp';
 import { cx } from '../cx';
 import { navigate } from '../router';
@@ -23,7 +24,10 @@ export interface DetailPageProps {
   id: string;
 }
 
-/** 履历表页（样张 4）：已捕获显示完整档案，遇到未抓显示剪影和「照片待补」。 */
+/**
+ * 精灵履历表弹窗（样张 4）：盖在图鉴上面。已捕获显示完整档案，遇到未抓显示剪影和「照片待补」。
+ * 「×」关闭回到图鉴（#/dex）。
+ */
 export function DetailPage({ id }: DetailPageProps) {
   const save = useGame((s) => s.save);
   const creature = creatures.find((item) => item.id === id);
@@ -50,13 +54,8 @@ export function DetailPage({ id }: DetailPageProps) {
   const habitats = habitatText(creature);
 
   return (
-    <section>
-      <a className={styles.back} href="#/dex">
-        ← 返回图鉴
-      </a>
-
-      <div className={styles.resume}>
-        <h2>精灵履历表</h2>
+    <Modal open size="wide" title="精灵履历表" onClose={() => navigate('/dex')}>
+      <div>
         <table className={styles.rtable}>
           <tbody>
             <tr>
@@ -182,7 +181,7 @@ export function DetailPage({ id }: DetailPageProps) {
           )}
         </div>
       </div>
-    </section>
+    </Modal>
   );
 }
 

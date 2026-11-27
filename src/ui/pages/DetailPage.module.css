@@ -1,28 +1,4 @@
-/* 样张 4：精灵详情（履历表），含手机端表格改上下排的规则。 */
-.back {
-  font-family: var(--font-title);
-  font-weight: 900;
-  color: var(--c-ink);
-  text-decoration: none;
-  min-height: var(--touch);
-  display: inline-flex;
-  align-items: center;
-  margin-bottom: var(--sp-3);
-}
-.resume {
-  background: var(--c-sheet);
-  box-shadow: var(--shadow-paper);
-  padding: var(--sp-28);
-}
-.resume h2 {
-  margin: 0 0 var(--sp-18);
-  text-align: center;
-  font-family: var(--font-title);
-  font-weight: 900;
-  font-size: var(--fs-24);
-  letter-spacing: 0.5em;
-  text-indent: 0.5em;
-}
+/* 样张 4：精灵履历表（弹窗里的内容，弹窗的纸和标题由公共组件 Modal 提供），含手机端表格改上下排的规则。 */
 .rtable {
   width: 100%;
   border-collapse: collapse;
@@ -148,14 +124,6 @@
 }
 
 @media (max-width: 768px) {
-  .resume {
-    padding: var(--sp-18) var(--sp-14);
-  }
-  .resume h2 {
-    font-size: var(--fs-lg);
-    letter-spacing: 0.3em;
-  }
-
   /* 表格改成上下排：照片在最上面，然后是「标签 + 内容」两列 */
   .rtable,
   .rtable tbody,

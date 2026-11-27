@@ -51,7 +51,8 @@ interface ResultLine {
 const BACK_DELAY_MS = 1200;
 
 /**
- * 遭遇页（样张 2）：画面、工牌、直尺时机条、操作按钮和日志行。
+ * 遭遇弹窗（样张 2）：盖在楼层上面的宽弹窗，里面是画面、工牌、直尺时机条、操作按钮和日志行。
+ * 「×」、点遮罩、窄屏的 Esc 和「离开」都走 requestLeave（电脑端 Esc 是老板键）；关掉弹窗时 Phaser 画布随页面一起卸载。
  * 进入页面时取一份遭遇，失败后跟着 store 换成最新的（剩余次数、判定参数都用新的）；
  * 演出期间 store 里的遭遇已经结束时，仍保留最后一次的值显示。
  */
@@ -297,6 +298,14 @@ export function EncounterPage({ location }: EncounterPageProps) {
     navigate('/');
   };
 
+  /** 「离开」按钮、「×」、点遮罩、窄屏的 Esc 走同一套逻辑：演出中不能离开，其余情况弹出放走确认。 */
+  const requestLeave = () => {
+    if (phase === 'animating') {
+      return;
+    }
+    setLeaveOpen(true);
+  };
+
   const handleReady = useCallback((scene: Phaser.Scene) => {
     if (scene instanceof EncounterScene) {
       sceneRef.current = scene;
@@ -323,73 +332,68 @@ export function EncounterPage({ location }: EncounterPageProps) {
   };
 
   return (
-    <section>
-      <div className={styles.head}>
-        <a className={styles.back} href="#/">
-          ← 返回楼层
-        </a>
-        <span className="hand">{place}</span>
-      </div>
-
-      <div className={styles.stage}>
-        <div className={styles.scene}>
-          <PhaserHost
-            scene={EncounterScene}
-            data={sceneData}
-            width={ENCOUNTER_WIDTH}
-            height={ENCOUNTER_HEIGHT}
-            onReady={handleReady}
-          />
-        </div>
-        <Badge encounter={encounter} caughtIds={caughtIds} />
-      </div>
-
-      <div className={styles.ctrl}>
-        <div>
-          <Ruler
-            ref={rulerRef}
-            zone={aim.zone}
-            color={familyColor[creature.family]}
-            oneWayMs={aim.params.oneWayMs}
-            running={phase === 'aiming'}
-            onStop={stop}
-            attemptsLeft={attemptsLeft}
-            attemptsTotal={spawnConfig.attempts}
-            disabled={phase === 'animating' || leaveOpen || hidden}
-          />
-        </div>
-        <div className={styles.acts}>
-          <Button
-            variant="primary"
-            disabled={phase === 'animating' || hidden}
-            onClick={handlePrimary}
-          >
-            {phase === 'aiming' ? '停笔' : '捕捉'}
-          </Button>
-          <Button disabled={phase === 'animating'} onClick={() => setLeaveOpen(true)}>
-            离开
-          </Button>
-        </div>
-      </div>
-
-      <div className={styles.log}>
-        {hidden ? (
-          <div>&gt; 它好像在你看着的时候不会出现……</div>
-        ) : (
-          <div>&gt; 一只野生的 {name} 出现了</div>
-        )}
-        {result !== null && (
-          <div>
-            &gt;{' '}
-            {result.keyword !== undefined && (
-              <span className={result.tone === 'ok' ? styles.ok : styles.bad}>
-                {result.keyword}
-              </span>
-            )}
-            {result.text}
+    <>
+      <Modal open size="wide" allowBossKey title={place} onClose={requestLeave}>
+        <div className={styles.stage}>
+          <div className={styles.scene}>
+            <PhaserHost
+              scene={EncounterScene}
+              data={sceneData}
+              width={ENCOUNTER_WIDTH}
+              height={ENCOUNTER_HEIGHT}
+              onReady={handleReady}
+            />
           </div>
-        )}
-      </div>
+          <Badge encounter={encounter} caughtIds={caughtIds} />
+        </div>
+
+        <div className={styles.ctrl}>
+          <div>
+            <Ruler
+              ref={rulerRef}
+              zone={aim.zone}
+              color={familyColor[creature.family]}
+              oneWayMs={aim.params.oneWayMs}
+              running={phase === 'aiming'}
+              onStop={stop}
+              attemptsLeft={attemptsLeft}
+              attemptsTotal={spawnConfig.attempts}
+              disabled={phase === 'animating' || leaveOpen || hidden}
+            />
+          </div>
+          <div className={styles.acts}>
+            <Button
+              variant="primary"
+              disabled={phase === 'animating' || hidden}
+              onClick={handlePrimary}
+            >
+              {phase === 'aiming' ? '停笔' : '捕捉'}
+            </Button>
+            <Button disabled={phase === 'animating'} onClick={requestLeave}>
+              离开
+            </Button>
+          </div>
+        </div>
+
+        <div className={styles.log}>
+          {hidden ? (
+            <div>&gt; 它好像在你看着的时候不会出现……</div>
+          ) : (
+            <div>&gt; 一只野生的 {name} 出现了</div>
+          )}
+          {result !== null && (
+            <div>
+              &gt;{' '}
+              {result.keyword !== undefined && (
+                <span className={result.tone === 'ok' ? styles.ok : styles.bad}>
+                  {result.keyword}
+                </span>
+              )}
+              {result.text}
+            </div>
+          )}
+        </div>
+      </Modal>
 
       <Modal
         open={leaveOpen}
@@ -406,6 +410,6 @@ export function EncounterPage({ location }: EncounterPageProps) {
       >
         <p>放走后这次遭遇就结束了，{place}会重新开始刷新倒计时。</p>
       </Modal>
-    </section>
+    </>
   );
 }

@@ -1,27 +1,31 @@
-/* 样张 .overlay / .modal（普通与红头文件）及其手机端规则 */
+/* 样张 .overlay / .modal（普通与红头文件）及其手机端规则；宽弹窗见下方 .wide */
 .overlay {
-  position: fixed; inset: 0; z-index: 50; background: var(--c-overlay); display: flex; align-items: center; justify-content: center; padding: 24px;
+  position: fixed; inset: 0; z-index: 50; background: var(--c-overlay); display: flex; align-items: center; justify-content: center; padding: var(--sp-5);
 }
+/* 纸本身不滚动：回形针和「×」钉在纸上，内容在 .body 里滚动 */
 .modal {
-  position: relative; width: 100%; max-width: 480px; max-height: calc(100vh - 48px); overflow: auto; background: var(--c-sheet);
-  padding: 28px 28px 22px; box-shadow: var(--shadow-modal); animation: modal-in .2s ease-out;
+  position: relative; display: flex; flex-direction: column; width: 100%; max-width: 480px; max-height: calc(100vh - 2 * var(--sp-5));
+  background: var(--c-sheet); box-shadow: var(--shadow-modal); animation: modal-in .2s ease-out;
 }
 .modal:focus { outline: none; }
 @keyframes modal-in { from { opacity: 0; transform: translateY(16px) rotate(.6deg); } }
-.clip { top: -14px; left: 26px; }
+.body { flex: 1 1 auto; min-height: 0; overflow: auto; padding: var(--sp-28) var(--sp-28) var(--sp-22); }
+.clip { top: calc(-1 * var(--sp-14)); left: var(--sp-26); }
 .close {
-  position: absolute; top: 10px; right: 12px; width: var(--touch); height: var(--touch); border: 0; background: none;
+  position: absolute; top: var(--sp-10); right: var(--sp-3); z-index: 2; width: var(--touch); height: var(--touch); border: 0; background: none;
   font-family: var(--font-hand); font-size: var(--fs-26); color: var(--c-ink-2); cursor: pointer;
 }
+/* 标题右边留出「×」的位置，长标题不会压到关闭按钮 */
 .modal h3 {
-  margin: 0 0 14px; padding-bottom: 8px; font-family: var(--font-title); font-weight: 900; font-size: var(--fs-lg); letter-spacing: .1em;
+  margin: 0 0 var(--sp-14); padding: 0 var(--touch) var(--sp-2) 0; font-family: var(--font-title); font-weight: 900; font-size: var(--fs-lg); letter-spacing: .1em;
   border-bottom: 3px double var(--c-ink);
 }
 .modal p { margin: 0; }
-.foot { display: flex; justify-content: flex-end; gap: 12px; margin-top: 22px; }
+.foot { display: flex; justify-content: flex-end; gap: var(--sp-3); margin-top: var(--sp-22); }
 
 /* 红头文件 */
-.notice { max-width: 520px; padding-top: 30px; }
+.notice { max-width: 520px; }
+.notice .body { padding-top: var(--sp-30); }
 .head {
   text-align: center; font-family: var(--font-title); font-weight: 900; font-size: var(--fs-26); letter-spacing: .12em; text-indent: .12em;
   white-space: nowrap; color: var(--c-seal);
@@ -36,14 +40,26 @@
 .sign { text-align: right; margin-top: 16px; position: relative; padding-right: 8px; }
 .signSeal { position: absolute; right: 6px; top: -26px; }
 
+/* 宽弹窗（遭遇、精灵履历表）：电脑端与原整页内容等宽（--sz-modal-wide），内容超出时在弹窗里滚动 */
+.wide { max-width: var(--sz-modal-wide); animation: modal-slide-in .2s ease-out; }
+/* 这里不转动：Phaser 画布按父元素的外框算尺寸，转动时量到的框会偏大，画布被切掉 */
+@keyframes modal-slide-in { from { opacity: 0; transform: translateY(16px); } }
+/* 滚动条出现和消失时内容宽度不跳动，遭遇画布的尺寸不会来回变 */
+.wide .body { scrollbar-gutter: stable; }
+
 @media (max-width: 768px) {
   .overlay { align-items: flex-end; padding: 0; }
   .modal {
-    max-width: none; border-radius: var(--radius-lg) var(--radius-lg) 0 0; padding: 26px 18px calc(18px + env(safe-area-inset-bottom));
-    max-height: 88vh; animation: sheet-up .22s ease-out;
+    max-width: none; border-radius: var(--radius-lg) var(--radius-lg) 0 0; max-height: 88vh; animation: sheet-up .22s ease-out;
   }
+  .body { padding: var(--sp-26) var(--sp-18) calc(var(--sp-18) + env(safe-area-inset-bottom)); }
   .notice { max-width: none; }
+  .notice .body { padding-top: var(--sp-26); }
   .head { font-size: min(var(--fs-22), 5.6vw); letter-spacing: .12em; }
   .foot > button { flex: 1; min-height: 48px; }
+
+  /* 宽弹窗手机端：铺满整个屏幕，没有外边距和圆角；回形针在屏幕边缘会被切掉，所以不显示 */
+  .wide { height: 100%; max-height: 100%; border-radius: 0; }
+  .wide .clip { display: none; }
 }
 @keyframes sheet-up { from { transform: translateY(40px); opacity: 0; } }

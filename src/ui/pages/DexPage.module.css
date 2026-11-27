@@ -47,13 +47,17 @@
 .chain {
   display: flex;
   flex-wrap: wrap;
-  align-items: center;
+  align-items: stretch;
   gap: var(--sp-2) var(--sp-3);
 }
+/* 撑满这一行的高度，同一行的卡片因此等高 */
 .chainItem {
+  display: flex;
+  flex-direction: column;
   width: var(--sz-file-min);
 }
 .arrow {
+  align-self: center;
   font-family: var(--font-hand);
   color: var(--c-pen);
   font-size: var(--fs-lg);

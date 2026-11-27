@@ -1,20 +1,21 @@
-/* 样张 .file（档案卡）及其手机端规则 */
-.file { position: relative; padding-top: 22px; cursor: pointer; }
+/* 样张 .file（档案卡）及其手机端规则。卡片撑满所在格子的高度，同一行的卡片等高。 */
+.file { position: relative; display: flex; flex-direction: column; flex: 1; padding-top: 22px; cursor: pointer; }
 .tab {
   position: absolute; top: 0; left: 14px; height: 24px; padding: 3px 12px 0; background: var(--c-manila);
   border-radius: var(--radius) var(--radius) 0 0; font-family: var(--font-num); font-weight: 700; font-size: var(--fs-13);
 }
 .sheet {
-  background: var(--c-manila); border-radius: 0 var(--radius) var(--radius) var(--radius); padding: 10px;
+  flex: 1; display: flex; flex-direction: column; background: var(--c-manila); border-radius: 0 var(--radius) var(--radius) var(--radius); padding: 10px;
   box-shadow: var(--shadow-file); transition: transform .12s;
 }
 .file:hover .sheet { transform: translateY(-3px) rotate(-.5deg); }
 .card {
-  position: relative; background: var(--c-sheet); padding: 12px 12px 10px; min-height: 230px; display: flex; flex-direction: column;
+  position: relative; flex: 1; background: var(--c-sheet); padding: 12px 12px 10px; min-height: 230px; display: flex; flex-direction: column;
   background-image: linear-gradient(transparent 31px, var(--c-rule-red) 31px, var(--c-rule-red) 32px, transparent 32px), repeating-linear-gradient(transparent 0 23px, var(--c-rule-blue) 23px 24px);
   background-position: 0 0, 0 40px;
 }
-.art { width: 74%; margin: 20px auto 10px; }
+/* 立绘格：所有卡片共用的正方形格子。立绘、问号、虚线圆都放在这里，图片加载前后高度不变 */
+.art { position: relative; width: 74%; aspect-ratio: 1; margin: 20px auto 10px; }
 .nm { font-family: var(--font-title); font-weight: 900; font-size: var(--fs-17); margin-top: auto; }
 .meta { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; margin-top: 6px; gap: 6px; }
 
@@ -26,21 +27,22 @@
   transform: rotate(-6deg); background: var(--c-note); padding: 0 4px;
 }
 
-/* 未遇到：空白卡，大号问号，斜盖「未建档」 */
+/* 未遇到：空白卡，格子里是大号「？」，「未建档」章斜盖在上面（样张 .void） */
 .unseen { cursor: default; }
-.unseen .card { align-items: center; justify-content: center; }
+.unseen .art { display: grid; place-items: center; }
 .q { font-family: var(--font-title); font-size: var(--fs-56); color: var(--c-unseen); }
 .void {
-  position: absolute; left: -4px; right: -4px; top: 44%; text-align: center; font-family: var(--font-title); font-weight: 900;
-  font-size: var(--fs-22); letter-spacing: .4em; text-indent: .4em; color: var(--c-ink-3); border: 3px solid var(--c-ink-3);
-  transform: rotate(-12deg); background: var(--c-void);
+  /* 和样张一样横跨整张卡（立绘格占卡片内宽 74%，再加两侧内边距和 4px 出血），略高于格子中线，露出下面的问号 */
+  position: absolute; left: 50%; top: 40%; width: calc(100% / 0.74 + 32px); transform: translate(-50%, -50%) rotate(-12deg); white-space: nowrap; text-align: center;
+  font-family: var(--font-title); font-weight: 900; font-size: var(--fs-22); letter-spacing: .4em; text-indent: .4em; color: var(--c-ink-3);
+  border: 3px solid var(--c-ink-3); background: var(--c-void);
 }
 
-/* 空指针未抓到：虚线档案袋，立绘处是虚线圆加 null */
+/* 空指针未抓到：虚线档案袋，立绘格里是虚线圆加 null */
 .null .sheet { background: transparent; border: 2px dashed var(--c-ink-3); }
 .null .tab { background: transparent; border: 2px dashed var(--c-ink-3); border-bottom: 0; }
 .null .art {
-  border: 2px dashed var(--c-ink-3); border-radius: 50%; aspect-ratio: 1; display: grid; place-items: center;
+  border: 2px dashed var(--c-ink-3); border-radius: 50%; display: grid; place-items: center;
   font-family: var(--font-num); font-weight: 700; font-size: var(--fs-24); color: var(--c-ink-3);
 }
 

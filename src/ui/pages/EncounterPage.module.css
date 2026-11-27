@@ -1,19 +1,4 @@
-/* 样张 2：遭遇与捕捉 */
-.head {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  margin-bottom: 12px;
-}
-.back {
-  font-family: var(--font-title);
-  font-weight: 900;
-  color: var(--c-ink);
-  text-decoration: none;
-  min-height: var(--touch);
-  display: inline-flex;
-  align-items: center;
-}
+/* 样张 2：遭遇与捕捉（弹窗里的内容，弹窗本身是公共组件 Modal 的 wide） */
 /* 白边包住的画面，里面是 Phaser 画布 */
 .stage {
   position: relative;
@@ -21,6 +6,13 @@
   background: var(--c-sheet);
   padding: 10px;
   box-shadow: var(--shadow-paper);
+}
+/* 电脑端：矮屏上按屏幕高度收窄画面，让直尺和「捕捉」按钮不用滚动就看得到 */
+.stage,
+.ctrl,
+.log {
+  max-width: calc((100dvh - var(--sz-encounter-chrome)) * 16 / 9);
+  margin-inline: auto;
 }
 .scene {
   position: relative;
@@ -60,6 +52,11 @@
 }
 
 @media (max-width: 768px) {
+  .stage,
+  .ctrl,
+  .log {
+    max-width: none;
+  }
   /* 手机端：画面白边变窄，控制区竖排，按钮平分一整行 */
   .stage {
     padding: 6px;

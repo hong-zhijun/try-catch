@@ -18,7 +18,10 @@ export interface FileCardProps {
   onClick?: () => void;
 }
 
-/** 图鉴档案卡：牛皮纸档案袋、编号标签、信纸横线白卡。 */
+/**
+ * 图鉴档案卡：牛皮纸档案袋、编号标签、信纸横线白卡。
+ * 立绘（或问号、虚线圆）放在同一个正方形格子里，所有卡片的立绘一样大，名字和标签位置固定。
+ */
 export function FileCard({ creature, status, shiny = false, onClick }: FileCardProps) {
   // 空指针抓到之前显示为 null，不显示名称和稀有度。
   // TODO(规则待定): 「遇到未抓」的空指针是否也显示为 null，文档只写了「抓到之前」，这里按是处理。
@@ -67,10 +70,11 @@ export function FileCard({ creature, status, shiny = false, onClick }: FileCardP
           )}
 
           {layout === 'unseen' && (
-            <>
+            // 问号和立绘用同一个格子，位置与普通卡一致
+            <div className={styles.art}>
               <div className={styles.q}>？</div>
               <div className={styles.void}>未建档</div>
-            </>
+            </div>
           )}
 
           {layout === 'normal' && (
@@ -89,6 +93,8 @@ export function FileCard({ creature, status, shiny = false, onClick }: FileCardP
                   size={creature.size}
                   state={status === 'seen' ? 'silhouette' : 'normal'}
                   shiny={shiny && status === 'caught'}
+                  // TODO(规则待定): 图鉴卡片的立绘统一撑满格子（等同 large 的 1.0），大小是否要调，待负责人确认
+                  scaleBySize={false}
                 />
               </div>
               <div className={styles.nm}>{creature.name}</div>

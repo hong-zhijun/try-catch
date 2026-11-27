@@ -131,6 +131,11 @@ export const theme = {
   '--sz-row': '56px', // 手机底部导航和地点登记表的行高
   '--sz-dbg': '360px', // 调试面板宽度
 
+  // 宽弹窗（遭遇、精灵履历表）：电脑端与原整页内容等宽，即 1160 - 两侧 24 + 两侧纸边 28
+  '--sz-modal-wide': '1168px',
+  // 遭遇弹窗里画面以外的总高度（弹窗边距、标题、直尺和按钮、日志行），用来按屏幕高度限制画面宽度
+  '--sz-encounter-chrome': '330px',
+
   // 老板键的假表格：只用灰色系和系统无衬线字体（03 文档 2.5）
   '--font-sans': '"Segoe UI", "Microsoft YaHei", "PingFang SC", "Hiragino Sans GB", "Helvetica Neue", Arial, sans-serif',
   '--c-boss-bg': '#F5F5F5',

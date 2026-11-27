@@ -101,36 +101,40 @@ function VisibilityWatcher() {
   return null;
 }
 
+/**
+ * 楼层、图鉴是底层页面；遭遇、精灵详情是盖在底层上面的弹窗。
+ * 底层的 AppShell 和页面在树里的位置、类型固定，打开或关闭弹窗时不会重新挂载，
+ * 图鉴的筛选、进化链分组开关和滚动位置都保留。
+ */
 function renderRoute(route: Route | null) {
   if (route === null) {
     return null;
   }
+  if (route.name === 'assets') {
+    return <AssetsPage />;
+  }
+  const base = route.name === 'dex' || route.name === 'detail' ? 'dex' : 'floor';
+  return (
+    <>
+      <AppShell active={base}>{base === 'dex' ? <DexPage /> : <FloorPage />}</AppShell>
+      {overlayOf(route)}
+    </>
+  );
+}
+
+/** 底层页面上面的弹窗；没有弹窗的路由返回 null。 */
+function overlayOf(route: Route) {
   switch (route.name) {
-    case 'floor':
-      return (
-        <AppShell active="floor">
-          <FloorPage />
-        </AppShell>
-      );
-    case 'dex':
-      return (
-        <AppShell active="dex">
-          <DexPage />
-        </AppShell>
-      );
     case 'detail':
-      return (
-        <AppShell active="dex">
-          <DetailPage id={route.id} />
-        </AppShell>
-      );
+      return <DetailPage id={route.id} />;
     case 'encounter':
+      // 单独一个 Suspense：Phaser 加载时只让弹窗位置空着，底层页面照常显示
       return (
-        <AppShell active="floor">
+        <Suspense fallback={null}>
           <EncounterPage location={route.location} />
-        </AppShell>
+        </Suspense>
       );
-    case 'assets':
-      return <AssetsPage />;
+    default:
+      return null;
   }
 }
