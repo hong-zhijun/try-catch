@@ -31,6 +31,7 @@ export const creatures: CreatureDef[] = [
     weight: 1,
     evolution: { from: '001', level: 16 },
     mechanicNote: '技能有概率让对手的技能失效',
+    passives: [{ kind: 'nullify-on-hit', chance: 0.2 }],
   },
   {
     id: '003',
@@ -50,6 +51,7 @@ export const creatures: CreatureDef[] = [
       winWindow: { start: '12:00', end: '19:00', days: [5] },
     },
     mechanicNote: '出场时全场响起警报，双方速度下降',
+    passives: [{ kind: 'enter-slow-all', turns: 3 }],
   },
   {
     id: '004',
@@ -388,6 +390,7 @@ export const creatures: CreatureDef[] = [
     wild: true,
     weight: 1,
     mechanicNote: '在下午 3 点战斗时全队回复体力',
+    passives: [{ kind: 'time-heal-team', window: { start: '15:00', end: '16:00' }, ratio: 1 / 16 }],
   },
   {
     id: '029',
@@ -401,6 +404,7 @@ export const creatures: CreatureDef[] = [
     wild: true,
     weight: 1,
     mechanicNote: '加班时段战斗，攻击翻倍',
+    passives: [{ kind: 'time-atk', window: { start: '19:00', end: '06:00' }, multiplier: 2 }],
   },
   {
     id: '030',
@@ -443,6 +447,7 @@ export const creatures: CreatureDef[] = [
     weight: 1,
     evolution: { from: '031', level: 45 },
     mechanicNote: '被动「别动这里」：任何改变它状态的效果都会被反弹',
+    passives: [{ kind: 'reflect-status' }],
   },
   {
     id: '033',
@@ -456,6 +461,7 @@ export const creatures: CreatureDef[] = [
     wild: true,
     weight: 1,
     mechanicNote: '出场时对双方随机造成伤害',
+    passives: [{ kind: 'enter-chaos', min: 0.05, max: 0.15 }],
   },
   {
     id: '034',
@@ -471,5 +477,6 @@ export const creatures: CreatureDef[] = [
     wild: true,
     weight: 1,
     mechanicNote: '被动「在我电脑上能跑」：己方队伍免疫所有异常状态',
+    passives: [{ kind: 'team-immune' }],
   },
 ];

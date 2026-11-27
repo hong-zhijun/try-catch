@@ -502,7 +502,10 @@ describe('战斗状态（B3）与成长（B4）', () => {
     result: BattleResult,
     wild = { creatureId: '001', level: 5 },
   ): BattleState {
-    return { ...startBattle(teamMembers(store.getState().save), wild, 3), result };
+    return {
+      ...startBattle(teamMembers(store.getState().save), wild, 3, store.getState().now),
+      result,
+    };
   }
 
   it('战斗中的遭遇不按 60 分钟超时；没有战斗时同样的时间后会离开', () => {

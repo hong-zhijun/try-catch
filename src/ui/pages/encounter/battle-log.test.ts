@@ -98,6 +98,21 @@ describe('formatBattleEvent 战斗日志文案', () => {
     expect(formatBattleEvent({ type: 'capture', hit: true, attemptsLeft: 2 }, names)).toBeNull();
   });
 
+  it('效果（状态、被动，B6a）：原样输出引擎拼好的 text，有没有数字都一样', () => {
+    expect(
+      formatBattleEvent(
+        { type: 'effect', side: 'player', text: '便利贴雀 被粘住了，速度下降' },
+        names,
+      ),
+    ).toBe('便利贴雀 被粘住了，速度下降');
+    expect(
+      formatBattleEvent(
+        { type: 'effect', side: 'wild', text: '缺陷甲 被周五上线鬼波及，受到 4 点伤害', damage: 4 },
+        names,
+      ),
+    ).toBe('缺陷甲 被周五上线鬼波及，受到 4 点伤害');
+  });
+
   it('结束：按结果写 defeated / caught / escaped / 离开 / 逃跑', () => {
     const end = (result: Extract<BattleEvent, { type: 'end' }>['result']) =>
       formatBattleEvent({ type: 'end', result }, names);

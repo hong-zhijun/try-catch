@@ -7,7 +7,13 @@
  * 引擎的野生方在技能里随机挑，贪心选中的技能没法直接传进去，所以每回合把野生方的
  * skills 临时缩成贪心选中的那一个，引擎就只会用它。
  */
-import { chooseNext, effectivenessOf, resolveTurn, startBattle } from '../src/core/battle';
+import {
+  chooseNext,
+  effectivenessOf,
+  openBattle,
+  resolveTurn,
+  startBattle,
+} from '../src/core/battle';
 import type { BattleResult, BattleState, Fighter, TeamMember } from '../src/core/battle';
 import { createRng } from '../src/core/rng';
 import type { Rng } from '../src/core/rng';
@@ -19,6 +25,11 @@ import { spawnConfig } from '../src/data/spawn-config';
 import type { CreatureDef, RarityId } from '../src/data/types';
 
 const SEED = 20260101;
+/**
+ * 开战时的游戏时间：2026-11-25 周三 12:00。时段效果（028 的 15–16 点、029 的 19–06 点、033 的周五）
+ * 都不在窗口内，结果反映的是战斗数值本身（B6a）。
+ */
+const SIM_NOW = new Date(2026, 10, 25, 12, 0).getTime();
 /** 第 1、2 张表的等级。 */
 const LEVEL = 30;
 /** 每对精灵的场数，一半交换先后。 */
@@ -107,11 +118,14 @@ function simulate(
     members,
     { creatureId: wildEntry.creatureId, level: wildEntry.level },
     0,
+    SIM_NOW,
   );
+  // 上场效果（B6a）：开战时结算一次，和界面一样
+  state = openBattle(state, rng).state;
   while (state.result === null) {
     if (state.needSwitch) {
       const to = state.player.findIndex((f) => f.hp > 0);
-      state = chooseNext(state, to).state;
+      state = chooseNext(state, to, rng).state;
       continue;
     }
     const me = state.player[state.active];

@@ -5,6 +5,7 @@ import {
   chooseNext,
   chooseWildSkill,
   effectivenessOf,
+  openBattle,
   resolveTurn,
   startBattle,
   useSkill,
@@ -19,7 +20,7 @@ import { calcStats, defaultLoadout } from './stats';
  * 脚本用完或多抽了都直接报错，所以能查出随机数的取用顺序对不对。
  */
 interface Script {
-  chance?: boolean[]; // chance() 依次返回：命中、暴击、速度相同时我方是否先手
+  chance?: boolean[]; // chance() 依次返回：命中、暴击、速度相同时我方是否先手、状态的概率
   next?: number[]; // next() 依次返回；浮动 = 0.85 + 0.15 × 值。值为 1 时浮动恰好是 1.0（真实随机数源不会返回 1）
   pick?: number[]; // pick() 依次返回下标
 }
@@ -53,6 +54,7 @@ function fighter(patch: Partial<Fighter> = {}): Fighter {
     level: 5,
     skills: ['common-poke'],
     participated: false,
+    statuses: [],
     ...patch,
     stats,
     hp: patch.hp ?? stats.hp,
@@ -64,13 +66,19 @@ function wild(patch: Partial<Fighter> = {}): Fighter {
   return fighter({ uid: null, ...patch });
 }
 
-/** 手填的战斗状态：第 0 回合、3 次捕捉机会、没有结束。 */
+/** 2026-01-05（周一）的某个时刻，游戏时间。 */
+function at(hour: number, minute = 0): number {
+  return new Date(2026, 0, 5, hour, minute).getTime();
+}
+
+/** 手填的战斗状态：第 0 回合、3 次捕捉机会、没有结束，默认中午开战。 */
 function battle(parts: {
   player: Fighter[];
   wild: Fighter;
   active?: number;
   attemptsLeft?: number;
   turn?: number;
+  startedAt?: number;
 }): BattleState {
   return {
     turn: parts.turn ?? 0,
@@ -80,12 +88,15 @@ function battle(parts: {
     attemptsLeft: parts.attemptsLeft ?? 3,
     needSwitch: false,
     result: null,
+    startedAt: parts.startedAt ?? at(12),
   };
 }
 
 const kinds = (events: BattleEvent[]): string[] => events.map((e) => e.type);
 const moveSides = (events: BattleEvent[]): string[] =>
   events.flatMap((e) => (e.type === 'move' ? [e.side] : []));
+const effectTexts = (events: BattleEvent[]): string[] =>
+  events.flatMap((e) => (e.type === 'effect' ? [e.text] : []));
 
 describe('effectivenessOf', () => {
   it('续命系技能打 Bug 系是 1.5，Bug 系技能打续命系是 0.67', () => {
@@ -442,6 +453,23 @@ describe('resolveTurn', () => {
     expect(state).toEqual(before); // 不修改入参
   });
 
+  it('换下场的精灵状态保留，不在场时不倒数', () => {
+    const state = battle({
+      player: [
+        fighter({ uid: 'a', statuses: [{ kind: 'stun', turns: 1 }] }),
+        fighter({ uid: 'b' }),
+      ],
+      wild: wild({ stats: { hp: 30, atk: 10, def: 10, spd: 10 } }),
+    });
+    const { state: next } = resolveTurn(
+      state,
+      { kind: 'switch', to: 1 },
+      scripted({ pick: [0], chance: [true, false], next: [1] }),
+    );
+    expect(next.player[0].statuses).toEqual([{ kind: 'stun', turns: 1 }]);
+    expect(next.player[1].statuses).toEqual([]);
+  });
+
   it('捕捉命中：抓到，野生精灵不出手，不用抽随机数', () => {
     const state = battle({ player: [fighter()], wild: wild(), attemptsLeft: 3 });
     const { state: next, events } = resolveTurn(
@@ -538,7 +566,7 @@ describe('resolveTurn', () => {
     expect(first.state).toMatchObject({ needSwitch: true, result: null, turn: 1 });
     expect(() => resolveTurn(first.state, { kind: 'flee' }, scripted({}))).toThrow('chooseNext');
 
-    const picked = chooseNext(first.state, 1);
+    const picked = chooseNext(first.state, 1, scripted({}));
     expect(picked.events).toEqual([{ type: 'switch', side: 'player', to: 1 }]);
     expect(picked.state).toMatchObject({ needSwitch: false, active: 1, turn: 1 });
     expect(picked.state.player[1].participated).toBe(true);
@@ -580,8 +608,8 @@ describe('resolveTurn', () => {
     const base = battle({ player: [fighter()], wild: wild() });
     const over: BattleState = { ...base, result: 'win' };
     expect(() => resolveTurn(over, { kind: 'flee' }, scripted({}))).toThrow('已经结束');
-    expect(() => chooseNext(over, 0)).toThrow('已经结束');
-    expect(() => chooseNext(base, 0)).toThrow('不需要');
+    expect(() => chooseNext(over, 0, scripted({}))).toThrow('已经结束');
+    expect(() => chooseNext(base, 0, scripted({}))).toThrow('不需要');
 
     const s = battle({
       player: [fighter({ uid: 'a' }), fighter({ uid: 'b', hp: 0 })],
@@ -645,7 +673,7 @@ describe('battleRewards', () => {
 });
 
 describe('startBattle', () => {
-  it('我方满血、第一只在场并标记上场；野生精灵带 defaultLoadout', () => {
+  it('我方满血、第一只在场并标记上场；野生精灵带 defaultLoadout；记下开战时间', () => {
     const state = startBattle(
       [
         { uid: 'a', creatureId: '001', level: 5, stage: 'alpha', skills: ['common-poke', 'bug-typo'] },
@@ -653,6 +681,7 @@ describe('startBattle', () => {
       ],
       { creatureId: '011', level: 5 },
       3,
+      at(15, 30),
     );
     expect(state).toMatchObject({
       turn: 0,
@@ -660,12 +689,14 @@ describe('startBattle', () => {
       attemptsLeft: 3,
       needSwitch: false,
       result: null,
+      startedAt: at(15, 30),
     });
     expect(state.player[0]).toMatchObject({
       uid: 'a',
       creatureId: '001',
       hp: calcStats('001', 5).hp,
       participated: true,
+      statuses: [],
     });
     expect(state.player[1]).toMatchObject({
       uid: 'b',
@@ -677,6 +708,7 @@ describe('startBattle', () => {
       creatureId: '011',
       level: 5,
       participated: false,
+      statuses: [],
     });
     expect(state.wild.hp).toBe(calcStats('011', 5).hp);
     expect(state.wild.skills).toEqual(defaultLoadout('011', 5));
@@ -687,6 +719,7 @@ describe('startBattle', () => {
       [{ uid: 'a', creatureId: '034', level: 60, stage: 'lts', skills: ['common-poke'] }],
       { creatureId: '034', level: 60 },
       3,
+      at(12),
     );
     expect(state.player[0].stats).toEqual(calcStats('034', 60, 'lts'));
     expect(state.player[0].stats.atk).toBe(135);
@@ -696,15 +729,435 @@ describe('startBattle', () => {
   it('队伍为空、出战技能数量不对、技能不存在时报错', () => {
     const member = (skills: string[]) => ({ uid: 'a', creatureId: '001', level: 5, stage: 'alpha' as const, skills });
     const wildDef = { creatureId: '001', level: 5 };
-    expect(() => startBattle([], wildDef, 3)).toThrow(RangeError);
-    expect(() => startBattle([member([])], wildDef, 3)).toThrow(RangeError);
+    expect(() => startBattle([], wildDef, 3, at(12))).toThrow(RangeError);
+    expect(() => startBattle([member([])], wildDef, 3, at(12))).toThrow(RangeError);
     expect(() =>
       startBattle(
         [member(['common-poke', 'bug-typo', 'common-spare', 'bug-memory-leak', 'common-slack'])],
         wildDef,
         3,
+        at(12),
       ),
     ).toThrow(RangeError);
-    expect(() => startBattle([member(['no-such-skill'])], wildDef, 3)).toThrow();
+    expect(() => startBattle([member(['no-such-skill'])], wildDef, 3, at(12))).toThrow();
+  });
+});
+
+describe('状态与被动（B6a）', () => {
+  // 测试用的一对：我方 001 只会戳一下（或指定的技能），野生 001 也只戳一下。
+  const SKILLS_FAST = ['common-slack'];
+
+  describe('状态 slow', () => {
+    it('减速让速度变慢，先后手跟着变；每回合结束 −1，3 回合后移除', () => {
+      let state = battle({
+        player: [fighter({ skills: SKILLS_FAST, stats: { hp: 60, atk: 10, def: 10, spd: 15 } })],
+        wild: wild({
+          skills: SKILLS_FAST,
+          stats: { hp: 60, atk: 10, def: 10, spd: 20 },
+          statuses: [{ kind: 'slow', turns: 3 }],
+        }),
+      });
+      const rng = createRng(1);
+      const order: string[][] = [];
+      const slowLeft: number[] = [];
+      for (let i = 0; i < 4; i++) {
+        const r = resolveTurn(state, { kind: 'skill', skill: 'common-slack' }, rng);
+        order.push(moveSides(r.events));
+        slowLeft.push(r.state.wild.statuses.find((s) => s.kind === 'slow')?.turns ?? 0);
+        state = r.state;
+      }
+      // 减速时野生 20 × 0.5 = 10 < 我方 15，我方先手；第 4 回合减速已经没了，野生 20 先手
+      expect(order).toEqual([
+        ['player', 'wild'],
+        ['player', 'wild'],
+        ['player', 'wild'],
+        ['wild', 'player'],
+      ]);
+      expect(slowLeft).toEqual([2, 1, 0, 0]);
+    });
+
+    it('粘住挂上的减速：本回合不倒数，从之后的回合结束才开始数（「减速 3」就是之后的 3 个回合）', () => {
+      const state = battle({
+        player: [fighter({ creatureId: '025', skills: ['office-sticky-trap'], stats: { hp: 60, atk: 10, def: 10, spd: 20 } })],
+        wild: wild({ skills: ['common-poke'], stats: { hp: 60, atk: 10, def: 10, spd: 10 } }),
+      });
+      // 我方先出手（粘住：命中、浮动、暴击、状态概率），野生出手（pick、命中、浮动、暴击）
+      const rng = scripted({
+        pick: [0],
+        chance: [true, false, true, true, false],
+        next: [1, 1],
+      });
+      const { state: next, events } = resolveTurn(
+        state,
+        { kind: 'skill', skill: 'office-sticky-trap' },
+        rng,
+      );
+      expect(next.wild.statuses).toEqual([{ kind: 'slow', turns: 3 }]);
+      expect(effectTexts(events)).toEqual(['警告虫 被粘住了，速度下降']);
+      expect(rng.leftover()).toBe(0);
+    });
+  });
+
+  describe('状态 stun（卡纸）', () => {
+    it('动不了：对方这回合的出招被跳过，stun 用掉即移除', () => {
+      const state = battle({
+        player: [fighter({ skills: ['common-poke'], stats: { hp: 30, atk: 10, def: 10, spd: 20 } })],
+        wild: wild({ statuses: [{ kind: 'stun', turns: 1 }], stats: { hp: 30, atk: 10, def: 10, spd: 10 } }),
+      });
+      const rng = scripted({ pick: [0], chance: [true, false], next: [1] });
+      const { state: next, events } = resolveTurn(state, { kind: 'skill', skill: 'common-poke' }, rng);
+      expect(kinds(events)).toEqual(['move', 'effect']);
+      expect(moveSides(events)).toEqual(['player']);
+      expect(events[1]).toEqual({ type: 'effect', side: 'wild', text: '警告虫 动不了' });
+      expect(next.wild.statuses).toEqual([]);
+      expect(rng.leftover()).toBe(0);
+    });
+
+    it('卡纸挂在对方已经出过招的回合里：下一回合对方动不了（不会因为本回合结束而白白消失）', () => {
+      // 野生更快：先出招，然后我方的卡纸挂上 stun
+      const state = battle({
+        player: [fighter({ creatureId: '022', skills: ['office-paper-jam', 'common-slack'], stats: { hp: 60, atk: 10, def: 10, spd: 10 } })],
+        wild: wild({ skills: ['common-poke'], stats: { hp: 60, atk: 10, def: 10, spd: 20 } }),
+      });
+      const first = resolveTurn(
+        state,
+        { kind: 'skill', skill: 'office-paper-jam' },
+        scripted({
+          pick: [0],
+          // 野生先出招：命中、浮动（不用掷暴击的话 next 只有一个）→ 我方卡纸：命中、浮动、暴击、状态概率
+          chance: [true, false, true, false, true],
+          next: [1, 1],
+        }),
+      );
+      expect(moveSides(first.events)).toEqual(['wild', 'player']);
+      expect(first.state.wild.statuses).toEqual([{ kind: 'stun', turns: 1 }]);
+
+      // 下一回合：野生先出招，动不了，我方的 摸鱼 照常
+      const second = resolveTurn(
+        first.state,
+        { kind: 'skill', skill: 'common-slack' },
+        scripted({ pick: [0], chance: [true] }),
+      );
+      expect(effectTexts(second.events)).toEqual(['警告虫 动不了']);
+      expect(moveSides(second.events)).toEqual(['player']);
+      expect(second.state.wild.statuses).toEqual([]);
+    });
+  });
+
+  describe('状态 nullify（技能失效）', () => {
+    it('技能失效：下一次出招不判定命中、不造成伤害，nullify 用掉即移除', () => {
+      const state = battle({
+        player: [fighter({ creatureId: '013', skills: ['common-poke'], stats: { hp: 30, atk: 10, def: 10, spd: 20 } })],
+        wild: wild({ statuses: [{ kind: 'nullify', turns: 1 }], stats: { hp: 30, atk: 10, def: 10, spd: 10 } }),
+      });
+      const rng = scripted({ pick: [0], chance: [true, false], next: [1] });
+      const { state: next, events } = resolveTurn(state, { kind: 'skill', skill: 'common-poke' }, rng);
+      expect(moveSides(events)).toEqual(['player']);
+      expect(effectTexts(events)).toEqual(['警告虫 的技能失效了']);
+      expect(next.player[0].hp).toBe(30);
+      expect(next.wild.statuses).toEqual([]);
+      expect(rng.leftover()).toBe(0);
+    });
+  });
+
+  describe('被动 nullify-on-hit（002 缺陷甲）', () => {
+    const duel = (wildSpd: number, playerLeader: string) =>
+      battle({
+        player: [fighter({ creatureId: playerLeader, skills: ['common-poke'], stats: { hp: 60, atk: 10, def: 10, spd: 20 } })],
+        wild: wild({ skills: ['common-poke'], stats: { hp: 60, atk: 10, def: 10, spd: wildSpd } }),
+      });
+
+    it('命中造成伤害后，按 20% 概率给对方挂技能失效；对方随后那一招直接失效', () => {
+      const rng = scripted({
+        pick: [0],
+        // 我方先：命中、浮动、暴击、002 的概率（中）；野生：技能失效，不掷骰
+        chance: [true, false, true],
+        next: [1],
+      });
+      const { events } = resolveTurn(duel(10, '002'), { kind: 'skill', skill: 'common-poke' }, rng);
+      expect(effectTexts(events)).toEqual(['警告虫 被打乱了，技能失效', '警告虫 的技能失效了']);
+      expect(moveSides(events)).toEqual(['player']);
+      expect(rng.leftover()).toBe(0);
+    });
+
+    it('概率没中：不挂状态，对方照常出招', () => {
+      const rng = scripted({
+        pick: [0],
+        chance: [true, false, false, true, false],
+        next: [1, 1],
+      });
+      const { state, events } = resolveTurn(duel(10, '002'), { kind: 'skill', skill: 'common-poke' }, rng);
+      expect(effectTexts(events)).toEqual([]);
+      expect(moveSides(events)).toEqual(['player', 'wild']);
+      expect(state.wild.statuses).toEqual([]);
+      expect(rng.leftover()).toBe(0);
+    });
+
+    it('没有造成伤害时不掷骰（摸鱼不会触发）', () => {
+      const rng = scripted({
+        pick: [0],
+        // 我方摸鱼：命中；野生戳一下：挑技能、命中、暴击
+        chance: [true, true, false],
+        next: [1],
+      });
+      const state = battle({
+        player: [fighter({ creatureId: '002', skills: ['common-slack'], stats: { hp: 60, atk: 10, def: 10, spd: 20 } })],
+        wild: wild({ skills: ['common-poke'], stats: { hp: 60, atk: 10, def: 10, spd: 10 } }),
+      });
+      const { events } = resolveTurn(state, { kind: 'skill', skill: 'common-slack' }, rng);
+      expect(effectTexts(events)).toEqual([]);
+      expect(rng.leftover()).toBe(0);
+    });
+  });
+
+  describe('被动 enter-slow-all（003 事故龙）', () => {
+    const teamWith003 = () =>
+      startBattle(
+        [{ uid: 'a', creatureId: '003', level: 5, stage: 'alpha', skills: ['common-poke'] }],
+        { creatureId: '001', level: 5 },
+        3,
+        at(12),
+      );
+
+    it('开战时双方在场精灵都减速，先报一句警报；不用随机数', () => {
+      const { state, events } = openBattle(teamWith003(), scripted({}));
+      expect(events).toEqual([
+        { type: 'effect', side: 'player', text: '事故龙 拉响了警报' },
+        { type: 'effect', side: 'player', text: '事故龙 被警报吓到了，速度下降' },
+        { type: 'effect', side: 'wild', text: '警告虫 被警报吓到了，速度下降' },
+      ]);
+      expect(state.player[0].statuses).toEqual([{ kind: 'slow', turns: 3 }]);
+      expect(state.wild.statuses).toEqual([{ kind: 'slow', turns: 3 }]);
+      expect(state.result).toBeNull();
+    });
+
+    it('换人上场时同样双方减速', () => {
+      const state = {
+        ...battle({
+          player: [
+            fighter({ uid: 'a', hp: 0 }),
+            fighter({ uid: 'b', creatureId: '003' }),
+          ],
+          wild: wild(),
+        }),
+        needSwitch: true,
+      };
+      const { state: next, events } = chooseNext(state, 1, scripted({}));
+      expect(kinds(events)).toEqual(['switch', 'effect', 'effect', 'effect']);
+      expect(next.player[1].statuses).toEqual([{ kind: 'slow', turns: 3 }]);
+      expect(next.wild.statuses).toEqual([{ kind: 'slow', turns: 3 }]);
+    });
+  });
+
+  describe('被动 enter-chaos（033 周五上线鬼）', () => {
+    const chaosTeam = (hp: number, wildHp = 30) =>
+      battle({
+        player: [fighter({ creatureId: '033', hp, stats: { hp: 30, atk: 10, def: 10, spd: 10 } })],
+        wild: wild({ hp: wildHp, stats: { hp: 30, atk: 10, def: 10, spd: 10 } }),
+      });
+
+    // 随机取 1（脚本约定，同上）→ 比例 0.05 + 0.1 × 1 = 0.15，30 × 0.15 = 4.5，取 4 点（不踩整数边界）
+    it('上场时双方各受一次随机伤害（玩家在前，野生在后）', () => {
+      const rng = scripted({ next: [1, 1] });
+      const { state, events } = openBattle(chaosTeam(30), rng);
+      expect(events).toEqual([
+        { type: 'effect', side: 'player', text: '周五上线鬼 自己被波及，受到 4 点伤害', damage: 4 },
+        { type: 'effect', side: 'wild', text: '警告虫 被周五上线鬼波及，受到 4 点伤害', damage: 4 },
+      ]);
+      expect(state.player[0].hp).toBe(26);
+      expect(state.wild.hp).toBe(26);
+      expect(rng.leftover()).toBe(0);
+    });
+
+    it('体力不够时直接打倒我方：没有后备就全灭', () => {
+      const { state, events } = openBattle(chaosTeam(2), scripted({ next: [1, 1] }));
+      expect(kinds(events)).toEqual(['effect', 'effect', 'faint', 'end']);
+      expect(events[0]).toMatchObject({ side: 'player', damage: 2 }); // 只剩 2 点，伤害截到 2
+      expect(events.at(-1)).toEqual({ type: 'end', result: 'lose' });
+      expect(state.result).toBe('lose');
+    });
+
+    it('野生已经被我方的上场效果打倒，它自己的上场效果不再结算（不喊警报）', () => {
+      const state = battle({
+        player: [fighter({ creatureId: '033', stats: { hp: 30, atk: 10, def: 10, spd: 10 } })],
+        wild: wild({ creatureId: '003', hp: 4, stats: { hp: 30, atk: 10, def: 10, spd: 10 } }),
+      });
+      const { events } = openBattle(state, scripted({ next: [1, 1] }));
+      expect(effectTexts(events)).toEqual([
+        '周五上线鬼 自己被波及，受到 4 点伤害',
+        '事故龙 被周五上线鬼波及，受到 4 点伤害',
+      ]);
+      expect(events.at(-1)).toEqual({ type: 'end', result: 'win' });
+    });
+
+    it('双方都被打倒时算野生倒下：胜利优先于我方全灭', () => {
+      const { state, events } = openBattle(chaosTeam(2, 2), scripted({ next: [1, 1] }));
+      expect(kinds(events)).toEqual(['effect', 'effect', 'faint', 'faint', 'end']);
+      expect(events[2]).toEqual({ type: 'faint', side: 'wild' });
+      expect(events.at(-1)).toEqual({ type: 'end', result: 'win' });
+      expect(state.result).toBe('win');
+    });
+  });
+
+  describe('被动 time-heal-team（028 奶茶团子）', () => {
+    /** 我方 028 残血在场，野生只会摸鱼（满血时摸鱼什么也不回），所以这回合只有回合结束的回复。 */
+    const healBattle = (startedAt: number) =>
+      battle({
+        player: [
+          fighter({
+            uid: 'a',
+            creatureId: '028',
+            hp: 10,
+            skills: ['common-slack'],
+            stats: { hp: 60, atk: 10, def: 10, spd: 10 },
+          }),
+        ],
+        wild: wild({ skills: ['common-slack'], stats: { hp: 30, atk: 10, def: 10, spd: 10 } }),
+        startedAt,
+      });
+
+    it('15:30 开战：每回合结束全队回复最大体力的 1/16', () => {
+      const rng = scripted({ pick: [0], chance: [true] });
+      const { state, events } = resolveTurn(
+        healBattle(at(15, 30)),
+        { kind: 'capture', hit: false },
+        rng,
+      );
+      // 60 / 16 = 3.75，向下取整为 3
+      expect(state.player[0].hp).toBe(13);
+      expect(events.at(-1)).toEqual({
+        type: 'effect',
+        side: 'player',
+        text: '奶茶团子 让全队回复了体力',
+        healed: 3,
+      });
+      expect(rng.leftover()).toBe(0);
+    });
+
+    it('14:00 开战：窗口之外不回复', () => {
+      const { state, events } = resolveTurn(
+        healBattle(at(14)),
+        { kind: 'capture', hit: false },
+        scripted({ pick: [0], chance: [true] }),
+      );
+      expect(state.player[0].hp).toBe(10);
+      expect(effectTexts(events)).toEqual([]);
+    });
+  });
+
+  describe('被动 time-atk（029 续命罐）', () => {
+    /** 我方 029 先出招，野生 001 后出招（两边都只戳一下，随机数固定）。 */
+    const duel = (startedAt: number) =>
+      battle({
+        player: [fighter({ creatureId: '029', skills: ['common-poke'], stats: { hp: 60, atk: 10, def: 10, spd: 20 } })],
+        wild: wild({ skills: ['common-poke'], stats: { hp: 60, atk: 10, def: 10, spd: 10 } }),
+        startedAt,
+      });
+    const fixed = { chance: [true, false], next: [1] };
+
+    it('20:00 开战：攻击翻倍，伤害等于攻击 ×2 时的公式结果', () => {
+      const p = fighter({ creatureId: '029', stats: { hp: 60, atk: 10, def: 10, spd: 20 } });
+      const w = wild({ stats: { hp: 60, atk: 10, def: 10, spd: 10 } });
+      const doubled = useSkill(
+        { ...p, stats: { ...p.stats, atk: 20 } },
+        w,
+        'common-poke',
+        scripted(fixed),
+      ).event.damage;
+      const plain = useSkill(p, w, 'common-poke', scripted(fixed)).event.damage;
+      expect(doubled).toBeGreaterThan(plain);
+
+      const { events } = resolveTurn(
+        duel(at(20)),
+        { kind: 'skill', skill: 'common-poke' },
+        scripted({ pick: [0], chance: [true, false, true, false], next: [1, 1] }),
+      );
+      expect(events[0]).toMatchObject({ side: 'player', damage: doubled });
+    });
+
+    it('14:00 开战：攻击不变', () => {
+      const { events } = resolveTurn(
+        duel(at(14)),
+        { kind: 'skill', skill: 'common-poke' },
+        scripted({ pick: [0], chance: [true, false, true, false], next: [1, 1] }),
+      );
+      const p = fighter({ creatureId: '029', stats: { hp: 60, atk: 10, def: 10, spd: 20 } });
+      const plain = useSkill(p, wild({ stats: { hp: 60, atk: 10, def: 10, spd: 10 } }), 'common-poke', scripted(fixed)).event.damage;
+      expect(events[0]).toMatchObject({ side: 'player', damage: plain });
+    });
+  });
+
+  describe('被动 reflect-status（032 祖传代码碑）', () => {
+    it('别人给它挂的状态被弹回施加者身上', () => {
+      const state = battle({
+        player: [fighter({ creatureId: '001', skills: ['office-sticky-trap'], stats: { hp: 60, atk: 10, def: 10, spd: 20 } })],
+        wild: wild({ creatureId: '032', skills: ['common-poke'], stats: { hp: 60, atk: 10, def: 10, spd: 10 } }),
+      });
+      const rng = scripted({
+        pick: [0],
+        // 我方粘住：命中、浮动、暴击、状态概率；野生戳一下：命中、浮动、暴击
+        chance: [true, false, true, true, false],
+        next: [1, 1],
+      });
+      const { state: next, events } = resolveTurn(state, { kind: 'skill', skill: 'office-sticky-trap' }, rng);
+      expect(effectTexts(events)).toEqual([
+        '祖传代码碑 把效果弹了回去',
+        '警告虫 被粘住了，速度下降',
+      ]);
+      expect(next.wild.statuses).toEqual([]);
+      expect(next.player[0].statuses).toEqual([{ kind: 'slow', turns: 3 }]);
+      expect(rng.leftover()).toBe(0);
+    });
+  });
+
+  describe('被动 team-immune（034 能跑神）', () => {
+    /** 我方 001 在场，野生 022 先出招用粘住。bench 是队伍里的另一只。 */
+    const attackedBy022 = (bench: Fighter) =>
+      battle({
+        player: [fighter({ uid: 'a', creatureId: '001', skills: ['common-poke'], stats: { hp: 60, atk: 10, def: 10, spd: 10 } }), bench],
+        wild: wild({ creatureId: '022', skills: ['office-sticky-trap'], stats: { hp: 60, atk: 10, def: 10, spd: 20 } }),
+      });
+    const scriptOne = () =>
+      scripted({
+        pick: [0],
+        // 野生粘住：命中、浮动、暴击、状态概率；我方戳一下：命中、浮动、暴击
+        chance: [true, false, true, true, false],
+        next: [1, 1],
+      });
+
+    it('队伍里有没倒下的 034：全队免疫，状态挂不上', () => {
+      const bench = fighter({ uid: 'b', creatureId: '034', stats: { hp: 60, atk: 10, def: 10, spd: 10 } });
+      const { state, events } = resolveTurn(
+        attackedBy022(bench),
+        { kind: 'skill', skill: 'common-poke' },
+        scriptOne(),
+      );
+      expect(effectTexts(events)).toEqual(['警告虫 免疫了']);
+      expect(state.player[0].statuses).toEqual([]);
+    });
+
+    it('034 倒下后不再免疫', () => {
+      const bench = fighter({ uid: 'b', creatureId: '034', hp: 0, stats: { hp: 60, atk: 10, def: 10, spd: 10 } });
+      const { state, events } = resolveTurn(
+        attackedBy022(bench),
+        { kind: 'skill', skill: 'common-poke' },
+        scriptOne(),
+      );
+      expect(effectTexts(events)).toEqual(['警告虫 被粘住了，速度下降']);
+      expect(state.player[0].statuses).toEqual([{ kind: 'slow', turns: 3 }]);
+    });
+  });
+
+  it('同一种状态不叠加：再挂一次只把回合数重置为较大的那个', () => {
+    const state = battle({
+      player: [fighter({ creatureId: '025', skills: ['office-sticky-trap'], stats: { hp: 60, atk: 10, def: 10, spd: 20 } })],
+      wild: wild({ skills: ['common-poke'], statuses: [{ kind: 'slow', turns: 1 }], stats: { hp: 60, atk: 10, def: 10, spd: 10 } }),
+    });
+    const { state: next } = resolveTurn(
+      state,
+      { kind: 'skill', skill: 'office-sticky-trap' },
+      scripted({ pick: [0], chance: [true, false, true, true, false], next: [1, 1] }),
+    );
+    expect(next.wild.statuses).toEqual([{ kind: 'slow', turns: 3 }]);
   });
 });

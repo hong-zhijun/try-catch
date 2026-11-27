@@ -983,6 +983,39 @@ export class EncounterScene extends Phaser.Scene {
     this.restartIdle(side);
   }
 
+  /**
+   * 状态效果的数值（B6a）：有伤害时该侧精灵闪白、左右抖动（不冲刺、不击退），飘 -N HP；有回复时飘 +N HP。
+   * 只有文字的效果不用调这里，界面只写日志。
+   */
+  async playEffect(side: BattleSide, effect: { damage?: number; healed?: number }): Promise<void> {
+    const figure = this.figureOf(side);
+    if (figure === null) {
+      return;
+    }
+    this.stopIdle(side);
+    this.resetPose(figure);
+    if ((effect.damage ?? 0) > 0) {
+      this.floatText(figure, `-${effect.damage} HP`, theme['--c-seal']);
+      await this.flinch(figure);
+    }
+    if ((effect.healed ?? 0) > 0) {
+      this.floatText(figure, `+${effect.healed} HP`, theme['--c-pen']);
+    }
+    this.restartIdle(side);
+  }
+
+  /** 受击但不击退：闪白 80ms，然后左右抖动。 */
+  private async flinch(figure: Figure): Promise<void> {
+    const sprite = figure.sprite;
+    if (sprite === null) {
+      return;
+    }
+    sprite.setTint(toPhaserColor(theme['--c-sheet'])).setTintMode(Phaser.TintModes.FILL);
+    await this.wait(FLASH_MS);
+    sprite.clearTint().setTintMode(Phaser.TintModes.MULTIPLY);
+    await this.shakeFigure(figure);
+  }
+
   /** 一只精灵倒下：变灰、下沉 20px、淡出，共 600ms，同时飘出 Process exited with code 1。 */
   async playFaint(side: BattleSide): Promise<void> {
     const figure = this.figureOf(side);

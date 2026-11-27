@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { BattleEvent, BattleState, Fighter } from '../../../core/battle';
-import { canSwitch, hpAfterEvent, hpViewOf, type HpView } from './battle-view';
+import { canSwitch, hpAfterEvent, hpViewOf, statusTags, type HpView } from './battle-view';
 
 function fighter(hp: number): Fighter {
   return {
@@ -11,6 +11,7 @@ function fighter(hp: number): Fighter {
     hp,
     skills: ['common-poke'],
     participated: false,
+    statuses: [],
   };
 }
 
@@ -23,6 +24,7 @@ function state(players: number[], active: number, wildHp: number): BattleState {
     attemptsLeft: 3,
     needSwitch: false,
     result: null,
+    startedAt: 0,
   };
 }
 
@@ -75,5 +77,31 @@ describe('hpAfterEvent 逐步显示战况', () => {
     expect(hpAfterEvent(view, move({ damage: 99 })).wild).toBe(0);
     expect(hpAfterEvent(view, { type: 'faint', side: 'wild' })).toBe(view);
     expect(view).toEqual(before);
+  });
+
+  it('效果（B6a）：伤害和回复记在该侧在场的那只上；只有文字的不改体力', () => {
+    expect(
+      hpAfterEvent(view, { type: 'effect', side: 'player', text: '…', damage: 4 }),
+    ).toEqual({ player: [20, 6], wild: 30, active: 1 });
+    expect(
+      hpAfterEvent(view, { type: 'effect', side: 'player', text: '…', healed: 3 }),
+    ).toEqual({ player: [20, 13], wild: 30, active: 1 });
+    expect(
+      hpAfterEvent(view, { type: 'effect', side: 'wild', text: '…', damage: 40 }),
+    ).toEqual({ player: [20, 10], wild: 0, active: 1 });
+    expect(hpAfterEvent(view, { type: 'effect', side: 'wild', text: '警告虫 动不了' })).toBe(view);
+  });
+});
+
+describe('statusTags 工牌状态标签（B6a）', () => {
+  it('减速带回合数，动不了和技能失效只写文字；按挂上的顺序排', () => {
+    expect(
+      statusTags([
+        { kind: 'slow', turns: 3 },
+        { kind: 'stun', turns: 1 },
+        { kind: 'nullify', turns: 1 },
+      ]),
+    ).toEqual(['减速 3', '动不了', '技能失效']);
+    expect(statusTags([])).toEqual([]);
   });
 });

@@ -1,4 +1,5 @@
 import type { BattleEvent, BattleState } from '../../../core/battle';
+import type { Status } from '../../../data/types';
 
 /**
  * 界面上显示的战况。播放事件时按事件里报告的伤害、回复和换人逐步变化，好让体力条、飘字和工牌同时变化；
@@ -29,6 +30,21 @@ export function hpAfterEvent(view: HpView, event: BattleEvent): HpView {
   if (event.type === 'switch') {
     return { ...view, active: event.to };
   }
+  if (event.type === 'effect') {
+    // 状态效果的伤害、回复（B6a）：在该侧在场的那只上加减；只有文字的不改体力
+    const delta = (event.healed ?? 0) - (event.damage ?? 0);
+    if (delta === 0) {
+      return view;
+    }
+    if (event.side === 'player') {
+      const { active } = view;
+      return {
+        ...view,
+        player: view.player.map((hp, index) => (index === active ? Math.max(0, hp + delta) : hp)),
+      };
+    }
+    return { ...view, wild: Math.max(0, view.wild + delta) };
+  }
   if (event.type !== 'move') {
     return view;
   }
@@ -50,4 +66,21 @@ export function hpAfterEvent(view: HpView, event: BattleEvent): HpView {
 /** 能不能换人：队伍里除了在场的，还有没倒下的。 */
 export function canSwitch(state: BattleState): boolean {
   return state.player.some((fighter, index) => index !== state.active && fighter.hp > 0);
+}
+
+/**
+ * 工牌上的状态小标签（B6a）：减速带剩余回合数，动不了和技能失效不带数字。
+ * 放在这里而不是工牌组件里，让组件只管显示字符串。
+ */
+export function statusTags(statuses: readonly Status[]): string[] {
+  return statuses.map((status) => {
+    switch (status.kind) {
+      case 'slow':
+        return `减速 ${status.turns}`;
+      case 'stun':
+        return '动不了';
+      case 'nullify':
+        return '技能失效';
+    }
+  });
 }

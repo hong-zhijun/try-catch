@@ -32,4 +32,12 @@ export const battleConfig = {
   expYield: { debug: 50, info: 60, warn: 75, error: 100, fatal: 150 },
   /** 经验公式里野生等级的除数。 */
   expLevelDivisor: 7,
+  /** 状态效果和被动的数值（B6a，05 文档 D40）。挂上的回合数写在技能或被动自己身上。 */
+  mechanics: {
+    /** 减速：速度乘这个数（比先后手时用）。 */
+    slowMultiplier: 0.5,
+    /** 002 缺陷甲的「技能失效」挂上后的回合数。文档只写了「有概率」，持续多久未定；用掉即移除。 */
+    // TODO(规则待定): 002 挂上的 nullify 持续回合数文档没写，先取 1 回合（用掉即移除，没用掉就到回合结束）。
+    nullifyTurns: 1,
+  },
 } as const;

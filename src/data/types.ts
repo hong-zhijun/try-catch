@@ -50,7 +50,27 @@ export interface CreatureDef {
   mechanicNote?: string; // 02 文档「特殊机制」原文，没有则省略
   /** 头顶位置，相对 512×512 画布的比例（0–1）；alpha 阶段的锥桶按它摆放（03 文档 4.6）。没标注时用默认值。 */
   head?: { x: number; y: number };
+  /** 被动（B6a）：写在精灵配置上，战斗逻辑只看 kind，不看编号。 */
+  passives?: Passive[];
 }
+
+/** 战斗中的状态效果（B6a）。 */
+export type StatusKind = 'slow' | 'stun' | 'nullify';
+/** 挂在战斗中精灵身上的一个状态。turns：还剩几回合，每回合结束 −1，到 0 移除。 */
+export interface Status {
+  kind: StatusKind;
+  turns: number;
+}
+
+/** 被动（B6a 的 7 种，B6b 再追加）。 */
+export type Passive =
+  | { kind: 'nullify-on-hit'; chance: number } // 002：命中造成伤害后，有 chance 概率给对方挂 nullify
+  | { kind: 'enter-slow-all'; turns: number } // 003：上场时双方在场精灵都挂 slow
+  | { kind: 'enter-chaos'; min: number; max: number } // 033：上场时双方各受 [min,max] × 最大体力 的随机伤害
+  | { kind: 'time-heal-team'; window: TimeWindow; ratio: number } // 028：战斗时间在窗口内，每回合结束己方全队（没倒下的）回复 最大体力 × ratio
+  | { kind: 'time-atk'; window: TimeWindow; multiplier: number } // 029：战斗时间在窗口内，攻击 × multiplier
+  | { kind: 'reflect-status' } // 032：别人要给它挂状态时，改为挂到对方身上
+  | { kind: 'team-immune' }; // 034：只要它在队伍里且没倒下，己方全队不会被挂上任何状态
 
 /** 四项基础值。 */
 export interface BaseStats {
@@ -60,11 +80,12 @@ export interface BaseStats {
   spd: number;
 }
 
-/** 技能的附加效果（核心阶段只有这三种；B6 会扩展，所以写成联合类型）。 */
+/** 技能的附加效果（B6 扩展：B6a 加了 status，B6b 再追加）。 */
 export type SkillEffect =
   | { kind: 'spare' } // 手下留情：最多把对手打到剩 1 点体力
   | { kind: 'drain'; ratio: number } // 回复自己「造成伤害 × ratio」的体力
-  | { kind: 'heal'; ratio: number }; // 回复自己「最大体力 × ratio」的体力，不造成伤害
+  | { kind: 'heal'; ratio: number } // 回复自己「最大体力 × ratio」的体力，不造成伤害
+  | { kind: 'status'; status: StatusKind; turns: number; chance: number }; // 命中后按 chance 给对方挂状态
 
 export interface SkillDef {
   id: string; // kebab-case，例如 'bug-typo'

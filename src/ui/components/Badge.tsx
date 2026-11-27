@@ -14,13 +14,15 @@ export interface BadgeProps {
   caughtIds?: readonly string[];
   /** 战斗中的野生方：工牌最下面显示体力条。 */
   hp?: { hp: number; max: number };
+  /** 战斗中挂着的状态（B6a）：体力条下面的小标签，文字由界面给。 */
+  statusTags?: readonly string[];
 }
 
 /**
- * 遭遇时的工牌：红色挂绳条、名称、编号和版本号、族群标签、稀有度章；战斗中还有体力条。
+ * 遭遇时的工牌：红色挂绳条、名称、编号和版本号、族群标签、稀有度章；战斗中还有体力条和状态标签。
  * 电脑端叠在画面左上，手机端放在画面下方，由 CSS 的断点处理。
  */
-export function Badge({ encounter, caughtIds = [], hp }: BadgeProps) {
+export function Badge({ encounter, caughtIds = [], hp, statusTags = [] }: BadgeProps) {
   const creature = findCreature(encounter.creatureId);
   const info = displayInfo(encounter, caughtIds);
   const name = isHidden(encounter) ? '？？？' : info.name;
@@ -43,6 +45,15 @@ export function Badge({ encounter, caughtIds = [], hp }: BadgeProps) {
           <RarityStamp rarity={info.unknown ? 'debug' : creature.rarity} text={info.rarityText} />
         </div>
         {hp && <HpBar hp={hp.hp} max={hp.max} />}
+        {statusTags.length > 0 && (
+          <div className={styles.status}>
+            {statusTags.map((tag) => (
+              <span key={tag} className={styles.tag}>
+                {tag}
+              </span>
+            ))}
+          </div>
+        )}
       </div>
     </div>
   );

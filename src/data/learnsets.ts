@@ -68,6 +68,9 @@ const extras: Record<string, LearnEntry[]> = {
     { level: 40, skill: 'life-sugar-high' },
   ],
   // 冗长豆一系专属技能
+  // 打印魔王：卡纸（B6a）；便利贴雀：粘住（B6a）
+  '022': [{ level: 32, skill: 'office-paper-jam' }],
+  '025': [{ level: 5, skill: 'office-sticky-trap' }],
   '015': [{ level: 12, skill: 'stack-abstract-factory' }],
   '016': [
     { level: 12, skill: 'stack-abstract-factory' },

@@ -14,13 +14,15 @@ export interface FighterBadgeProps {
   /** 我方个体的发布阶段（B5）：版本号带后缀。 */
   stage: StageId;
   hp: { hp: number; max: number };
+  /** 挂着的状态（B6a）：体力条下面的小标签，文字由界面给。 */
+  statusTags?: readonly string[];
 }
 
 /**
- * 我方在场精灵的工牌（B3）：外观和 Badge 一致，内容是名称、编号和版本号、族群标签、体力条，不显示稀有度章。
+ * 我方在场精灵的工牌（B3）：外观和 Badge 一致，内容是名称、编号和版本号、族群标签、体力条和状态标签，不显示稀有度章。
  * 版本号带阶段后缀（B5）。电脑端叠在画面右下角、倾斜方向和野生工牌相反；手机端放在野生工牌后面，不倾斜。
  */
-export function FighterBadge({ creatureId, level, stage, hp }: FighterBadgeProps) {
+export function FighterBadge({ creatureId, level, stage, hp, statusTags = [] }: FighterBadgeProps) {
   const creature = findCreature(creatureId);
 
   return (
@@ -39,6 +41,15 @@ export function FighterBadge({ creatureId, level, stage, hp }: FighterBadgeProps
           <FamilyLabel family={creature.family} />
         </div>
         <HpBar hp={hp.hp} max={hp.max} />
+        {statusTags.length > 0 && (
+          <div className={badgeStyles.status}>
+            {statusTags.map((tag) => (
+              <span key={tag} className={badgeStyles.tag}>
+                {tag}
+              </span>
+            ))}
+          </div>
+        )}
       </div>
     </div>
   );

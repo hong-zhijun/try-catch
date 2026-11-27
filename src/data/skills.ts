@@ -80,6 +80,23 @@ export const skills: SkillDef[] = [
   { id: 'office-stamp', name: '盖章驳回', family: 'office', power: 70, accuracy: 95 },
   { id: 'office-share-screen', name: '共享一下屏幕', family: 'office', power: 90, accuracy: 85 },
   { id: 'office-reply-all', name: '全员回复', family: 'office', power: 120, accuracy: 70 },
+  // 办公物件系的状态技能（B6a）：不算在「每族群 5 个」里，只出现在 022、025 的学习表里
+  {
+    id: 'office-paper-jam',
+    name: '卡纸',
+    family: 'office',
+    power: 40,
+    accuracy: 90,
+    effects: [{ kind: 'status', status: 'stun', turns: 1, chance: 1 }],
+  },
+  {
+    id: 'office-sticky-trap',
+    name: '粘住',
+    family: 'office',
+    power: 30,
+    accuracy: 100,
+    effects: [{ kind: 'status', status: 'slow', turns: 3, chance: 1 }],
+  },
 
   // 续命系
   { id: 'life-splash', name: '咖啡飞溅', family: 'life', power: 40, accuracy: 100 },

@@ -3,6 +3,7 @@ import type Phaser from 'phaser';
 import {
   captureZoneWidth,
   chooseNext,
+  openBattle,
   resolveTurn,
   startBattle,
   type BattleEvent,
@@ -45,7 +46,13 @@ import { navigate } from '../router';
 import { familyColor } from '../theme';
 import { BattleControls } from './encounter/BattleControls';
 import { formatBattleEvent, formatGrowth, type BattleNames } from './encounter/battle-log';
-import { canSwitch, hpAfterEvent, hpViewOf, type HpView } from './encounter/battle-view';
+import {
+  canSwitch,
+  hpAfterEvent,
+  hpViewOf,
+  statusTags,
+  type HpView,
+} from './encounter/battle-view';
 import { EvolutionDialog } from './encounter/EvolutionDialog';
 import { SwitchDialog, type SwitchMember } from './encounter/SwitchDialog';
 import styles from './EncounterPage.module.css';
@@ -454,14 +461,21 @@ export function EncounterPage({ location }: EncounterPageProps) {
     if (team.length === 0) {
       return;
     }
-    const state = startBattle(
+    const started = startBattle(
       team,
-      { creatureId: encounter.creatureId, level: encounter.level },
+      {
+        creatureId: encounter.creatureId,
+        level: encounter.level,
+        name: wildOf(encounter.creatureId).name,
+      },
       encounter.attemptsLeft,
+      gameStore.getState().now,
     );
+    // 上场效果（减速、随机伤害）在开战时结算：先在画面上播出来，播完才能出招
+    const { state, events } = openBattle(started, rng);
     beginBattle(location);
-    updateBattle(state);
-    setHpView(hpViewOf(state));
+    updateBattle(started);
+    setHpView(hpViewOf(started));
     setBattleLog([`派出了 ${findCreature(team[0].creatureId).name}`]);
     setMode('battle');
     busyStart();
@@ -469,7 +483,7 @@ export function EncounterPage({ location }: EncounterPageProps) {
     void (async () => {
       await perform((scene) => scene.enterBattle(playerOf(lead.uid, lead.creatureId)));
       if (aliveRef.current) {
-        busyEnd('ready');
+        await playEvents(started, state, events);
       }
     })();
   };
@@ -551,7 +565,7 @@ export function EncounterPage({ location }: EncounterPageProps) {
       return;
     }
     if (current.needSwitch) {
-      const { state, events } = chooseNext(current, index);
+      const { state, events } = chooseNext(current, index, rng);
       busyStart();
       void playEvents(current, state, events);
       return;
@@ -616,6 +630,14 @@ export function EncounterPage({ location }: EncounterPageProps) {
           break;
         case 'faint':
           await perform((scene) => scene.playFaint(event.side));
+          break;
+        case 'effect':
+          // 有数字的效果在该侧飘数字并闪白；只有文字的只写日志（reveal 已经写过）
+          if (event.damage !== undefined || event.healed !== undefined) {
+            await perform((scene) =>
+              scene.playEffect(event.side, { damage: event.damage, healed: event.healed }),
+            );
+          }
           break;
         case 'capture': {
           const captured = names.wild;
@@ -754,6 +776,7 @@ export function EncounterPage({ location }: EncounterPageProps) {
             encounter={encounter}
             caughtIds={caughtIds}
             hp={view === null ? undefined : { hp: view.hp.wild, max: view.state.wild.stats.hp }}
+            statusTags={view === null ? undefined : statusTags(view.state.wild.statuses)}
           />
           {view !== null && activeFighter !== null && (
             <FighterBadge
@@ -761,6 +784,7 @@ export function EncounterPage({ location }: EncounterPageProps) {
               level={activeFighter.level}
               stage={stageOf(activeFighter.uid)}
               hp={{ hp: view.hp.player[view.hp.active], max: activeFighter.stats.hp }}
+              statusTags={statusTags(activeFighter.statuses)}
             />
           )}
         </div>

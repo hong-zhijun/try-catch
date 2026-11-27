@@ -26,6 +26,9 @@ export function formatBattleEvent(event: BattleEvent, names: BattleNames): strin
       return formatMove(event, event.side === 'player' ? names.player : names.wild);
     case 'faint':
       return `${event.side === 'player' ? names.player : names.wild} 倒下了`;
+    case 'effect':
+      // 状态、被动的文案由引擎拼好（B6a），这里原样写
+      return event.text;
     case 'end':
       return endLine(event.result, names.wild);
   }

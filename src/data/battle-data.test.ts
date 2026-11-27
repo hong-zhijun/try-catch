@@ -45,6 +45,9 @@ const expectedTotals: Record<string, number> = {
 
 /** 冗长豆一系的专属技能（B1 第 2 节），不算在「每族群 5 个」里。 */
 const EXCLUSIVE = ['stack-abstract-factory', 'stack-enterprise-bus'];
+/** 办公物件系的状态技能（B6a），同样不算在「每族群 5 个」里，只出现在 022、025 的学习表里。 */
+const STATUS_SKILLS = ['office-paper-jam', 'office-sticky-trap'];
+const EXTRA = [...EXCLUSIVE, ...STATUS_SKILLS];
 const FAMILIES: FamilyId[] = ['bug', 'stack', 'office', 'life', 'mystic'];
 
 function total(s: BaseStats): number {
@@ -83,19 +86,30 @@ describe('基础值', () => {
 });
 
 describe('技能表', () => {
-  it('共 31 个，id 唯一', () => {
-    expect(skills).toHaveLength(31);
-    expect(new Set(skills.map((s) => s.id)).size).toBe(31);
+  it('共 33 个，id 唯一', () => {
+    expect(skills).toHaveLength(33);
+    expect(new Set(skills.map((s) => s.id)).size).toBe(33);
   });
 
-  it('通用 4 个；每个族群 5 个非专属技能；专属 2 个都在技术栈系', () => {
+  it('通用 4 个；每个族群 5 个模板技能；专属 2 个都在技术栈系；状态技能 2 个都在办公物件系', () => {
     expect(skills.filter((s) => s.family === null)).toHaveLength(4);
     for (const f of FAMILIES) {
-      const own = skills.filter((s) => s.family === f && !EXCLUSIVE.includes(s.id));
+      const own = skills.filter((s) => s.family === f && !EXTRA.includes(s.id));
       expect(own, f).toHaveLength(5);
     }
     const exclusive = skills.filter((s) => EXCLUSIVE.includes(s.id));
     expect(exclusive.map((s) => s.family)).toEqual(['stack', 'stack']);
+    const status = skills.filter((s) => STATUS_SKILLS.includes(s.id));
+    expect(status.map((s) => s.family)).toEqual(['office', 'office']);
+  });
+
+  it('卡纸只在 022 的学习表里（Lv.32 学会），粘住只在 025 的学习表里（Lv.5 学会）', () => {
+    const ownersOf = (id: string) =>
+      creatures.filter((c) => learnsetOf(c.id).some((e) => e.skill === id)).map((c) => c.id);
+    expect(ownersOf('office-paper-jam')).toEqual(['022']);
+    expect(ownersOf('office-sticky-trap')).toEqual(['025']);
+    expect(learnsetOf('022').find((e) => e.skill === 'office-paper-jam')?.level).toBe(32);
+    expect(learnsetOf('025').find((e) => e.skill === 'office-sticky-trap')?.level).toBe(5);
   });
 
   it('命中在 1–100，威力不小于 0，威力为 0 的技能必须带 heal 效果', () => {
