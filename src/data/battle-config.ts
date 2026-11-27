@@ -1,0 +1,33 @@
+import type { FamilyId } from './types';
+
+/**
+ * 战斗与成长参数（B1 第 5 节，数值照任务说明录入）。
+ * 逻辑里只读这里，不写死数字。
+ */
+export const battleConfig = {
+  /** 等级上限（D21）。升阶的阶段上限 B5 再加。 */
+  maxLevel: 60,
+  /** 族群克制：攻击方 → 被克制方（01 文档 3.3）。 */
+  strongAgainst: {
+    life: 'bug',
+    bug: 'stack',
+    stack: 'office',
+    office: 'mystic',
+    mystic: 'life',
+  } satisfies Record<FamilyId, FamilyId>,
+  /** 克制倍率；反方向（被克制方打克制方）用 weak。 */
+  effectiveness: { strong: 1.5, weak: 0.67 },
+  /** 伤害随机浮动区间（D15）。 */
+  damageRandom: [0.85, 1.0],
+  /** 暴击率和倍率（D15）。 */
+  critChance: 1 / 16,
+  critMultiplier: 1.5,
+  /** 一场战斗的回合上限（D10）。 */
+  maxTurns: 30,
+  /** 出战最多带几个技能（D17）。 */
+  loadoutSize: 4,
+  /** 每打倒一只野生精灵的经验基数，按它的稀有度（D19、D20）。 */
+  expYield: { debug: 50, info: 60, warn: 75, error: 100, fatal: 150 },
+  /** 经验公式里野生等级的除数。 */
+  expLevelDivisor: 7,
+} as const;

@@ -45,3 +45,32 @@ export interface CreatureDef {
   special?: SpecialId;
   mechanicNote?: string; // 02 文档「特殊机制」原文，没有则省略
 }
+
+/** 四项基础值。 */
+export interface BaseStats {
+  hp: number;
+  atk: number;
+  def: number;
+  spd: number;
+}
+
+/** 技能的附加效果（核心阶段只有这三种；B6 会扩展，所以写成联合类型）。 */
+export type SkillEffect =
+  | { kind: 'spare' } // 手下留情：最多把对手打到剩 1 点体力
+  | { kind: 'drain'; ratio: number } // 回复自己「造成伤害 × ratio」的体力
+  | { kind: 'heal'; ratio: number }; // 回复自己「最大体力 × ratio」的体力，不造成伤害
+
+export interface SkillDef {
+  id: string; // kebab-case，例如 'bug-typo'
+  name: string; // 界面显示的名字
+  family: FamilyId | null; // null 表示通用技能，不吃族群克制
+  power: number; // 威力；0 表示不造成伤害
+  accuracy: number; // 命中率，百分数 1–100
+  effects?: SkillEffect[];
+}
+
+/** 学习表的一行：到这个等级学会这个技能。 */
+export interface LearnEntry {
+  level: number;
+  skill: string; // SkillDef.id
+}

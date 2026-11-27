@@ -1,0 +1,89 @@
+import { creatures } from './creatures';
+import type { FamilyId, LearnEntry } from './types';
+
+/**
+ * 族群模板（B1 第 4 节，照表生成）：每只精灵默认按自己族群的模板学技能。
+ * 通用技能的位置固定；t1–t5 由各族群传入，是该族群在 skills.ts 里的前 5 个非专属技能（按表中顺序）。
+ */
+function template(t: readonly [string, string, string, string, string]): LearnEntry[] {
+  const [t1, t2, t3, t4, t5] = t;
+  return [
+    { level: 1, skill: 'common-poke' },
+    { level: 1, skill: t1 },
+    { level: 5, skill: 'common-spare' },
+    { level: 9, skill: t2 },
+    { level: 14, skill: 'common-slack' },
+    { level: 20, skill: t3 },
+    { level: 26, skill: 'common-blame' },
+    { level: 33, skill: t4 },
+    { level: 45, skill: t5 },
+  ];
+}
+
+export const familyTemplate: Record<FamilyId, LearnEntry[]> = {
+  bug: template([
+    'bug-typo',
+    'bug-memory-leak',
+    'bug-null-ref',
+    'bug-stack-overflow',
+    'bug-blue-screen',
+  ]),
+  stack: template([
+    'stack-hello-world',
+    'stack-refactor',
+    'stack-type-check',
+    'stack-dependency-hell',
+    'stack-rewrite-in-rust',
+  ]),
+  office: template([
+    'office-paper-cut',
+    'office-sticky-note',
+    'office-stamp',
+    'office-share-screen',
+    'office-reply-all',
+  ]),
+  life: template([
+    'life-splash',
+    'life-straw',
+    'life-sugar-high',
+    'life-energy-drink',
+    'life-all-nighter',
+  ]),
+  mystic: template([
+    'mystic-restart',
+    'mystic-legacy-curse',
+    'mystic-incense',
+    'mystic-friday-deploy',
+    'mystic-schrodinger',
+  ]),
+};
+
+/** 额外条目：加在族群模板之后，同一等级的按表中顺序。 */
+const extras: Record<string, LearnEntry[]> = {
+  // 缩进巨蟒：能学的技能最多，额外学会其他 4 个族群各 1 个技能（D46）
+  '012': [
+    { level: 16, skill: 'office-stamp' },
+    { level: 22, skill: 'bug-null-ref' },
+    { level: 28, skill: 'mystic-legacy-curse' },
+    { level: 38, skill: 'life-sugar-high' },
+  ],
+  // 冗长豆一系专属技能
+  '015': [{ level: 12, skill: 'stack-abstract-factory' }],
+  '016': [
+    { level: 12, skill: 'stack-abstract-factory' },
+    { level: 36, skill: 'stack-enterprise-bus' },
+  ],
+};
+
+/**
+ * 某只精灵的完整学习表：模板 + 额外条目，按等级升序（等级相同保持原顺序）。
+ * 只读配置，族群从 creatures 里按编号查。
+ */
+export function learnsetOf(creatureId: string): LearnEntry[] {
+  const c = creatures.find((x) => x.id === creatureId);
+  if (!c) throw new Error(`找不到精灵 ${creatureId}`);
+  // Array.prototype.sort 是稳定排序，同一等级保持「模板在前、额外条目在后」的顺序
+  return [...familyTemplate[c.family], ...(extras[creatureId] ?? [])].sort(
+    (a, b) => a.level - b.level,
+  );
+}
