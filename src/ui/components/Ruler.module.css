@@ -1,0 +1,63 @@
+/* 样张 .ruler / .ruler-meta，手机端尺子高 64px */
+.ruler {
+  position: relative;
+  height: 56px;
+  background: var(--c-ruler);
+  border: 1.5px solid var(--c-ruler-edge);
+  border-radius: var(--radius-ruler);
+  cursor: pointer;
+  touch-action: manipulation;
+  background-image:
+    repeating-linear-gradient(90deg, var(--c-ruler-tick) 0 1px, transparent 1px 10px),
+    repeating-linear-gradient(90deg, var(--c-ruler-tick) 0 1px, transparent 1px 50px);
+  background-size: 100% 10px, 100% 18px;
+  background-repeat: no-repeat;
+}
+.ruler[aria-disabled='true'] {
+  cursor: default;
+}
+/* 判定区：像荧光笔涂的一道 */
+.hl {
+  position: absolute;
+  top: 20px;
+  height: 22px;
+  border-radius: var(--radius-hl);
+  mix-blend-mode: multiply;
+  opacity: 0.55;
+}
+/* 指针：3px 红笔，下端带三角笔尖 */
+.nib {
+  position: absolute;
+  left: 0;
+  top: -10px;
+  bottom: -10px;
+  width: 3px;
+  background: var(--c-seal);
+}
+.nib::after {
+  content: '';
+  position: absolute;
+  bottom: -8px;
+  left: -5px;
+  border: 6px solid transparent;
+  border-top: 9px solid var(--c-seal);
+}
+.meta {
+  display: flex;
+  justify-content: space-between;
+  margin-top: 16px;
+  font-size: var(--fs-sm);
+  color: var(--c-ink-2);
+}
+.tries {
+  font-family: var(--font-hand);
+  color: var(--c-pen);
+  font-size: var(--fs-18);
+  letter-spacing: 0.1em;
+}
+
+@media (max-width: 768px) {
+  .ruler {
+    height: 64px;
+  }
+}

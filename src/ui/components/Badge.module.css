@@ -1,0 +1,57 @@
+/* 样张 .badge：工牌。手机端移到画面下方、不倾斜 */
+.badge {
+  position: absolute;
+  left: 22px;
+  top: 22px;
+  width: 230px;
+  background: var(--c-sheet);
+  border-radius: var(--radius-badge);
+  box-shadow: var(--shadow-paper);
+  transform: rotate(-1.5deg);
+  overflow: hidden;
+}
+.band {
+  height: 22px;
+  background: var(--c-seal);
+  display: flex;
+  justify-content: center;
+  align-items: center;
+}
+.band i {
+  width: 38px;
+  height: 7px;
+  border-radius: var(--radius-slot);
+  background: var(--c-paper);
+  box-shadow: var(--shadow-slot);
+}
+.bd {
+  padding: 10px 14px 12px;
+}
+.nm {
+  font-family: var(--font-title);
+  font-weight: 900;
+  font-size: var(--fs-lg);
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+}
+.no {
+  font-size: var(--fs-sm);
+  font-weight: 400;
+  color: var(--c-ink-2);
+}
+.tags {
+  display: flex;
+  gap: 10px;
+  align-items: center;
+  margin-top: 6px;
+}
+
+@media (max-width: 768px) {
+  .badge {
+    position: static;
+    width: auto;
+    transform: none;
+    margin-top: 14px;
+  }
+}

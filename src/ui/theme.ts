@@ -109,6 +109,19 @@ export const theme = {
   '--c-term-warn': '#D29922', // 调试面板：警告操作
   '--sz-row': '56px', // 手机底部导航和地点登记表的行高
   '--sz-dbg': '360px', // 调试面板宽度
+
+  // 遭遇与捕捉：画面、尺子、工牌，以及 Phaser 画布里的字号
+  '--c-ruler': '#FBFAF4', // 尺面
+  '--c-ruler-edge': '#9AA0A6', // 尺子边框
+  '--c-ruler-tick': '#555555', // 刻度
+  '--c-scene-sky': '#F4F7F8', // 画面上半部分的底色
+  '--c-scene-floor': '#E6ECEE', // 画面下半部分的地面
+  '--radius-badge': '8px', // 工牌
+  '--radius-ruler': '4px', // 尺子
+  '--radius-slot': '6px', // 工牌挂绳上的卡扣
+  '--radius-hl': '3px 8px 4px 9px', // 尺子上的判定区
+  '--shadow-slot': 'inset 0 1px 2px rgba(0,0,0,.35)', // 卡扣的凹槽
+  '--fs-120': '120px', // 捕捉演出里的括号
 } as const;
 
 /** 占位图脚本用的颜色（样张里没有对应变量，不写入 :root）。 */

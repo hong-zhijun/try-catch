@@ -5,6 +5,7 @@ import { locations } from '@/data/locations';
 import { rarities } from '@/data/rarities';
 import type { CreatureDef } from '@/data/types';
 import { PhaserHost } from '@/game/PhaserHost';
+import { DemoScene } from '@/game/scenes/DemoScene';
 import { Button } from '@/ui/components/Button';
 import { Check } from '@/ui/components/Check';
 import { FamilyLabel } from '@/ui/components/FamilyLabel';
@@ -270,7 +271,7 @@ export function AssetsPage() {
         </Button>
         <span className="muted">{phaserOn ? '当前：已挂载' : '当前：已卸载'}</span>
       </div>
-      {phaserOn ? <PhaserHost /> : <div className={styles.phaserOff}>Phaser 画布已卸载</div>}
+      {phaserOn ? <PhaserHost scene={DemoScene} /> : <div className={styles.phaserOff}>Phaser 画布已卸载</div>}
     </main>
   );
 }

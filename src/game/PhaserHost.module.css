@@ -1,2 +1,2 @@
-/* Phaser 画布的容器，按 16:9 留出位置，画布在里面 FIT 缩放 */
-.host { width: 100%; aspect-ratio: 16 / 9; background: var(--c-sheet); overflow: hidden; }
+/* Phaser 画布的容器。在按 16:9 留位的容器里铺满，画布在里面 FIT 缩放 */
+.host { width: 100%; height: 100%; aspect-ratio: 16 / 9; background: var(--c-sheet); overflow: hidden; }

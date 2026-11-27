@@ -151,6 +151,15 @@ export function endEncounter(
   };
 }
 
+/** 用新的遭遇替换该地点的遭遇（捕捉失败后剩余次数变化）。 */
+export function replaceEncounter(
+  world: WorldState,
+  location: LocationId,
+  encounter: Encounter,
+): WorldState {
+  return withLocation(world, location, { ...world.locations[location], encounter });
+}
+
 /** 调试用：直接用指定精灵替换该地点的遭遇，不检查出没。 */
 export function forceSpawn(
   world: WorldState,
