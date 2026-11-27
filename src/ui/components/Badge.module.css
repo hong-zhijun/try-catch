@@ -1,21 +1,37 @@
-/* 样张 .badge：工牌。手机端移到画面下方、不倾斜 */
+/*
+ * 样张 .badge：工牌。手机端移到画面下方、不倾斜。
+ * 倾斜只作用在纸（::before 画的底和红色挂绳条）上，文字保持水平：
+ * 整块旋转时文字在 100% 缩放的屏幕上会发虚。
+ */
 .badge {
+  --badge-tilt: -1.5deg;
+  --badge-band-h: 22px;
   position: absolute;
   left: 22px;
   top: 22px;
   width: 230px;
-  background: var(--c-sheet);
+  isolation: isolate;
+}
+.badge::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  /* 红白交界留 1px 过渡：硬边转了角度会出锯齿 */
+  background: linear-gradient(
+    var(--c-seal) 0 calc(var(--badge-band-h) - 0.5px),
+    var(--c-sheet) calc(var(--badge-band-h) + 0.5px)
+  );
   border-radius: var(--radius-badge);
   box-shadow: var(--shadow-paper);
-  transform: rotate(-1.5deg);
-  overflow: hidden;
+  transform: rotate(var(--badge-tilt));
 }
 .band {
-  height: 22px;
-  background: var(--c-seal);
+  height: var(--badge-band-h);
   display: flex;
   justify-content: center;
   align-items: center;
+  transform: rotate(var(--badge-tilt));
 }
 .band i {
   width: 38px;
@@ -49,9 +65,11 @@
 
 @media (max-width: 768px) {
   .badge {
-    position: static;
+    --badge-tilt: 0deg;
+    position: relative;
+    left: auto;
+    top: auto;
     width: auto;
-    transform: none;
     margin-top: 14px;
   }
 }
