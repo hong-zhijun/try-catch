@@ -15,6 +15,8 @@ export interface FileCardProps {
   /** caught 已抓到，seen 遇到未抓（剪影），unseen 未遇到。 */
   status: FileStatus;
   shiny?: boolean;
+  /** 图鉴记录的最高阶段是 LTS（B5）：档案袋加金边。 */
+  lts?: boolean;
   onClick?: () => void;
 }
 
@@ -22,12 +24,13 @@ export interface FileCardProps {
  * 图鉴档案卡：牛皮纸档案袋、编号标签、信纸横线白卡。
  * 立绘（或问号、虚线圆）放在同一个正方形格子里，所有卡片的立绘一样大，名字和标签位置固定。
  */
-export function FileCard({ creature, status, shiny = false, onClick }: FileCardProps) {
+export function FileCard({ creature, status, shiny = false, lts = false, onClick }: FileCardProps) {
   // 空指针抓到之前显示为 null，不显示名称和稀有度。
   // TODO(规则待定): 「遇到未抓」的空指针是否也显示为 null，文档只写了「抓到之前」，这里按是处理。
   const hidden = creature.special === 'null-pointer' && status !== 'caught';
   const layout = hidden ? 'null' : status === 'unseen' ? 'unseen' : 'normal';
   const fatal = layout === 'normal' && creature.rarity === 'fatal';
+  const gold = layout === 'normal' && status === 'caught' && lts;
   const interactive = onClick !== undefined;
 
   const onKeyDown = (e: KeyboardEvent<HTMLDivElement>) => {
@@ -46,6 +49,7 @@ export function FileCard({ creature, status, shiny = false, onClick }: FileCardP
         layout === 'unseen' && styles.unseen,
         layout === 'null' && styles.null,
         fatal && styles.fatal,
+        gold && styles.gold,
       )}
       role={interactive ? 'button' : undefined}
       tabIndex={interactive ? 0 : undefined}

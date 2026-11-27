@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { addCaught, newSave, type Individual, type SaveV2 } from '../core/save';
+import { addCaught, newSave, type Individual, type SaveV3 } from '../core/save';
 import { createRng } from '../core/rng';
 import { defaultLoadout } from '../core/stats';
 import { teamMembers } from './team';
@@ -24,7 +24,7 @@ function individual(uid: string, creatureId: string, level: number, loadout: str
 }
 
 /** 只替换收藏和队伍的存档（其余部分是新存档）。 */
-function saveWith(collection: Individual[], team: string[]): SaveV2 {
+function saveWith(collection: Individual[], team: string[]): SaveV3 {
   return { ...newSave(0, createRng(1)), collection, team };
 }
 
@@ -46,8 +46,20 @@ describe('teamMembers 队伍成员', () => {
     const save = saveWith([individual('a', '001', 10, picked)], ['a']);
 
     const [member] = teamMembers(save);
-    expect(member).toEqual({ uid: 'a', creatureId: '001', level: 10, skills: picked });
+    expect(member).toEqual({
+      uid: 'a',
+      creatureId: '001',
+      level: 10,
+      stage: 'alpha',
+      skills: picked,
+    });
     expect(member.skills).not.toEqual(defaultLoadout('001', 10));
+  });
+
+  it('阶段跟着个体走，属性倍率由它决定（B5）', () => {
+    const lts: Individual = { ...individual('a', '001', 60, ['common-poke']), stage: 'lts' };
+    const [member] = teamMembers(saveWith([lts], ['a']));
+    expect(member.stage).toBe('lts');
   });
 
   it('返回的技能数组是副本，改它不影响存档', () => {

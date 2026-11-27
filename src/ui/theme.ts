@@ -167,6 +167,18 @@ export const theme = {
   '--sz-team-art': '150px', // 队伍格子里的立绘宽度（再按体型缩放）
   '--sz-thumb': '56px', // 待命人员的缩略图
   '--sz-evo-art': '150px', // 进化窗口里的新旧立绘
+
+  // 发布阶段（B5）：履历表的合并分支弹窗
+  '--sz-merge-art': '128px', // 弹窗左边的下一阶段剪影（电脑端）
+  '--sz-merge-art-sm': '120px', // 同上，手机端
+  '--sz-merge-thumb': '44px', // 候选材料的缩略图
+  '--sz-merge-list': '300px', // 候选材料列表的高度上限（电脑端）
+  '--sz-merge-list-sm': '40vh', // 同上，手机端
+
+  // 发布阶段（B5）：立绘的滤镜和图鉴 LTS 档案袋的金边（阴影和滤镜一律从这里取）
+  '--fx-alpha': 'saturate(.75)', // alpha：颜色略微发灰
+  '--fx-rc': 'drop-shadow(0 0 1px var(--c-pen)) drop-shadow(0 0 1px var(--c-pen))', // rc：外圈细蓝笔描边
+  '--shadow-gold': '0 0 0 2px var(--c-manila-d), 0 0 10px var(--c-manila-d), var(--shadow-file)', // LTS 档案袋：2px 金边加轻微光晕
 } as const;
 
 /** 占位图脚本用的颜色（样张里没有对应变量，不写入 :root）。 */

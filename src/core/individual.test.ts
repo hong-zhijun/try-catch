@@ -94,4 +94,16 @@ describe('versionOf', () => {
     expect(versionOf(23)).toBe('v2.3');
     expect(versionOf(60)).toBe('v6.0');
   });
+
+  it('传了阶段就加后缀：alpha、beta、rc、LTS 有后缀，stable 没有（B5）', () => {
+    expect(versionOf(5, 'alpha')).toBe('v0.5-alpha');
+    expect(versionOf(23, 'beta')).toBe('v2.3-beta');
+    expect(versionOf(38, 'rc')).toBe('v3.8-rc');
+    expect(versionOf(46, 'stable')).toBe('v4.6');
+    expect(versionOf(60, 'lts')).toBe('v6.0-LTS');
+  });
+
+  it('不传阶段（野生精灵）不加后缀', () => {
+    expect(versionOf(23)).toBe('v2.3');
+  });
 });

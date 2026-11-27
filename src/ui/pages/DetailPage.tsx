@@ -1,7 +1,8 @@
-import { Fragment, useEffect } from 'react';
+import { Fragment, useEffect, useState } from 'react';
 import { dexStatus, evolutionChains } from '../../core/dex';
 import { formatEvolutionCondition, habitatText } from '../../core/describe';
 import { versionOf } from '../../core/individual';
+import { mergeCandidates, mergeCostOf } from '../../core/stage';
 import { findCreature } from '../../core/spawn';
 import { formatMonthDayTime } from '../../core/time';
 import { creatures } from '../../data/creatures';
@@ -11,13 +12,16 @@ import { indentLabels, scheduleLabels } from '../../data/traits';
 import type { CreatureDef } from '../../data/types';
 import { useGame } from '../../state/game-store';
 import type { Individual } from '../../core/save';
+import { Button } from '../components/Button';
 import { CreatureArt } from '../components/CreatureArt';
 import { Clip } from '../components/Clip';
 import { FamilyLabel } from '../components/FamilyLabel';
 import { Modal } from '../components/Modal';
 import { RarityStamp } from '../components/RarityStamp';
+import { StageStamp } from '../components/StageStamp';
 import { cx } from '../cx';
 import { navigate } from '../router';
+import { MergeDialog } from './detail/MergeDialog';
 import styles from './DetailPage.module.css';
 
 export interface DetailPageProps {
@@ -30,6 +34,8 @@ export interface DetailPageProps {
  */
 export function DetailPage({ id }: DetailPageProps) {
   const save = useGame((s) => s.save);
+  /** 正在合并分支的个体 uid；null 表示没有打开合并弹窗。 */
+  const [mergingUid, setMergingUid] = useState<string | null>(null);
   const creature = creatures.find((item) => item.id === id);
   const status = creature === undefined ? 'unseen' : dexStatus(save, creature.id);
 
@@ -52,6 +58,7 @@ export function DetailPage({ id }: DetailPageProps) {
   const hasShinyIndividual = owned.some((individual) => individual.shiny);
   const chain = evolutionChains().find((item) => item.includes(creature.id)) ?? [creature.id];
   const habitats = habitatText(creature);
+  const merging = owned.find((individual) => individual.uid === mergingUid);
 
   return (
     <Modal open size="wide" title="精灵履历表" onClose={() => navigate('/dex')}>
@@ -151,35 +158,81 @@ export function DetailPage({ id }: DetailPageProps) {
             <table>
               <thead>
                 <tr>
+                  <th />
                   <th>版本</th>
                   <th>缩进</th>
                   <th>作息</th>
                   <th>编辑器</th>
                   <th />
                   <th>捕获于</th>
+                  <th />
                 </tr>
               </thead>
               <tbody>
-                {owned.map((individual) => (
-                  <tr key={individual.uid}>
-                    <td className="num">{versionOf(individual.level)}</td>
-                    <td className={cx('hand', styles.trait)}>
-                      {indentLabels[individual.traits.indent]}
-                    </td>
-                    <td className={cx('hand', styles.trait)}>
-                      {scheduleLabels[individual.traits.schedule]}
-                    </td>
-                    <td className="num">{individual.traits.editor}</td>
-                    <td>{individual.shiny ? '✦' : ''}</td>
-                    <td className={cx('num', 'muted', styles.when)}>
-                      {caughtText(individual)}
-                    </td>
-                  </tr>
-                ))}
+                {owned.map((individual) => {
+                  // 合并分支（B5）：LTS 没有下一阶，不显示；候选不够时按钮不可用，写出还差几只
+                  const cost = mergeCostOf(individual);
+                  const missing =
+                    cost === null ? 0 : Math.max(0, cost - mergeCandidates(save, individual.uid).length);
+                  return (
+                    <tr key={individual.uid}>
+                      <td className={styles.thumbCell}>
+                        {/* 每只个体的小立绘：按阶段换图，alpha 有锥桶、颜色发灰（B5） */}
+                        <div className={styles.rowThumb}>
+                          <CreatureArt
+                            id={creature.id}
+                            size={creature.size}
+                            state="normal"
+                            shiny={individual.shiny}
+                            stage={individual.stage}
+                            scaleBySize={false}
+                          />
+                        </div>
+                      </td>
+                      <td className="num">
+                        <span className={styles.ver}>
+                          {versionOf(individual.level, individual.stage)}
+                          <StageStamp stage={individual.stage} />
+                        </span>
+                      </td>
+                      <td className={cx('hand', styles.trait)}>
+                        {indentLabels[individual.traits.indent]}
+                      </td>
+                      <td className={cx('hand', styles.trait)}>
+                        {scheduleLabels[individual.traits.schedule]}
+                      </td>
+                      <td className="num">{individual.traits.editor}</td>
+                      <td>{individual.shiny ? '✦' : ''}</td>
+                      <td className={cx('num', 'muted', styles.when)}>
+                        {caughtText(individual)}
+                      </td>
+                      <td className={styles.merge}>
+                        {cost !== null && (
+                          <Button
+                            size="sm"
+                            disabled={missing > 0}
+                            title={missing > 0 ? `还需要 ${missing} 只同种个体` : undefined}
+                            onClick={() => setMergingUid(individual.uid)}
+                          >
+                            合并分支
+                          </Button>
+                        )}
+                      </td>
+                    </tr>
+                  );
+                })}
               </tbody>
             </table>
           )}
         </div>
+
+        {merging !== undefined && (
+          <MergeDialog
+            key={merging.uid}
+            individual={merging}
+            onClose={() => setMergingUid(null)}
+          />
+        )}
       </div>
     </Modal>
   );

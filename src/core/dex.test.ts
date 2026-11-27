@@ -1,13 +1,13 @@
 import { describe, expect, it } from 'vitest';
 import { creatures } from '../data/creatures';
-import { dexStatus, evolutionChains, hasShiny } from './dex';
+import { dexStatus, evolutionChains, hasShiny, ltsCollected } from './dex';
 import { createRng } from './rng';
-import { newSave, type SaveV2 } from './save';
+import { newSave, type SaveV3 } from './save';
 
 const NOW = new Date(2026, 10, 26, 11, 20).getTime();
 
-function withDex(seen: string[], caught: string[]): SaveV2 {
-  return { ...newSave(NOW, createRng(1)), dex: { seen, caught } };
+function withDex(seen: string[], caught: string[]): SaveV3 {
+  return { ...newSave(NOW, createRng(1)), dex: { seen, caught, bestStage: {} } };
 }
 
 describe('dexStatus', () => {
@@ -19,11 +19,26 @@ describe('dexStatus', () => {
   });
 });
 
+describe('ltsCollected（B5：图鉴的 LTS 收集数）', () => {
+  it('只数最高阶段是 LTS 的种数，其他阶段不算', () => {
+    const save = withDex(['001', '002', '003'], ['001', '002', '003']);
+    const withStages: SaveV3 = {
+      ...save,
+      dex: {
+        ...save.dex,
+        bestStage: { '001': 'lts', '002': 'rc', '003': 'lts' },
+      },
+    };
+    expect(ltsCollected(withStages)).toBe(2);
+    expect(ltsCollected(save)).toBe(0);
+  });
+});
+
 describe('hasShiny', () => {
   it('只要有闪光个体就为真', () => {
     const save = newSave(NOW, createRng(2));
     expect(hasShiny(save, '001')).toBe(false);
-    const withShiny: SaveV2 = {
+    const withShiny: SaveV3 = {
       ...save,
       collection: [
         ...save.collection,

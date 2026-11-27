@@ -1,9 +1,33 @@
-/* 样张 .ph 的尺寸、剪影 .sil 和闪光 .shiny（立绘现在是图片，不再画占位圆） */
+/* 样张 .ph 的尺寸、剪影 .sil 和闪光 .shiny（立绘现在是图片，不再画占位圆）。
+   发布阶段（B5）的滤镜分两个变量：--fx-stage 是阶段特效，--fx-shiny 是闪光，都有时用空格连成一条 filter，互不覆盖。 */
+.frame { position: relative; margin: 0 auto; }
 .art {
-  display: block; height: auto; aspect-ratio: 1; margin: 0 auto; object-fit: contain; user-select: none;
+  position: relative; display: block; width: 100%; height: auto; aspect-ratio: 1; object-fit: contain; user-select: none;
+  filter: var(--fx-stage,) var(--fx-shiny,);
 }
+/* 剪影不加阶段特效（B5），排在 .art 后面，覆盖它的 filter */
 .sil { filter: brightness(0); opacity: .82; }
-.shiny { filter: hue-rotate(150deg) saturate(1.3); }
+.shiny { --fx-shiny: hue-rotate(150deg) saturate(1.3); }
+
+/* alpha：颜色略微发灰（滤镜见 theme.ts 的 --fx-alpha） */
+.alpha { --fx-stage: var(--fx-alpha); }
+/* rc：外圈细蓝笔描边（滤镜见 theme.ts 的 --fx-rc） */
+.rc { --fx-stage: var(--fx-rc); }
+/* stable：族群色描边加淡淡光晕，--fam 由组件按族群写在行内 */
+.stable {
+  --fx-stage: drop-shadow(0 0 1px var(--fam)) drop-shadow(0 0 1px var(--fam)) drop-shadow(0 0 8px color-mix(in srgb, var(--fam) 50%, transparent));
+}
+/* lts：脚下光环，立绘下方的扁椭圆，画在立绘后面 */
+.halo {
+  position: absolute; left: 14%; right: 14%; bottom: -4%; height: 16%; pointer-events: none;
+  border-radius: 50%; background: radial-gradient(ellipse at center, var(--c-manila) 0%, transparent 70%);
+}
+/* alpha：头顶的「施工中」锥桶，宽度约立绘的 22%，位置由组件按头顶位置写入 left / top，底边落在那一点上 */
+.cone {
+  position: absolute; z-index: 1; width: 22%; height: auto; aspect-ratio: 1; transform: translate(-50%, -100%);
+  pointer-events: none; user-select: none;
+}
+
 .missing {
   display: grid; place-items: center; aspect-ratio: 1; margin: 0 auto; box-sizing: border-box;
   border: 2px dashed var(--c-seal); color: var(--c-seal); font-family: var(--font-num); font-weight: 700; font-size: var(--fs-xs);

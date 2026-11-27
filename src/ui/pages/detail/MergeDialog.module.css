@@ -1,0 +1,32 @@
+/* 合并分支弹窗（B5）：电脑端左边是下一阶段的剪影，右边是候选材料；手机端上下排 */
+.pair {
+  display: grid; grid-template-columns: minmax(0, var(--sz-merge-art)) minmax(0, 1fr); gap: var(--sp-4); align-items: start;
+}
+.preview { text-align: center; }
+.previewArt { width: 100%; max-width: var(--sz-merge-art); margin: 0 auto; }
+.result {
+  margin: var(--sp-2) 0 0; font-family: var(--font-hand); font-size: var(--fs-sm); line-height: 1.6; color: var(--c-pen);
+}
+.materials { min-width: 0; }
+.need {
+  margin: 0 0 var(--sp-2); font-family: var(--font-title); font-weight: 700; font-size: var(--fs-sm); color: var(--c-ink-2);
+}
+.list {
+  margin: 0; padding: 0; list-style: none; max-height: var(--sz-merge-list); overflow: auto; background: var(--c-sheet);
+  border-top: 2px solid var(--c-ink); border-bottom: 1.5px solid var(--c-ink);
+}
+.row {
+  display: flex; align-items: center; gap: var(--sp-2); padding: var(--sp-2) var(--sp-3); border-bottom: 1px solid var(--c-line);
+}
+.row:last-child { border-bottom: 0; }
+.thumb { width: var(--sz-merge-thumb); flex: none; }
+.info { display: flex; flex: 1; flex-direction: column; gap: var(--sp-1); min-width: 0; }
+/* 版本号不换行；个体差异写小一号，放不下就换行 */
+.version { white-space: nowrap; font-size: var(--fs-sm); }
+.traits { font-family: var(--font-hand); font-size: var(--fs-xs); line-height: 1.5; color: var(--c-ink-2); overflow-wrap: anywhere; }
+
+@media (max-width: 768px) {
+  .pair { grid-template-columns: minmax(0, 1fr); }
+  .previewArt { max-width: var(--sz-merge-art-sm); }
+  .list { max-height: var(--sz-merge-list-sm); }
+}

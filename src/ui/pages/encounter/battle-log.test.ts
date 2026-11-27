@@ -134,6 +134,12 @@ describe('formatGrowth 成长行（B4）', () => {
     ]);
   });
 
+  it('我方个体升级时，版本号带阶段后缀（B5）；野生方不传阶段', () => {
+    expect(
+      formatGrowth(report({ expGained: 300, levelsGained: [12, 13] }), '警告虫', 'beta'),
+    ).toEqual(['警告虫 获得 300 经验，升到 v1.3-beta']);
+  });
+
   it('学会的技能每个一行，技能名带「」', () => {
     expect(
       formatGrowth(

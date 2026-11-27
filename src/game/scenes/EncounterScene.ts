@@ -4,8 +4,9 @@ import { findCreature, findCreatureBySpecial } from '../../core/spawn';
 import { localParts } from '../../core/time';
 import { locations } from '../../data/locations';
 import { sizeScale } from '../../data/sizes';
-import type { LocationId } from '../../data/types';
+import type { LocationId, StageId } from '../../data/types';
 import { gameClock } from '../../state/game-store';
+import { artCandidates, headOf } from '../../ui/stage-art';
 import { familyColor, theme, toPhaserColor } from '../../ui/theme';
 
 /** 遭遇画面的逻辑尺寸（16:9）。 */
@@ -26,10 +27,13 @@ export interface EncounterSceneData {
 /** 战斗里的一方：我方或野生方。 */
 export type BattleSide = 'player' | 'wild';
 
-/** 派上场的我方精灵。shiny 决定立绘要不要换色。 */
+/**
+ * 派上场的我方精灵。shiny 决定立绘要不要换色；stage 决定立绘文件（B5），alpha 还会在头顶加锥桶。
+ */
 export interface BattlePlayer {
   creatureId: string;
   shiny: boolean;
+  stage: StageId;
 }
 
 /** 一次出招在画面上要表现的内容（来自 move 事件）。 */
@@ -115,6 +119,10 @@ const FAINT_SINK_PX = 20;
 const FAINT_TEXT = 'Process exited with code 1';
 /** 换人时我方旧精灵淡出的时间。 */
 const SWITCH_OUT_MS = 200;
+/** alpha 的锥桶（B5）：宽度约我方精灵的 22%。 */
+const CONE_URL = '/assets/acc/cone.webp';
+const CONE_KEY = 'acc-cone';
+const CONE_WIDTH_RATIO = 0.22;
 /** 暴击时伤害数字换成的报错文案（03 文档 3.2）。 */
 const CRIT_TEXTS = [
   'NullPointerException',
@@ -138,6 +146,14 @@ interface Direction {
   y: number;
 }
 
+/**
+ * 立绘的贴图键。基础立绘和 preload 用的 creature-{编号} 一致，升阶立绘带后缀（creature-001-rc）。
+ */
+function artTextureKey(url: string): string {
+  const file = url.slice(url.lastIndexOf('/') + 1, -'.webp'.length);
+  return `creature-${file}`;
+}
+
 export class EncounterScene extends Phaser.Scene {
   private encounter: EncounterSceneData | null = null;
   /** preload 和 create 用同一个背景名，避免跨过 06:00 / 18:00 时取到没加载的图。 */
@@ -159,6 +175,9 @@ export class EncounterScene extends Phaser.Scene {
   private playerSize = 0;
   private playerBaseScale = 1;
   private playerIdle: Phaser.Tweens.Tween | null = null;
+  /** 我方精灵头顶的锥桶（只有 alpha 有），和它的头顶位置。 */
+  private playerCone: { sprite: Phaser.GameObjects.Image; head: { x: number; y: number } } | null =
+    null;
 
   constructor() {
     super({ key: 'encounter' });
@@ -845,6 +864,7 @@ export class EncounterScene extends Phaser.Scene {
     this.stopIdle('player');
     this.player?.destroy();
     this.player = null;
+    this.clearPlayerCone();
     await this.showPlayer(player);
   }
 
@@ -862,7 +882,40 @@ export class EncounterScene extends Phaser.Scene {
       old.destroy();
       this.player = null;
     }
+    this.clearPlayerCone();
     await this.showPlayer(player);
+  }
+
+  /**
+   * 锥桶跟着我方精灵走：动画会移动、缩放、淡入淡出精灵，所以每帧按它的位置、尺寸和透明度摆放（B5）。
+   * 锥桶的底边落在头顶位置（headOf）那一点上。
+   */
+  update(): void {
+    this.placePlayerCone();
+  }
+
+  /** 按我方精灵当前的位置、尺寸和透明度摆放锥桶；没有锥桶时什么也不做。 */
+  private placePlayerCone(): void {
+    const cone = this.playerCone;
+    const sprite = this.player;
+    if (cone === null || sprite === null) {
+      return;
+    }
+    const width = sprite.displayWidth;
+    const height = sprite.displayHeight;
+    const coneSize = width * CONE_WIDTH_RATIO;
+    cone.sprite.setDisplaySize(coneSize, coneSize);
+    cone.sprite.setPosition(
+      sprite.x - width / 2 + cone.head.x * width,
+      sprite.y - height / 2 + cone.head.y * height,
+    );
+    cone.sprite.setAlpha(sprite.alpha);
+  }
+
+  /** 去掉我方精灵头顶的锥桶（换人、重新上场时）。 */
+  private clearPlayerCone(): void {
+    this.playerCone?.sprite.destroy();
+    this.playerCone = null;
   }
 
   /**
@@ -954,10 +1007,14 @@ export class EncounterScene extends Phaser.Scene {
     });
   }
 
-  /** 我方精灵入场：先按需加载立绘，放在左下，播 400ms 入场。 */
+  /**
+   * 我方精灵入场：先按需加载立绘（按阶段挑文件），alpha 再加载锥桶，放在左下，播 400ms 入场。
+   * B7：阶段特效（描边、光晕、光环）本段不做，这里只换立绘和加锥桶。
+   */
   private async showPlayer(player: BattlePlayer): Promise<void> {
     const creature = findCreature(player.creatureId);
-    const key = await this.ensureTexture(player.creatureId, player.shiny);
+    const key = await this.ensureTexture(player.creatureId, player.stage, player.shiny);
+    const coneKey = player.stage === 'alpha' ? await this.ensureCone() : null;
     const size = this.scale.height * CREATURE_HEIGHT_RATIO * sizeScale[creature.size] * PLAYER_SCALE;
     this.playerHome.set(this.scale.width * PLAYER_X_RATIO, this.scale.height * PLAYER_Y_RATIO);
     this.playerSize = size;
@@ -968,6 +1025,14 @@ export class EncounterScene extends Phaser.Scene {
       .setAlpha(0);
     this.player = sprite;
     this.playerBaseScale = sprite.scaleX;
+    if (coneKey !== null) {
+      const cone = this.add
+        .image(0, 0, coneKey)
+        .setOrigin(0.5, 1)
+        .setDepth(11);
+      this.playerCone = { sprite: cone, head: headOf(creature) };
+      this.placePlayerCone();
+    }
     // 入场 400ms：和野生精灵一样，从 0.8 倍透明放大淡入
     sprite.setScale(this.playerBaseScale * 0.8);
     await this.tweenAsync({
@@ -982,19 +1047,39 @@ export class EncounterScene extends Phaser.Scene {
   }
 
   /**
-   * 按需加载立绘：没加载过就加载，加载结束（成功或失败）后返回贴图键；闪光返回换色后的贴图。
+   * 按需加载立绘：按 artCandidates 依次尝试，第一个加载成功的用；闪光返回换色后的贴图。
+   * 全部失败时返回最后一个候选的键（Phaser 会显示缺图占位）。
    * 战斗开始后才知道我方精灵，所以不能放在 preload 里。
    */
-  private async ensureTexture(creatureId: string, shiny: boolean): Promise<string> {
-    const key = `creature-${creatureId}`;
-    if (!this.textures.exists(key)) {
-      await new Promise<void>((resolve) => {
-        this.load.once(Phaser.Loader.Events.COMPLETE, () => resolve());
-        this.load.image(key, `/assets/creatures/${creatureId}.webp`);
-        this.load.start();
-      });
+  private async ensureTexture(creatureId: string, stage: StageId, shiny: boolean): Promise<string> {
+    let key = `creature-${creatureId}`;
+    for (const url of artCandidates(creatureId, stage)) {
+      key = artTextureKey(url);
+      if (!this.textures.exists(key)) {
+        await this.loadImage(key, url);
+      }
+      if (this.textures.exists(key)) {
+        break;
+      }
     }
     return shiny ? this.hueRotatedTexture(key) : key;
+  }
+
+  /** 锥桶贴图：没加载过就加载；加载失败返回 null，就不画锥桶。 */
+  private async ensureCone(): Promise<string | null> {
+    if (!this.textures.exists(CONE_KEY)) {
+      await this.loadImage(CONE_KEY, CONE_URL);
+    }
+    return this.textures.exists(CONE_KEY) ? CONE_KEY : null;
+  }
+
+  /** 加载一张图进贴图表。成功或失败都会 resolve；失败时贴图表里没有这个键。 */
+  private loadImage(key: string, url: string): Promise<void> {
+    return new Promise((resolve) => {
+      this.load.once(Phaser.Loader.Events.COMPLETE, () => resolve());
+      this.load.image(key, url);
+      this.load.start();
+    });
   }
 
   /** 场上这一方的精灵。我方还没上场时为 null；空指针的野生方没有立绘，sprite 为 null。 */

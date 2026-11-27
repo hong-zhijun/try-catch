@@ -1,7 +1,8 @@
 import { creatures } from '../data/creatures';
 import { locations } from '../data/locations';
 import { skills } from '../data/skills';
-import type { LocationId } from '../data/types';
+import { stageConfig } from '../data/stage-config';
+import type { LocationId, StageId } from '../data/types';
 import { makeId, rollTraits, type Traits } from './individual';
 import type { Rng } from './rng';
 import { skillFieldsOf } from './stats';
@@ -9,7 +10,7 @@ import { defaultTeam, isValidLoadout, TEAM_SIZE } from './team';
 import { createWorld, isRecord, parseWorld, sanitizeWorld, type WorldState } from './world';
 
 /** 存档版本。数据结构变化时加一，并在 migrations 里写升级步骤。 */
-export const SAVE_VERSION = 2;
+export const SAVE_VERSION = 3;
 
 /** 事件流水最多保留的条数，超出时丢掉最旧的。 */
 export const MAX_EVENTS = 500;
@@ -25,8 +26,8 @@ export interface Individual {
   level: number;
   /** 当前等级内已经攒了多少经验（D48）。 */
   exp: number;
-  /** 发布阶段，v0.2 升阶用；v0.1 固定 alpha，界面不显示。 */
-  stage: 'alpha';
+  /** 发布阶段（B5）：新抓到的都是 alpha，只能通过合并分支升阶（core/stage.ts）。 */
+  stage: StageId;
   traits: Traits;
   shiny: boolean;
   caughtAt: number;
@@ -46,6 +47,11 @@ export type NewIndividual = Omit<Individual, 'learned' | 'loadout'> &
 export interface DexState {
   seen: string[];
   caught: string[];
+  /**
+   * 每种精灵达到过的最高阶段（B5，D38）：只记已抓到的，只升不降；进化后的编号也记。
+   * 图鉴的「LTS 收集」数的是值为 lts 的条目，LTS 的档案袋加金边。
+   */
+  bestStage: Record<string, StageId>;
 }
 
 /** 楼层下方的动态日志。 */
@@ -69,8 +75,8 @@ export interface SaveEvent {
   location: LocationId | 'starter';
 }
 
-export interface SaveV2 {
-  version: 2;
+export interface SaveV3 {
+  version: 3;
   /** 新存档时生成的随机 ID，为以后的账号系统预留。 */
   playerId: string;
   createdAt: number;
@@ -90,6 +96,7 @@ export type Migration = (save: Record<string, unknown>) => Record<string, unknow
 /**
  * 逐级迁移表。
  * 1 → 2（B4）：每只个体补 learned / loadout（D17），队伍默认是等级最高的 3 只（D26）。
+ * 2 → 3（B5）：图鉴补 bestStage，按收藏里每种精灵的最高阶段算（v2 里都是 alpha）。
  * 这里只补字段，不做校验；结构不对的留给 parseSave 判成坏档。
  */
 export const migrations: Record<number, Migration> = {
@@ -99,27 +106,33 @@ export const migrations: Record<number, Migration> = {
       : save.collection;
     return { ...save, version: 2, collection, team: defaultTeamOf(collection) };
   },
+  2: (save) => {
+    const dex = isRecord(save.dex)
+      ? { ...save.dex, bestStage: bestStageOf(save.collection) }
+      : save.dex;
+    return { ...save, version: 3, dex };
+  },
 };
 
 const STARTER_LEVEL = 5;
-const STAGE = 'alpha' as const;
+const STAGE: StageId = 'alpha';
 const TONES = new Set<LogEntry['tone']>(['ok', 'bad', 'plain']);
 const EVENT_TYPES = new Set<SaveEvent['type']>(['caught', 'escaped', 'released', 'evolved']);
 
 /** 新存档：空世界，收集里放一只开局赠送的 Hello World 蛋（Lv.5），队伍就是它。 */
-export function newSave(now: number, rng: Rng): SaveV2 {
+export function newSave(now: number, rng: Rng): SaveV3 {
   const starter = creatures.find((c) => c.special === 'starter');
   if (!starter) {
     throw new Error('找不到 special === "starter" 的精灵，检查 src/data/creatures.ts');
   }
 
-  const base: SaveV2 = {
+  const base: SaveV3 = {
     version: SAVE_VERSION,
     playerId: makeId(rng),
     createdAt: now,
     updatedAt: now,
     collection: [],
-    dex: { seen: [], caught: [] },
+    dex: { seen: [], caught: [], bestStage: {} },
     world: createWorld(now),
     log: [],
     events: [],
@@ -149,7 +162,7 @@ export function migrate(
   now: number,
   rng: Rng,
   table: Record<number, Migration> = migrations,
-): SaveV2 {
+): SaveV3 {
   if (!isRecord(raw) || !isVersion(raw.version)) {
     return newSave(now, rng);
   }
@@ -176,7 +189,7 @@ export function migrate(
 }
 
 /** 记录「遇到」：加入 dex.seen，去重、排序。已经记过时原样返回。 */
-export function markSeen(save: SaveV2, creatureId: string): SaveV2 {
+export function markSeen(save: SaveV3, creatureId: string): SaveV3 {
   if (save.dex.seen.includes(creatureId)) {
     return save;
   }
@@ -190,7 +203,7 @@ export function markSeen(save: SaveV2, creatureId: string): SaveV2 {
  * 记录图鉴「抓到」：同时写 dex.seen 和 dex.caught，但不加入收集。
  * 进化后的新形态用它（D22：图鉴里进化形态记为已捕获）。已经记过时原样返回。
  */
-export function markCaught(save: SaveV2, creatureId: string): SaveV2 {
+export function markCaught(save: SaveV3, creatureId: string): SaveV3 {
   const seen = markSeen(save, creatureId);
   if (seen.dex.caught.includes(creatureId)) {
     return seen;
@@ -202,28 +215,46 @@ export function markCaught(save: SaveV2, creatureId: string): SaveV2 {
 }
 
 /**
+ * 记录达到过的最高阶段（dex.bestStage，D38）：只升不降。已经记过更高的，原样返回。
+ * 抓到、进化、升阶时都要调用。
+ */
+export function recordBestStage(save: SaveV3, creatureId: string, stage: StageId): SaveV3 {
+  const prev: StageId | undefined = save.dex.bestStage[creatureId];
+  if (prev !== undefined && higherStage(prev, stage) === prev) {
+    return save;
+  }
+  return {
+    ...save,
+    dex: { ...save.dex, bestStage: { ...save.dex.bestStage, [creatureId]: stage } },
+  };
+}
+
+/**
+ * 把一只个体放进收藏：图鉴记为抓到（seen、caught），更新 bestStage。不动队伍。
+ * 开局之外的「复制」之类的调试操作用它，免得自动上阵。
+ */
+export function addToCollection(save: SaveV3, ind: NewIndividual): SaveV3 {
+  return insertIndividual(save, individualOf(ind));
+}
+
+/**
  * 记录一只抓到的个体：加入 collection，写图鉴的 seen 和 caught。
  * 技能字段不传时按等级补齐（skillFieldsOf）；队伍不满 TEAM_SIZE 时自动加到队尾（D27）。
  */
-export function addCaught(save: SaveV2, ind: NewIndividual): SaveV2 {
-  const fields = skillFieldsOf(ind.creatureId, ind.level);
-  const individual: Individual = {
-    ...ind,
-    learned: ind.learned ?? fields.learned,
-    loadout: ind.loadout ?? fields.loadout,
-  };
-  const withDex = markCaught(save, individual.creatureId);
-  const team = withDex.team.length < TEAM_SIZE ? [...withDex.team, individual.uid] : withDex.team;
-  return { ...withDex, collection: [...withDex.collection, individual], team };
+export function addCaught(save: SaveV3, ind: NewIndividual): SaveV3 {
+  const individual = individualOf(ind);
+  const added = insertIndividual(save, individual);
+  const team = added.team.length < TEAM_SIZE ? [...added.team, individual.uid] : added.team;
+  return { ...added, team };
 }
 
 /** 追加一条事件，超过 MAX_EVENTS 时丢掉最旧的。 */
-export function appendEvent(save: SaveV2, event: SaveEvent): SaveV2 {
+export function appendEvent(save: SaveV3, event: SaveEvent): SaveV3 {
   return { ...save, events: [...save.events, event].slice(-MAX_EVENTS) };
 }
 
-/** 把存档里读出的未知数据还原成 SaveV2，结构不对返回 null。 */
-export function parseSave(value: unknown, now: number): SaveV2 | null {
+/** 把存档里读出的未知数据还原成 SaveV3，结构不对返回 null。 */
+export function parseSave(value: unknown, now: number): SaveV3 | null {
   if (
     !isRecord(value) ||
     value.version !== SAVE_VERSION ||
@@ -263,6 +294,26 @@ export function parseSave(value: unknown, now: number): SaveV2 | null {
   };
 }
 
+/** 个体的技能字段不传时按等级补齐，然后就是存进收藏的样子。 */
+function individualOf(ind: NewIndividual): Individual {
+  const fields = skillFieldsOf(ind.creatureId, ind.level);
+  return {
+    ...ind,
+    learned: ind.learned ?? fields.learned,
+    loadout: ind.loadout ?? fields.loadout,
+  };
+}
+
+/** 放进收藏并写图鉴（seen、caught、bestStage），不动队伍。 */
+function insertIndividual(save: SaveV3, individual: Individual): SaveV3 {
+  const withDex = recordBestStage(
+    markCaught(save, individual.creatureId),
+    individual.creatureId,
+    individual.stage,
+  );
+  return { ...withDex, collection: [...withDex.collection, individual] };
+}
+
 function parseCollection(value: unknown): Individual[] | null {
   if (!Array.isArray(value)) {
     return null;
@@ -300,10 +351,30 @@ function parseDex(value: unknown): DexState | null {
   if (!isRecord(value) || !isCreatureIdArray(value.seen) || !isCreatureIdArray(value.caught)) {
     return null;
   }
+  const bestStage = parseBestStage(value.bestStage);
+  if (bestStage === null) {
+    return null;
+  }
   return {
     seen: sortIds([...new Set(value.seen)]),
     caught: sortIds([...new Set(value.caught)]),
+    bestStage,
   };
+}
+
+/** 图鉴的最高阶段：键是精灵编号，值是阶段；结构不对返回 null。 */
+function parseBestStage(value: unknown): Record<string, StageId> | null {
+  if (!isRecord(value)) {
+    return null;
+  }
+  const best: Record<string, StageId> = {};
+  for (const [creatureId, stage] of Object.entries(value)) {
+    if (!isCreatureId(creatureId) || !isStageId(stage)) {
+      return null;
+    }
+    best[creatureId] = stage;
+  }
+  return best;
 }
 
 function parseLog(value: unknown): LogEntry[] | null {
@@ -355,7 +426,7 @@ function isIndividual(value: unknown): value is Individual {
     isCreatureId(value.creatureId) &&
     typeof value.level === 'number' &&
     typeof value.exp === 'number' &&
-    value.stage === STAGE &&
+    isStageId(value.stage) &&
     typeof value.shiny === 'boolean' &&
     typeof value.caughtAt === 'number' &&
     isIndividualLocation(value.location) &&
@@ -396,6 +467,11 @@ function isSaveEvent(value: unknown): value is SaveEvent {
   return true;
 }
 
+/** 是不是合法的发布阶段（B5：五个值之一）。 */
+export function isStageId(value: unknown): value is StageId {
+  return typeof value === 'string' && (stageConfig.order as readonly string[]).includes(value);
+}
+
 function isSkillIdArray(value: unknown): value is string[] {
   return Array.isArray(value) && value.every((id) => typeof id === 'string' && isSkillId(id));
 }
@@ -422,6 +498,11 @@ function isVersion(value: unknown): value is number {
 
 function sortIds(ids: string[]): string[] {
   return [...ids].sort();
+}
+
+/** 两个阶段里靠后（序号大）的那个。 */
+function higherStage(a: StageId, b: StageId): StageId {
+  return stageConfig.order.indexOf(a) >= stageConfig.order.indexOf(b) ? a : b;
 }
 
 /** 迁移 1 → 2 用：旧个体补上 learned / loadout；结构不对的原样留给 parseSave。 */
@@ -454,4 +535,27 @@ function defaultTeamOf(collection: unknown): string[] {
     }
   }
   return defaultTeam(candidates);
+}
+
+/**
+ * 迁移 2 → 3 用：收藏里每种精灵的最高阶段（v2 里都是 alpha）。
+ * 结构不对的项跳过，parseSave 会判坏档。
+ */
+function bestStageOf(collection: unknown): Record<string, StageId> {
+  const best: Record<string, StageId> = {};
+  if (!Array.isArray(collection)) {
+    return best;
+  }
+  for (const item of collection) {
+    if (!isRecord(item) || typeof item.creatureId !== 'string') {
+      continue;
+    }
+    const stage = item.stage;
+    if (!isStageId(stage)) {
+      continue;
+    }
+    const prev: StageId | undefined = best[item.creatureId];
+    best[item.creatureId] = prev === undefined ? stage : higherStage(prev, stage);
+  }
+  return best;
 }

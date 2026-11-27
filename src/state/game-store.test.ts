@@ -70,7 +70,7 @@ describe('统一存档', () => {
 
     store.getState().tick();
     const raw = saved(storage);
-    expect(raw).toMatchObject({ version: 2, playerId: expect.any(String), updatedAt: WED_0930 });
+    expect(raw).toMatchObject({ version: 3, playerId: expect.any(String), updatedAt: WED_0930 });
     expect(raw.collection).toHaveLength(1);
   });
 
@@ -478,7 +478,7 @@ describe('闪光与重置', () => {
     expect(state.nextShiny).toBe(false);
     expect(state.save.collection).toHaveLength(1);
     expect(state.save.collection[0].location).toBe('starter');
-    expect(state.save.dex).toEqual({ seen: ['030'], caught: ['030'] });
+    expect(state.save.dex).toEqual({ seen: ['030'], caught: ['030'], bestStage: { '030': 'alpha' } });
     expect(state.save.log).toEqual([]);
     expect(state.save.events).toEqual([]);
     expect(saved(storage).collection).toHaveLength(1);
@@ -712,8 +712,9 @@ describe('战斗状态（B3）与成长（B4）', () => {
     const caught = store.getState().save.collection[1];
     store.getState().setTeam([caught.uid]);
 
+    // Lv.36 的 alpha 已经超过 alpha 的上限 20，不再获得经验（B5）
     const reports = store.getState().debug.giveExp(50);
-    expect(reports[0]).toMatchObject({ uid: caught.uid, expGained: 50, evolvedTo: null });
+    expect(reports[0]).toMatchObject({ uid: caught.uid, expGained: 0, evolvedTo: null });
     expect(store.getState().save.collection[1].creatureId).toBe('002');
   });
 
@@ -772,5 +773,56 @@ describe('战斗状态（B3）与成长（B4）', () => {
     store.getState().attempt('workspace', true);
     const [starter, caught] = store.getState().save.collection;
     expect(store.getState().save.team).toEqual([starter.uid, caught.uid]);
+  });
+});
+
+describe('合并分支与复制（B5）', () => {
+  it('复制队伍第一只：同种、Lv.5、alpha、不闪光、不进队伍，最多 10 只', () => {
+    const { store } = setup(WED_0930);
+    const starter = store.getState().save.collection[0];
+
+    store.getState().debug.cloneTeamLeader(3);
+    const { save } = store.getState();
+    expect(save.collection).toHaveLength(4);
+    expect(save.team).toEqual([starter.uid]);
+    for (const copy of save.collection.slice(1)) {
+      expect(copy).toMatchObject({
+        creatureId: starter.creatureId,
+        level: 5,
+        stage: 'alpha',
+        shiny: false,
+        location: 'starter',
+      });
+    }
+
+    store.getState().debug.cloneTeamLeader(50);
+    expect(store.getState().save.collection).toHaveLength(14);
+  });
+
+  it('合并分支：目标升一阶、材料从收藏里消失，存档和日志写进去', () => {
+    const { store, storage } = setup(WED_0930);
+    const starter = store.getState().save.collection[0];
+    store.getState().debug.cloneTeamLeader(1);
+    const material = store.getState().save.collection[1];
+
+    store.getState().mergeBranch(starter.uid, [material.uid]);
+
+    const { save } = store.getState();
+    expect(save.collection.map((item) => item.uid)).toEqual([starter.uid]);
+    expect(save.collection[0].stage).toBe('beta');
+    expect(save.dex.bestStage[starter.creatureId]).toBe('beta');
+    expect(save.log[0].text).toMatch(/^merged: .+ → v0\.5-beta$/);
+    expect(saved(storage).collection).toMatchObject([{ uid: starter.uid, stage: 'beta' }]);
+  });
+
+  it('合并分支的材料不合法时抛错，存档不变', () => {
+    const { store } = setup(WED_0930);
+    const starter = store.getState().save.collection[0];
+    store.getState().debug.cloneTeamLeader(2);
+    const before = store.getState().save;
+
+    expect(() => store.getState().mergeBranch(starter.uid, [])).toThrow();
+    expect(() => store.getState().mergeBranch(starter.uid, ['zzzzzzzzzzzz'])).toThrow();
+    expect(store.getState().save).toBe(before);
   });
 });

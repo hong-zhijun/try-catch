@@ -223,7 +223,7 @@ describe('B4 存档 v1 → v2', () => {
     const { save, migratedLegacy } = loadSave(storage, NOW + MIN, rng());
 
     expect(migratedLegacy).toBe(false);
-    expect(save.version).toBe(2);
+    expect(save.version).toBe(3);
     expect(save.playerId).toBe(base.playerId);
     // 30、20、9 级排前三；开局的 5 级蛋不在队伍里
     expect(save.team).toEqual(['cccccccccccc', 'aaaaaaaaaaaa', 'bbbbbbbbbbbb']);
@@ -281,7 +281,7 @@ describe('B4 存档 v1 → v2', () => {
       learned: skillsKnownAt('001', 3),
       loadout: defaultLoadout('001', 3),
     });
-    expect(JSON.parse(storage.get(SAVE_KEY) ?? '{}')).toMatchObject({ version: 2 });
+    expect(JSON.parse(storage.get(SAVE_KEY) ?? '{}')).toMatchObject({ version: 3 });
   });
 });
 
@@ -291,6 +291,6 @@ describe('writeSave', () => {
     writeSave(storage, newSave(NOW, rng()));
     const raw = storage.get(SAVE_KEY);
     expect(raw).not.toBeNull();
-    expect(JSON.parse(raw ?? '{}')).toMatchObject({ version: 2, collection: expect.any(Array) });
+    expect(JSON.parse(raw ?? '{}')).toMatchObject({ version: 3, collection: expect.any(Array) });
   });
 });

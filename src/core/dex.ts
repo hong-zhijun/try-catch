@@ -1,11 +1,11 @@
 import { creatures } from '../data/creatures';
 import type { CreatureDef } from '../data/types';
-import type { SaveV2 } from './save';
+import type { SaveV3 } from './save';
 
 export type DexStatus = 'caught' | 'seen' | 'unseen';
 
 /** 图鉴里一只精灵的状态：抓到 / 遇到未抓 / 未遇到。 */
-export function dexStatus(save: SaveV2, creatureId: string): DexStatus {
+export function dexStatus(save: SaveV3, creatureId: string): DexStatus {
   if (save.dex.caught.includes(creatureId)) {
     return 'caught';
   }
@@ -16,8 +16,13 @@ export function dexStatus(save: SaveV2, creatureId: string): DexStatus {
 }
 
 /** 是否拥有过闪光个体。 */
-export function hasShiny(save: SaveV2, creatureId: string): boolean {
+export function hasShiny(save: SaveV3, creatureId: string): boolean {
   return save.collection.some((ind) => ind.creatureId === creatureId && ind.shiny);
+}
+
+/** 图鉴的「LTS 收集」数（B5）：每种精灵达到过 LTS 的种数。 */
+export function ltsCollected(save: SaveV3): number {
+  return Object.values(save.dex.bestStage).filter((stage) => stage === 'lts').length;
 }
 
 /**

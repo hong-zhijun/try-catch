@@ -1,5 +1,5 @@
 import { Fragment, useState } from 'react';
-import { dexStatus, evolutionChains, hasShiny } from '../../core/dex';
+import { dexStatus, evolutionChains, hasShiny, ltsCollected } from '../../core/dex';
 import { findCreature } from '../../core/spawn';
 import { creatures } from '../../data/creatures';
 import { families } from '../../data/families';
@@ -28,6 +28,7 @@ export function DexPage() {
 
   const total = creatures.length;
   const caughtCount = save.dex.caught.length;
+  const ltsCount = ltsCollected(save);
   const visible = creatures.filter((creature) => selected[creature.family]);
 
   const cardOf = (creatureId: string) => {
@@ -39,6 +40,7 @@ export function DexPage() {
         creature={creature}
         status={status}
         shiny={hasShiny(save, creatureId)}
+        lts={save.dex.bestStage[creatureId] === 'lts'}
         onClick={status === 'unseen' ? undefined : () => navigate(`/dex/${creatureId}`)}
       />
     );
@@ -65,6 +67,9 @@ export function DexPage() {
           >
             <i style={{ width: `${total === 0 ? 0 : (caughtCount / total) * 100}%` }} />
           </span>
+        </div>
+        <div className={styles.prog}>
+          LTS 收集 <span className="num">{ltsCount} / {total}</span>
         </div>
         <div className={styles.filters}>
           {FAMILY_IDS.map((id) => (

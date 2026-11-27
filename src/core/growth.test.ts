@@ -3,7 +3,7 @@ import { creatures } from '../data/creatures';
 import { learnsetOf } from '../data/learnsets';
 import { createRng } from './rng';
 import { applyBattleGrowth, evolutionTarget, evolve, learnForLevels } from './growth';
-import { newSave, type Individual, type SaveV2 } from './save';
+import { newSave, type Individual, type SaveV3 } from './save';
 import { defaultLoadout, expToNext, skillsKnownAt } from './stats';
 
 /** 本地时间。2026-11-27 是周五，2026-11-26 是周四。 */
@@ -36,7 +36,7 @@ function individual(overrides: Partial<Individual> = {}): Individual {
 }
 
 /** 收藏里放这些个体的存档（其余是新存档）。 */
-function saveOf(...collection: Individual[]): SaveV2 {
+function saveOf(...collection: Individual[]): SaveV3 {
   return {
     ...newSave(0, createRng(1)),
     collection,
@@ -310,6 +310,48 @@ describe('applyBattleGrowth 战斗结算', () => {
     );
     expect(result.save.collection[0].loadout).toEqual(['bug-typo', 'common-spare']);
     expect(result.save.collection[0].learned).toEqual(ind.learned);
+  });
+});
+
+describe('发布阶段的等级上限（B5，D31、D32）', () => {
+  it('alpha 个体 Lv.20 打赢不再获得经验：等级、经验不变，expGained 记 0', () => {
+    const ind = individual({ creatureId: '034', level: 20 });
+    const result = applyBattleGrowth(saveOf(ind), [{ uid: ind.uid, exp: 50 }], true, SETTLE_AT);
+    expect(result.save.collection[0]).toMatchObject({ level: 20, exp: 0 });
+    expect(result.reports[0]).toMatchObject({ expGained: 0, levelsGained: [], newSkills: [] });
+  });
+
+  it('野生抓来的高等级 alpha（Lv.25）保留原等级，不降级，也不获得经验', () => {
+    const ind = individual({ creatureId: '002', level: 25 });
+    const result = applyBattleGrowth(saveOf(ind), [{ uid: ind.uid, exp: 500 }], false, SETTLE_AT);
+    expect(result.save.collection[0].level).toBe(25);
+    expect(result.reports[0].expGained).toBe(0);
+  });
+
+  it('同一场跨过上限：只升到上限，超出的经验清掉，expGained 只记攒进去的部分', () => {
+    // alpha 在 Lv.19，上限 20：升到 20 只需要 1141
+    const ind = individual({ creatureId: '034', level: 19 });
+    const result = applyBattleGrowth(saveOf(ind), [{ uid: ind.uid, exp: 5000 }], false, SETTLE_AT);
+    expect(result.save.collection[0]).toMatchObject({ level: 20, exp: 0 });
+    expect(result.reports[0]).toMatchObject({ expGained: expToNext(19), levelsGained: [20] });
+  });
+
+  it('升到 beta 后上限是 30：Lv.20 的 beta 照常加经验、升级', () => {
+    const ind = individual({ creatureId: '034', level: 20, stage: 'beta' });
+    const result = applyBattleGrowth(
+      saveOf(ind),
+      [{ uid: ind.uid, exp: expToNext(20) }],
+      false,
+      SETTLE_AT,
+    );
+    expect(result.save.collection[0]).toMatchObject({ level: 21, exp: 0 });
+    expect(result.reports[0]).toMatchObject({ expGained: expToNext(20), levelsGained: [21] });
+  });
+
+  it('LTS 的上限是 60：Lv.59 的 LTS 能升到满级', () => {
+    const ind = individual({ creatureId: '034', level: 59, stage: 'lts' });
+    const result = applyBattleGrowth(saveOf(ind), [{ uid: ind.uid, exp: 10_000_000 }], false, SETTLE_AT);
+    expect(result.save.collection[0]).toMatchObject({ level: 60, exp: 0 });
   });
 });
 

@@ -49,6 +49,9 @@
 /* FATAL：档案袋颜色加深 */
 .fatal .sheet { background: var(--c-manila-fatal); }
 
+/* LTS 收集过（B5）：档案袋加 2px 金边，外面一层轻微的光晕（阴影见 theme.ts 的 --shadow-gold） */
+.gold .sheet { box-shadow: var(--shadow-gold); }
+
 .shinyMark { color: var(--c-r-fatal); margin-left: 4px; }
 
 @media (max-width: 768px) {

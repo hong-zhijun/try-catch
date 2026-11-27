@@ -5,8 +5,16 @@
 import { battleConfig } from '../data/battle-config';
 import { creatures } from '../data/creatures';
 import { learnsetOf } from '../data/learnsets';
-import { appendEvent, LOG_LIMIT, markCaught, type Individual, type SaveV2 } from './save';
+import {
+  appendEvent,
+  LOG_LIMIT,
+  markCaught,
+  recordBestStage,
+  type Individual,
+  type SaveV3,
+} from './save';
 import { findCreature } from './spawn';
+import { levelCapOf } from './stage';
 import { addExp } from './stats';
 import { isWindowActive } from './time';
 
@@ -88,15 +96,16 @@ export function evolve(ind: Individual, targetId: string): Individual {
 
 /**
  * 战斗结算（D19、D22、D23）：对 rewards 里每只个体加经验、学技能、判断进化。
+ * 经验受阶段上限约束（B5，D32）：等级到上限为止，已经在上限或以上的不获得经验，expGained 记实际攒进去的部分。
  * 每只个体每场最多进化一次。won 为 true（结果是 win 或 caught）时把 now 当作 wonAt；否则传 null。
  * 进化后图鉴记为已捕获、追加 evolved 事件和日志。rewards 为空时原样返回 save。
  */
 export function applyBattleGrowth(
-  save: SaveV2,
+  save: SaveV3,
   rewards: { uid: string; exp: number }[],
   won: boolean,
   now: number,
-): { save: SaveV2; reports: GrowthReport[] } {
+): { save: SaveV3; reports: GrowthReport[] } {
   if (rewards.length === 0) {
     return { save, reports: [] };
   }
@@ -109,7 +118,7 @@ export function applyBattleGrowth(
       continue;
     }
     const before = current.collection[index];
-    const leveled = addExp(before.level, before.exp, reward.exp);
+    const leveled = addExp(before.level, before.exp, reward.exp, levelCapOf(before));
     // TODO(规则待定): 同一次结算里升级和进化一起发生时，学技能按进化前的学习表算，进化后的形态不补学这一次的技能。
     const learned = learnForLevels(
       { ...before, level: leveled.level, exp: leveled.exp },
@@ -118,6 +127,7 @@ export function applyBattleGrowth(
 
     let ind = learned.individual;
     const evolvedFrom = ind.creatureId;
+    // TODO(规则待定): 等级已经超过阶段上限的个体（野生抓来的高等级）照常按等级进化，进化不受上限约束；文档只写了经验受上限约束（D32）。
     const target = evolutionTarget(ind, won ? now : null);
     if (target !== null) {
       ind = evolve(ind, target);
@@ -133,7 +143,7 @@ export function applyBattleGrowth(
 
     reports.push({
       uid: ind.uid,
-      expGained: reward.exp,
+      expGained: absorbedExp(before, leveled),
       levelsGained: leveled.levelsGained,
       newSkills: learned.newSkills,
       evolvedFrom: target === null ? null : evolvedFrom,
@@ -144,15 +154,28 @@ export function applyBattleGrowth(
   return { save: current, reports };
 }
 
-/** 进化的图鉴、事件流水和日志（D22）。 */
+/**
+ * 这次实际攒进去的经验：等级 L、经验 e 的总进度是 L³ − 1 + e（每升一级正好是 (L+1)³ − L³），两次之差。
+ * 升到上限时超出的部分被清掉，不算；已经在上限或以上时为 0。
+ * TODO(规则待定): 超出上限被清掉的经验，expGained 是记实际攒进去的部分（现在）还是记满额；文档没写。
+ */
+function absorbedExp(
+  before: { level: number; exp: number },
+  after: { level: number; exp: number },
+): number {
+  const progress = (x: { level: number; exp: number }): number => x.level ** 3 - 1 + x.exp;
+  return progress(after) - progress(before);
+}
+
+/** 进化的图鉴、事件流水和日志（D22）。进化后的编号记入 bestStage（D38），阶段保留（D37）。 */
 function appendEvolution(
-  save: SaveV2,
+  save: SaveV3,
   ind: Individual,
   fromId: string,
   toId: string,
   now: number,
-): SaveV2 {
-  const withDex = markCaught(save, toId);
+): SaveV3 {
+  const withDex = recordBestStage(markCaught(save, toId), toId, ind.stage);
   const withEvent = appendEvent(withDex, {
     at: now,
     type: 'evolved',

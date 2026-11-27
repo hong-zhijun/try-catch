@@ -100,6 +100,7 @@ function simulate(
     uid: `m${i}`,
     creatureId: e.creatureId,
     level: e.level,
+    stage: 'alpha',
     skills: e.loadout,
   }));
   let state: BattleState = startBattle(

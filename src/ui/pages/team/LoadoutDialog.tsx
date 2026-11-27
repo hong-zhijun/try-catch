@@ -49,7 +49,8 @@ export function LoadoutDialog({ individual, onClose, onSave }: LoadoutDialogProp
       }
     >
       <p>
-        {creature.name} <span className="num">{versionOf(individual.level)}</span> 最多带{' '}
+        {creature.name}{' '}
+        <span className="num">{versionOf(individual.level, individual.stage)}</span> 最多带{' '}
         {battleConfig.loadoutSize} 个技能，至少 1 个。
       </p>
       <div className={styles.list}>

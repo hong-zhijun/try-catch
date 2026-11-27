@@ -4,7 +4,7 @@
  */
 import { battleConfig } from '../data/battle-config';
 import { creatures } from '../data/creatures';
-import type { BaseStats, FamilyId, SkillDef } from '../data/types';
+import type { BaseStats, FamilyId, SkillDef, StageId } from '../data/types';
 import type { Rng } from './rng';
 import { calcStats, defaultLoadout, expGain, findSkill } from './stats';
 
@@ -60,10 +60,12 @@ export type BattleEvent =
   | { type: 'faint'; side: 'player' | 'wild' }
   | { type: 'end'; result: BattleResult };
 
+/** 队伍里的一只我方精灵。stage 决定属性倍率（B5，D34）。 */
 export interface TeamMember {
   uid: string;
   creatureId: string;
   level: number;
+  stage: StageId;
   skills: string[];
 }
 
@@ -234,7 +236,7 @@ export function startBattle(
   if (team.length === 0) throw new RangeError('队伍为空，不能开始战斗');
   const player = team.map((member, index): Fighter => {
     checkSkills(member.creatureId, member.skills);
-    const stats = calcStats(member.creatureId, member.level);
+    const stats = calcStats(member.creatureId, member.level, member.stage);
     return {
       uid: member.uid,
       creatureId: member.creatureId,

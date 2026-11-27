@@ -2,6 +2,7 @@ import { useState } from 'react';
 import { versionOf } from '../../core/individual';
 import type { Individual } from '../../core/save';
 import { findCreature } from '../../core/spawn';
+import { levelCapOf } from '../../core/stage';
 import { expToNext, findSkill } from '../../core/stats';
 import { TEAM_SIZE } from '../../core/team';
 import { battleConfig } from '../../data/battle-config';
@@ -13,6 +14,7 @@ import { CreatureArt } from '../components/CreatureArt';
 import { ExpBar } from '../components/ExpBar';
 import { FamilyDot } from '../components/FamilyDot';
 import { FamilyLabel } from '../components/FamilyLabel';
+import { StageStamp } from '../components/StageStamp';
 import { cx } from '../cx';
 import { LoadoutDialog } from './team/LoadoutDialog';
 import styles from './TeamPage.module.css';
@@ -99,12 +101,13 @@ export function TeamPage() {
                     state="normal"
                     shiny={item.shiny}
                     scaleBySize={false}
+                    stage={item.stage}
                   />
                 </div>
                 <div className={styles.rowInfo}>
                   <div className={styles.nm}>{creature.name}</div>
                   <div className={cx('num', styles.no)}>
-                    #{creature.id} · {versionOf(item.level)}
+                    #{creature.id} · {versionOf(item.level, item.stage)}
                   </div>
                 </div>
                 <Button size="sm" disabled={full} onClick={() => setTeam([...team, item.uid])}>
@@ -159,18 +162,26 @@ function MemberSlot({ item, index, count, canBench, onMove, onBench, onEdit }: M
     <article className={styles.slot}>
       <Clip className={styles.clip} />
       <div className={styles.art}>
-        <CreatureArt id={creature.id} size={creature.size} state="normal" shiny={item.shiny} />
+        <CreatureArt
+          id={creature.id}
+          size={creature.size}
+          state="normal"
+          shiny={item.shiny}
+          stage={item.stage}
+        />
       </div>
       <div className={styles.nm}>
         {creature.name}
         <span className={cx('num', styles.no)}>
-          #{creature.id} · {versionOf(item.level)}
+          #{creature.id} · {versionOf(item.level, item.stage)}
         </span>
       </div>
       <div className={styles.tags}>
         <FamilyLabel family={creature.family} />
+        <StageStamp stage={item.stage} />
       </div>
-      <ExpBar exp={item.exp} need={expToNext(item.level)} />
+      {/* 经验条按阶段上限算：到上限显示 MAX（B5） */}
+      <ExpBar exp={item.exp} need={expToNext(item.level, levelCapOf(item))} />
       <table className={styles.skills}>
         <tbody>
           {skills.map((skill, i) => (

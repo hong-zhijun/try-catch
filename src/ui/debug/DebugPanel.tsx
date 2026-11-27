@@ -55,6 +55,7 @@ function Panel() {
   const [resetOpen, setResetOpen] = useState(false);
   const [allLevel, setAllLevel] = useState('30');
   const [expAmount, setExpAmount] = useState('100');
+  const [cloneCount, setCloneCount] = useState('3');
 
   const speed = gameClock.getSpeed();
   const timeValue = draft ?? `${localParts(now).date}T${formatClock(now)}`;
@@ -94,7 +95,7 @@ function Panel() {
         const learned = report.newSkills.map((id) => `「${findSkill(id).name}」`).join(' ');
         toast({
           type: 'success',
-          title: `${name} 升到 ${versionOf(top)}`,
+          title: `${name} 升到 ${versionOf(top, leader.stage)}`,
           text: learned === '' ? undefined : `学会了 ${learned}`,
         });
       }
@@ -102,6 +103,23 @@ function Panel() {
         toast({ type: 'success', title: `进化成了 ${findCreature(report.evolvedTo).name}` });
       }
     }
+  };
+
+  /** 复制队伍第一只的同种个体（B5，用来测合并）：不进队伍，最多 10 只。 */
+  const cloneLeader = () => {
+    const { save } = gameStore.getState();
+    const leader = save.collection.find((item) => item.uid === save.team[0]);
+    const count = Number.parseInt(cloneCount, 10);
+    if (leader === undefined || Number.isNaN(count) || count < 1) {
+      return;
+    }
+    const copies = Math.min(10, count);
+    debug.cloneTeamLeader(copies);
+    toast({
+      type: 'info',
+      title: `复制了 ${copies} 只 ${findCreature(leader.creatureId).name}`,
+      text: '没有进队伍，在履历表里可以合并分支。',
+    });
   };
 
   const confirmReset = () => {
@@ -229,6 +247,20 @@ function Panel() {
         />
         <button type="button" onClick={giveLeaderExp}>
           加经验
+        </button>
+      </div>
+
+      <div className={styles.row}>
+        复制第一只队员
+        <input
+          type="number"
+          min={1}
+          max={10}
+          value={cloneCount}
+          onChange={(e) => setCloneCount(e.target.value)}
+        />
+        <button type="button" onClick={cloneLeader}>
+          复制
         </button>
       </div>
 

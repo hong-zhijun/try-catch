@@ -73,7 +73,9 @@
 }
 .tags {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
+  gap: var(--sp-2);
 }
 
 /* 出战技能：四行小表格，缺的一行写破折号 */

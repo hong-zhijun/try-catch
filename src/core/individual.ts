@@ -1,6 +1,7 @@
 import { spawnConfig } from '../data/spawn-config';
+import { stageConfig } from '../data/stage-config';
 import { editors, indentLabels, scheduleLabels, type Indent, type Schedule } from '../data/traits';
-import type { CreatureDef } from '../data/types';
+import type { CreatureDef, StageId } from '../data/types';
 import type { Rng } from './rng';
 
 /** 个体差异，遭遇生成时确定，之后不变。 */
@@ -50,7 +51,11 @@ export function makeId(rng: Rng): string {
   return id;
 }
 
-/** 等级换算成版本号：Lv.18 → v1.8，Lv.5 → v0.5。 */
-export function versionOf(level: number): string {
-  return `v${Math.floor(level / 10)}.${level % 10}`;
+/**
+ * 等级换算成版本号：Lv.18 → v1.8，Lv.5 → v0.5。传了发布阶段时加后缀（B5）：
+ * Lv.23 beta → v2.3-beta，stable 不带后缀，LTS → v6.0-LTS。不传（野生精灵）不加后缀。
+ */
+export function versionOf(level: number, stage?: StageId): string {
+  const base = `v${Math.floor(level / 10)}.${level % 10}`;
+  return stage === undefined ? base : `${base}${stageConfig.suffix[stage]}`;
 }

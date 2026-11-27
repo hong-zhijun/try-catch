@@ -648,8 +648,8 @@ describe('startBattle', () => {
   it('我方满血、第一只在场并标记上场；野生精灵带 defaultLoadout', () => {
     const state = startBattle(
       [
-        { uid: 'a', creatureId: '001', level: 5, skills: ['common-poke', 'bug-typo'] },
-        { uid: 'b', creatureId: '026', level: 5, skills: ['common-poke'] },
+        { uid: 'a', creatureId: '001', level: 5, stage: 'alpha', skills: ['common-poke', 'bug-typo'] },
+        { uid: 'b', creatureId: '026', level: 5, stage: 'alpha', skills: ['common-poke'] },
       ],
       { creatureId: '011', level: 5 },
       3,
@@ -682,8 +682,19 @@ describe('startBattle', () => {
     expect(state.wild.skills).toEqual(defaultLoadout('011', 5));
   });
 
+  it('我方属性按队员的阶段算（B5）；野生精灵按 alpha', () => {
+    const state = startBattle(
+      [{ uid: 'a', creatureId: '034', level: 60, stage: 'lts', skills: ['common-poke'] }],
+      { creatureId: '034', level: 60 },
+      3,
+    );
+    expect(state.player[0].stats).toEqual(calcStats('034', 60, 'lts'));
+    expect(state.player[0].stats.atk).toBe(135);
+    expect(state.wild.stats).toEqual(calcStats('034', 60));
+  });
+
   it('队伍为空、出战技能数量不对、技能不存在时报错', () => {
-    const member = (skills: string[]) => ({ uid: 'a', creatureId: '001', level: 5, skills });
+    const member = (skills: string[]) => ({ uid: 'a', creatureId: '001', level: 5, stage: 'alpha' as const, skills });
     const wildDef = { creatureId: '001', level: 5 };
     expect(() => startBattle([], wildDef, 3)).toThrow(RangeError);
     expect(() => startBattle([member([])], wildDef, 3)).toThrow(RangeError);

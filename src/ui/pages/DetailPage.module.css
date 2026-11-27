@@ -117,6 +117,14 @@
 .trait {
   font-size: var(--fs-17);
 }
+/* 版本号旁边的阶段章（B5），合并分支按钮不换行 */
+.ver {
+  display: inline-flex; align-items: center; gap: var(--sp-2); white-space: nowrap;
+}
+.merge { white-space: nowrap; }
+/* 在职记录里每只个体的小立绘 */
+.thumbCell { width: var(--sz-thumb); padding-right: 0; }
+.rowThumb { width: var(--sz-thumb); }
 .empty {
   margin: 0;
   font-family: var(--font-hand);
@@ -161,7 +169,7 @@
   }
   .owned tr {
     display: grid;
-    grid-template-columns: auto 1fr auto;
+    grid-template-columns: var(--sz-thumb) minmax(0, 1fr) auto;
     gap: calc(var(--sp-1) / 2) var(--sp-10);
     padding: var(--sp-10) 0;
     border-bottom: 1px solid var(--c-line);
@@ -170,7 +178,13 @@
     border: 0;
     padding: 0;
   }
-  .owned td.when {
-    grid-column: 1 / -1;
+  /* 小立绘在左边，占满这一行的几格高，右边是版本号和各项信息 */
+  .owned td.thumbCell {
+    grid-column: 1;
+    grid-row: 1 / span 4;
+  }
+  .owned td.when,
+  .owned td.merge {
+    grid-column: 2 / -1;
   }
 }

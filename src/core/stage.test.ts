@@ -1,0 +1,167 @@
+import { describe, expect, it } from 'vitest';
+import { createRng } from './rng';
+import { newSave, type Individual, type SaveV3 } from './save';
+import { skillFieldsOf } from './stats';
+import {
+  levelCapOf,
+  mergeBranch,
+  mergeCandidates,
+  mergeCostOf,
+  nextStage,
+} from './stage';
+
+const NOW = new Date(2026, 10, 28, 9, 0).getTime();
+
+/** 手填一只个体；技能字段按等级算出来。 */
+function ind(overrides: Partial<Individual> & Pick<Individual, 'uid'>): Individual {
+  const creatureId = overrides.creatureId ?? '001';
+  const level = overrides.level ?? 5;
+  return {
+    creatureId,
+    level,
+    exp: 0,
+    stage: 'alpha',
+    traits: { indent: 'space', schedule: 'early', editor: 'Vim' },
+    shiny: false,
+    caughtAt: NOW,
+    location: 'workspace',
+    ...skillFieldsOf(creatureId, level),
+    ...overrides,
+  };
+}
+
+/** 只替换收藏和队伍的存档（其余是新存档，图鉴里有开局的蛋）。 */
+function saveWith(collection: Individual[], team: string[]): SaveV3 {
+  return { ...newSave(NOW, createRng(3)), collection, team };
+}
+
+describe('levelCapOf（D31）', () => {
+  it('alpha 20、beta 30、rc 40、stable 50、LTS 60', () => {
+    const caps = (['alpha', 'beta', 'rc', 'stable', 'lts'] as const).map((stage) =>
+      levelCapOf(ind({ uid: 'aaaaaaaaaaaa', stage })),
+    );
+    expect(caps).toEqual([20, 30, 40, 50, 60]);
+  });
+});
+
+describe('nextStage / mergeCostOf（D33）', () => {
+  it('按 alpha → beta → rc → stable → LTS 升，LTS 没有下一阶', () => {
+    expect(nextStage('alpha')).toBe('beta');
+    expect(nextStage('beta')).toBe('rc');
+    expect(nextStage('rc')).toBe('stable');
+    expect(nextStage('stable')).toBe('lts');
+    expect(nextStage('lts')).toBeNull();
+  });
+
+  it('合并需要的数量：alpha 1、beta 2、rc 3、stable 4，LTS 为 null（共 10 只）', () => {
+    const costs = (['alpha', 'beta', 'rc', 'stable', 'lts'] as const).map((stage) =>
+      mergeCostOf(ind({ uid: 'aaaaaaaaaaaa', stage })),
+    );
+    expect(costs).toEqual([1, 2, 3, 4, null]);
+    expect(costs.slice(0, 4).reduce<number>((sum, cost) => sum + (cost ?? 0), 0)).toBe(10);
+  });
+});
+
+describe('mergeCandidates（D35、D36）', () => {
+  const target = ind({ uid: 'tttttttttttt', creatureId: '001', level: 12 });
+
+  it('只要同一个 creatureId，不要目标本身，不要队伍里的，按等级从低到高', () => {
+    const save = saveWith(
+      [
+        target,
+        ind({ uid: 'hhhhhhhhhhhh', creatureId: '001', level: 30 }),
+        ind({ uid: 'llllllllllll', creatureId: '001', level: 3 }),
+        ind({ uid: 'mmmmmmmmmmmm', creatureId: '001', level: 20 }),
+        ind({ uid: 'oooooooooooo', creatureId: '002', level: 1 }),
+        ind({ uid: 'ssssssssssss', creatureId: '001', level: 1 }),
+      ],
+      ['tttttttttttt', 'ssssssssssss'],
+    );
+    expect(mergeCandidates(save, 'tttttttttttt').map((item) => item.uid)).toEqual([
+      'llllllllllll',
+      'mmmmmmmmmmmm',
+      'hhhhhhhhhhhh',
+    ]);
+  });
+
+  it('同系的不同形态不算同种（D35）：警告虫和缺陷甲', () => {
+    const save = saveWith(
+      [target, ind({ uid: 'eeeeeeeeeeee', creatureId: '002', level: 16 })],
+      ['tttttttttttt'],
+    );
+    expect(mergeCandidates(save, 'tttttttttttt')).toEqual([]);
+  });
+
+  it('目标不存在时返回空数组', () => {
+    expect(mergeCandidates(saveWith([target], []), 'zzzzzzzzzzzz')).toEqual([]);
+  });
+});
+
+describe('mergeBranch 合并分支（D33、D36）', () => {
+  const target = ind({ uid: 'tttttttttttt', creatureId: '001', level: 12, exp: 40 });
+  const material = ind({ uid: 'mmmmmmmmmmmm', creatureId: '001', level: 7 });
+  const other = ind({ uid: 'oooooooooooo', creatureId: '001', level: 9 });
+
+  it('数量不对、材料重复、材料不是同种或在队伍里、目标是 LTS 都抛错', () => {
+    const save = saveWith([target, material, other], ['tttttttttttt']);
+    expect(() => mergeBranch(save, 'tttttttttttt', [], NOW)).toThrow();
+    expect(() => mergeBranch(save, 'tttttttttttt', ['mmmmmmmmmmmm', 'oooooooooooo'], NOW)).toThrow();
+    expect(() => mergeBranch(save, 'tttttttttttt', ['zzzzzzzzzzzz'], NOW)).toThrow();
+    expect(() => mergeBranch(save, 'tttttttttttt', ['tttttttttttt'], NOW)).toThrow();
+
+    const inTeam = saveWith([target, material], ['tttttttttttt', 'mmmmmmmmmmmm']);
+    expect(() => mergeBranch(inTeam, 'tttttttttttt', ['mmmmmmmmmmmm'], NOW)).toThrow();
+
+    const lts = saveWith([{ ...target, stage: 'lts' }, material], ['tttttttttttt']);
+    expect(() => mergeBranch(lts, 'tttttttttttt', ['mmmmmmmmmmmm'], NOW)).toThrow();
+  });
+
+  it('合法时：目标升一阶，其他字段不变，材料删掉，日志 tone 为 ok', () => {
+    const save = saveWith([target, material], ['tttttttttttt']);
+    const next = mergeBranch(save, 'tttttttttttt', ['mmmmmmmmmmmm'], NOW + 5);
+
+    expect(next.collection).toEqual([{ ...target, stage: 'beta' }]);
+    expect(next.collection[0]).toMatchObject({ level: 12, exp: 40, uid: 'tttttttttttt' });
+    expect(next.team).toEqual(['tttttttttttt']);
+    expect(next.log[0]).toEqual({
+      at: NOW + 5,
+      text: 'merged: 警告虫 → v1.2-beta',
+      tone: 'ok',
+    });
+  });
+
+  it('更新 bestStage：只升不降（图鉴里已经记过更高的阶段，升阶时不会被降回去）', () => {
+    const base = saveWith([target, material], ['tttttttttttt']);
+    const withRecord: SaveV3 = {
+      ...base,
+      dex: { ...base.dex, bestStage: { '001': 'rc' } },
+    };
+    const next = mergeBranch(withRecord, 'tttttttttttt', ['mmmmmmmmmmmm'], NOW);
+    expect(next.dex.bestStage['001']).toBe('rc');
+
+    const fresh = mergeBranch(base, 'tttttttttttt', ['mmmmmmmmmmmm'], NOW);
+    expect(fresh.dex.bestStage['001']).toBe('beta');
+  });
+
+  it('一路从 alpha 合并到 LTS，共用掉 10 只，每一步的材料数量都对', () => {
+    const copies = Array.from({ length: 10 }, (_, i) =>
+      ind({ uid: `m${String(i).padStart(11, '0')}`, creatureId: '001', level: 5 + i }),
+    );
+    let save = saveWith([target, ...copies], ['tttttttttttt']);
+    // alpha 合并 1 只 → beta，beta 2 只 → rc，rc 3 只 → stable，stable 4 只 → LTS
+    for (const expected of ['beta', 'rc', 'stable', 'lts'] as const) {
+      const current = save.collection.find((item) => item.uid === 'tttttttttttt');
+      const cost = current === undefined ? null : mergeCostOf(current);
+      const picked = mergeCandidates(save, 'tttttttttttt')
+        .slice(0, cost ?? 0)
+        .map((item) => item.uid);
+      save = mergeBranch(save, 'tttttttttttt', picked, NOW);
+      expect(save.collection.find((item) => item.uid === 'tttttttttttt')?.stage).toBe(expected);
+    }
+
+    expect(save.collection).toHaveLength(1);
+    expect(save.dex.bestStage['001']).toBe('lts');
+    expect(mergeCandidates(save, 'tttttttttttt')).toEqual([]);
+    expect(() => mergeBranch(save, 'tttttttttttt', [], NOW)).toThrow();
+  });
+});

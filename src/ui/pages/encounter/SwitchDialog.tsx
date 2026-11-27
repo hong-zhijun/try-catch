@@ -1,5 +1,6 @@
 import { versionOf } from '../../../core/individual';
 import { findCreature } from '../../../core/spawn';
+import type { StageId } from '../../../data/types';
 import { HpBar } from '../../components/HpBar';
 import { Modal } from '../../components/Modal';
 import { cx } from '../../cx';
@@ -10,6 +11,8 @@ export interface SwitchMember {
   index: number;
   creatureId: string;
   level: number;
+  /** 发布阶段（B5）：版本号带后缀。 */
+  stage: StageId;
   hp: number;
   max: number;
   /** 是不是在场的那只。 */
@@ -44,7 +47,7 @@ export function SwitchDialog({ open, members, onClose, onPick }: SwitchDialogPro
                 <span className={styles.head}>
                   <span className={styles.name}>{creature.name}</span>
                   <span className={cx('num', styles.no)}>
-                    #{creature.id} · {versionOf(member.level)}
+                    #{creature.id} · {versionOf(member.level, member.stage)}
                   </span>
                   {member.hp <= 0 ? (
                     <span className={styles.down}>倒下</span>

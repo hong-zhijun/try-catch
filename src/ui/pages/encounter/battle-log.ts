@@ -2,6 +2,7 @@ import type { BattleEvent, BattleResult } from '../../../core/battle';
 import { versionOf } from '../../../core/individual';
 import type { GrowthReport } from '../../../core/growth';
 import { findSkill } from '../../../core/stats';
+import type { StageId } from '../../../data/types';
 
 /** 双方当前在场精灵的显示名。 */
 export interface BattleNames {
@@ -73,10 +74,11 @@ function endLine(result: BattleResult, wild: string): string {
 
 /**
  * 战斗结算后，遭遇弹窗日志里一只我方个体的成长行（不含开头的 `> `）（B4）：
- * 获得的经验，升级时追加升到的版本号；每学会一个技能一行。name 是战斗开始时的名字（进化还没发生）。
+ * 获得的经验，升级时追加升到的版本号（B5：带阶段后缀）；每学会一个技能一行。
+ * name 是战斗开始时的名字（进化还没发生）。
  */
-export function formatGrowth(report: GrowthReport, name: string): string[] {
+export function formatGrowth(report: GrowthReport, name: string, stage?: StageId): string[] {
   const top = report.levelsGained.at(-1);
-  const exp = `${name} 获得 ${report.expGained} 经验${top === undefined ? '' : `，升到 ${versionOf(top)}`}`;
+  const exp = `${name} 获得 ${report.expGained} 经验${top === undefined ? '' : `，升到 ${versionOf(top, stage)}`}`;
   return [exp, ...report.newSkills.map((id) => `${name} 学会了「${findSkill(id).name}」`)];
 }

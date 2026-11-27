@@ -3,7 +3,8 @@ import { battleConfig } from '../data/battle-config';
 import { creatures } from '../data/creatures';
 import { learnsetOf } from '../data/learnsets';
 import { skills } from '../data/skills';
-import type { BaseStats, SkillDef } from '../data/types';
+import { stageConfig } from '../data/stage-config';
+import type { BaseStats, SkillDef, StageId } from '../data/types';
 
 function baseOf(creatureId: string): BaseStats {
   const b: BaseStats | undefined = baseStats[creatureId];
@@ -11,23 +12,35 @@ function baseOf(creatureId: string): BaseStats {
   return b;
 }
 
-/** 实际属性（D12）。等级 L、基础值 b：
+/**
+ * 实际属性（D12）。等级 L、基础值 b：
  *  体力 = floor(b.hp × 2 × L / 100) + L + 10
- *  其他 = floor(b.x × 2 × L / 100) + 5 */
-export function calcStats(creatureId: string, level: number): BaseStats {
+ *  其他 = floor(b.x × 2 × L / 100) + 5
+ * 发布阶段（B5，D34）：四项都乘 1 + statBonusPerStage × 阶段序号，再向下取整。stage 不传按 alpha。
+ */
+export function calcStats(creatureId: string, level: number, stage: StageId = 'alpha'): BaseStats {
   const b = baseOf(creatureId);
   const other = (base: number): number => Math.floor((base * 2 * level) / 100) + 5;
+  const rate = 1 + stageConfig.statBonusPerStage * stageConfig.order.indexOf(stage);
   return {
-    hp: Math.floor((b.hp * 2 * level) / 100) + level + 10,
-    atk: other(b.atk),
-    def: other(b.def),
-    spd: other(b.spd),
+    hp: scaleStat(Math.floor((b.hp * 2 * level) / 100) + level + 10, rate),
+    atk: scaleStat(other(b.atk), rate),
+    def: scaleStat(other(b.def), rate),
+    spd: scaleStat(other(b.spd), rate),
   };
 }
 
-/** 从 level 升到 level + 1 需要的经验：(level + 1)³ − level³。level ≥ maxLevel 时返回 Infinity。 */
-export function expToNext(level: number): number {
-  if (level >= battleConfig.maxLevel) return Infinity;
+/** 乘阶段倍率后向下取整。加一个极小的数，免得 113 × 1.2 这类浮点误差把整数压到下面去。 */
+function scaleStat(value: number, rate: number): number {
+  return Math.floor(value * rate + 1e-9);
+}
+
+/**
+ * 从 level 升到 level + 1 需要的经验：(level + 1)³ − level³。
+ * level ≥ cap 时返回 Infinity（满级，界面显示 MAX）。cap 默认是 battleConfig.maxLevel，B5 里传阶段上限。
+ */
+export function expToNext(level: number, cap: number = battleConfig.maxLevel): number {
+  if (level >= cap) return Infinity;
   return (level + 1) ** 3 - level ** 3;
 }
 
@@ -44,23 +57,26 @@ export function expGain(wildCreatureId: string, wildLevel: number): number {
 
 /**
  * 加经验并处理连续升级。Individual.exp 的含义是「当前等级内已经攒了多少经验」（v0.1 存档里都是 0，兼容）。
- * 到 maxLevel 后经验清零、不再增长。返回新等级、新经验和这次升过的所有等级（例如 [12, 13]）。
+ * cap 是等级上限（B5：阶段上限，默认 battleConfig.maxLevel）。升到上限为止，到上限时经验清零、不再增长。
+ * 已经在上限或以上（野生抓来的高等级个体）：等级不变、经验不变，什么都不加（D32）。
+ * 返回新等级、新经验和这次升过的所有等级（例如 [12, 13]）。
  */
 export function addExp(
   level: number,
   exp: number,
   gained: number,
+  cap: number = battleConfig.maxLevel,
 ): { level: number; exp: number; levelsGained: number[] } {
-  const max = battleConfig.maxLevel;
   const levelsGained: number[] = [];
+  if (level >= cap) return { level, exp, levelsGained };
   let lv = level;
   let pool = exp + gained;
-  while (lv < max && pool >= expToNext(lv)) {
+  while (lv < cap && pool >= expToNext(lv)) {
     pool -= expToNext(lv);
     lv += 1;
     levelsGained.push(lv);
   }
-  if (lv >= max) return { level: max, exp: 0, levelsGained };
+  if (lv >= cap) return { level: lv, exp: 0, levelsGained };
   return { level: lv, exp: pool, levelsGained };
 }
 

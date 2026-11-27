@@ -1,9 +1,11 @@
 import { describe, expect, it, vi } from 'vitest';
 import { creatures } from '../data/creatures';
+import { applyBattleGrowth } from './growth';
 import { createWorld } from './world';
 import { createRng } from './rng';
 import {
   addCaught,
+  addToCollection,
   appendEvent,
   markCaught,
   MAX_EVENTS,
@@ -11,15 +13,17 @@ import {
   markSeen,
   newSave,
   parseSave,
+  recordBestStage,
   SAVE_VERSION,
   type Individual,
   type SaveEvent,
-  type SaveV2,
+  type SaveV3,
 } from './save';
-import { defaultLoadout, skillFieldsOf, skillsKnownAt } from './stats';
+import { defaultLoadout, expToNext, skillFieldsOf, skillsKnownAt } from './stats';
 
 const NOW = new Date(2026, 10, 26, 11, 20).getTime();
 const STARTER = creatures.find((c) => c.special === 'starter');
+const STARTER_ID = STARTER?.id ?? '';
 
 function rng() {
   return createRng(7);
@@ -44,11 +48,12 @@ function individual(overrides: Partial<Individual> = {}): Individual {
   };
 }
 
-/** 把 v2 存档还原成 v1 的样子：没有 team，个体没有 learned / loadout，版本号是 1。 */
-function asV1(save: SaveV2): Record<string, unknown> {
+/** 把 v3 存档还原成 v1 的样子：没有 team 和 bestStage，个体没有 learned / loadout，版本号是 1。 */
+function asV1(save: SaveV3): Record<string, unknown> {
   const raw: Record<string, unknown> = JSON.parse(JSON.stringify(save));
   raw.version = 1;
   delete raw.team;
+  delete (raw.dex as Record<string, unknown>).bestStage;
   const items = (raw.collection as Record<string, unknown>[]).map((item) => {
     const copy = { ...item };
     delete copy.learned;
@@ -59,13 +64,21 @@ function asV1(save: SaveV2): Record<string, unknown> {
   return raw;
 }
 
+/** 把 v3 存档还原成 v2 的样子：版本号是 2，图鉴没有 bestStage（个体本来就带 stage）。 */
+function asV2(save: SaveV3): Record<string, unknown> {
+  const raw = rawOf(save);
+  raw.version = 2;
+  delete (raw.dex as Record<string, unknown>).bestStage;
+  return raw;
+}
+
 /** 当前版本存档的可变副本，用来改坏某个字段后再 parseSave。 */
-function rawOf(save: SaveV2): Record<string, unknown> {
+function rawOf(save: SaveV3): Record<string, unknown> {
   return JSON.parse(JSON.stringify(save)) as Record<string, unknown>;
 }
 
 describe('newSave', () => {
-  it('创建 v2 空存档，并送一只 Lv.5 的开局精灵，队伍就是它', () => {
+  it('创建 v3 空存档，并送一只 Lv.5 的开局精灵，队伍就是它', () => {
     const save = newSave(NOW, rng());
 
     expect(save.version).toBe(SAVE_VERSION);
@@ -88,6 +101,7 @@ describe('newSave', () => {
     expect(save.dex).toEqual({
       seen: [STARTER?.id],
       caught: [STARTER?.id],
+      bestStage: { [STARTER_ID]: 'alpha' },
     });
     expect(save.log).toEqual([]);
     expect(save.events).toEqual([]);
@@ -175,6 +189,40 @@ describe('addCaught', () => {
     expect(four.collection).toHaveLength(4);
     expect(four.team).toEqual(three.team);
   });
+
+  it('抓到的个体按阶段记入 bestStage；同种再抓一只较低的阶段不会降下来（B5）', () => {
+    const beta = addCaught(newSave(NOW, rng()), individual({ uid: 'bbbbbbbbbbbb', stage: 'beta' }));
+    expect(beta.dex.bestStage['001']).toBe('beta');
+
+    const again = addCaught(beta, individual({ uid: 'cccccccccccc', stage: 'alpha' }));
+    expect(again.dex.bestStage['001']).toBe('beta');
+  });
+});
+
+describe('addToCollection（B5：放进收藏，不自动上阵）', () => {
+  it('收藏和图鉴都写，队伍不变', () => {
+    const one = newSave(NOW, rng());
+    const added = addToCollection(one, individual({ uid: 'bbbbbbbbbbbb' }));
+    expect(added.collection).toHaveLength(2);
+    expect(added.dex.caught).toContain('001');
+    expect(added.team).toEqual(one.team);
+  });
+});
+
+describe('recordBestStage（D38）', () => {
+  it('只升不降：比已记的低时原样返回，升高时更新', () => {
+    const save = newSave(NOW, rng());
+    const beta = recordBestStage(save, '001', 'beta');
+    expect(beta.dex.bestStage['001']).toBe('beta');
+    expect(recordBestStage(beta, '001', 'alpha')).toBe(beta);
+    expect(recordBestStage(beta, '001', 'beta')).toBe(beta);
+    expect(recordBestStage(beta, '001', 'rc').dex.bestStage['001']).toBe('rc');
+  });
+
+  it('不影响其他精灵的记录', () => {
+    const save = recordBestStage(newSave(NOW, rng()), '001', 'lts');
+    expect(save.dex.bestStage).toEqual({ [STARTER_ID]: 'alpha', '001': 'lts' });
+  });
 });
 
 describe('appendEvent', () => {
@@ -190,8 +238,8 @@ describe('appendEvent', () => {
 });
 
 describe('migrate', () => {
-  it('v2 存档原样读回，并保留收集、图鉴、世界和队伍', () => {
-    const first = addCaught(newSave(NOW, rng()), individual());
+  it('v3 存档原样读回，并保留收集、图鉴（含 bestStage）、世界和队伍', () => {
+    const first = addCaught(newSave(NOW, rng()), individual({ stage: 'rc' }));
     const cloned: unknown = JSON.parse(JSON.stringify(first));
 
     const again = migrate(cloned, NOW + 60_000, rng());
@@ -203,9 +251,9 @@ describe('migrate', () => {
     expect(again.team).toEqual(first.team);
   });
 
-  it('v1 存档升到 v2：每只补 learned / loadout，队伍是等级最高的 3 只（D26）', () => {
+  it('v1 存档升到当前版本：每只补 learned / loadout，队伍是等级最高的 3 只（D26），图鉴补 bestStage', () => {
     const base = newSave(NOW, rng());
-    const save: SaveV2 = {
+    const save: SaveV3 = {
       ...base,
       collection: [
         base.collection[0],
@@ -218,7 +266,7 @@ describe('migrate', () => {
 
     const migrated = migrate(asV1(save), NOW + 60_000, rng());
 
-    expect(migrated.version).toBe(2);
+    expect(migrated.version).toBe(SAVE_VERSION);
     expect(migrated.playerId).toBe(save.playerId);
     expect(migrated.collection).toHaveLength(5);
     for (const item of migrated.collection) {
@@ -227,6 +275,13 @@ describe('migrate', () => {
     }
     // 30 级最高，然后两只 20 级（caughtAt 早的在前），第 4 名（9 级）不进队伍
     expect(migrated.team).toEqual(['dddddddddddd', 'bbbbbbbbbbbb', 'aaaaaaaaaaaa']);
+    expect(migrated.dex.bestStage).toEqual({
+      [STARTER_ID]: 'alpha',
+      '015': 'alpha',
+      '012': 'alpha',
+      '001': 'alpha',
+      '002': 'alpha',
+    });
   });
 
   it('手写的最小 v1 存档（字符串）能读进来，队伍是等级最高的那只', () => {
@@ -267,7 +322,7 @@ describe('migrate', () => {
 
     const save = migrate(JSON.parse(text), NOW, rng());
 
-    expect(save.version).toBe(2);
+    expect(save.version).toBe(SAVE_VERSION);
     expect(save.playerId).toBe('abcdef012345');
     expect(save.team).toEqual(['bbbbbbbbbbbb', 'aaaaaaaaaaaa']);
     expect(save.collection[1]).toMatchObject({
@@ -276,6 +331,7 @@ describe('migrate', () => {
       loadout: defaultLoadout('001', 10),
     });
     expect(save.collection[0].loadout).toEqual(defaultLoadout('030', 5));
+    expect(save.dex.bestStage).toEqual({ '030': 'alpha', '001': 'alpha' });
   });
 
   it('null、非对象、缺字段、结构不对都返回新存档', () => {
@@ -331,17 +387,48 @@ describe('migrate', () => {
 
   it('存档里的未知精灵编号会让整份存档作废', () => {
     const first = newSave(NOW, rng());
-    const raw = rawOf(first) as unknown as SaveV2;
-    raw.dex.seen.push('999');
+    const raw = rawOf(first);
+    (raw.dex as { seen: string[] }).seen.push('999');
     const save = migrate(raw, NOW, rng());
     expect(save.dex.seen).toEqual([STARTER?.id]);
+  });
+});
+
+describe('v2 → v3 迁移（B5）', () => {
+  it('v2 存档升到 v3：图鉴的 bestStage 按收藏里每种精灵的最高阶段算（v2 里都是 alpha）', () => {
+    const v2 = asV2(addCaught(newSave(NOW, rng()), individual({ uid: 'bbbbbbbbbbbb' })));
+    const migrated = migrate(v2, NOW, rng());
+
+    expect(migrated.version).toBe(3);
+    expect(migrated.dex.bestStage).toEqual({ [STARTER_ID]: 'alpha', '001': 'alpha' });
+    expect(migrated.collection.every((item) => item.stage === 'alpha')).toBe(true);
+  });
+
+  it('bestStage 只看收藏：图鉴里有、收藏里已经没有的编号（进化走的形态）不记', () => {
+    const raw = asV2(newSave(NOW, rng()));
+    const dex = raw.dex as { seen: string[]; caught: string[] };
+    dex.seen.push('003');
+    dex.caught.push('003');
+
+    const migrated = migrate(raw, NOW, rng());
+
+    expect(migrated.dex.caught).toContain('003');
+    expect(migrated.dex.bestStage).toEqual({ [STARTER_ID]: 'alpha' });
+  });
+
+  it('迁移后的存档能正常读回，之后的 bestStage 只升不降', () => {
+    const migrated = migrate(asV2(newSave(NOW, rng())), NOW, rng());
+    const rc = recordBestStage(migrated, STARTER_ID, 'rc');
+    const again = migrate(JSON.parse(JSON.stringify(rc)) as unknown, NOW, rng());
+    expect(again.dex.bestStage).toEqual({ [STARTER_ID]: 'rc' });
+    expect(recordBestStage(again, STARTER_ID, 'alpha')).toBe(again);
   });
 });
 
 describe('parseSave 的 v2 字段校验（坏档按新存档处理）', () => {
   const save = addCaught(newSave(NOW, rng()), individual());
 
-  it('正常的 v2 存档通过', () => {
+  it('正常的存档通过', () => {
     expect(parseSave(rawOf(save), NOW)).not.toBeNull();
   });
 
@@ -395,6 +482,50 @@ describe('parseSave 的 v2 字段校验（坏档按新存档处理）', () => {
     const caught = rawOf(save);
     caught.events = [{ at: NOW, type: 'caught', creatureId: '001', location: 'starter' }];
     expect(parseSave(caught, NOW)).toBeNull();
+  });
+
+  it('个体的阶段必须是五个阶段之一（B5）', () => {
+    const bad = rawOf(save);
+    (bad.collection as Record<string, unknown>[])[1].stage = 'mythic';
+    expect(parseSave(bad, NOW)).toBeNull();
+
+    const lts = rawOf(save);
+    (lts.collection as Record<string, unknown>[])[1].stage = 'lts';
+    expect(parseSave(lts, NOW)).not.toBeNull();
+  });
+
+  it('图鉴的 bestStage 必须是精灵编号到阶段的映射，缺了也是坏档（B5）', () => {
+    const badStage = rawOf(save);
+    (badStage.dex as Record<string, unknown>).bestStage = { '001': 'mythic' };
+    expect(parseSave(badStage, NOW)).toBeNull();
+
+    const unknownCreature = rawOf(save);
+    (unknownCreature.dex as Record<string, unknown>).bestStage = { '999': 'alpha' };
+    expect(parseSave(unknownCreature, NOW)).toBeNull();
+
+    const missing = rawOf(save);
+    delete (missing.dex as Record<string, unknown>).bestStage;
+    expect(parseSave(missing, NOW)).toBeNull();
+
+    const ok = rawOf(save);
+    (ok.dex as Record<string, unknown>).bestStage = { '001': 'lts' };
+    expect(parseSave(ok, NOW)).not.toBeNull();
+  });
+});
+
+describe('进化记 bestStage（B5，D37、D38）', () => {
+  it('进化后的编号也记入 bestStage，阶段保留（rc 个体进化后仍是 rc）', () => {
+    const ind = individual({ creatureId: '001', level: 15, stage: 'rc' });
+    const save = addCaught(newSave(NOW, rng()), ind);
+
+    const result = applyBattleGrowth(save, [{ uid: ind.uid, exp: expToNext(15) }], false, NOW);
+
+    expect(result.save.collection.find((item) => item.uid === ind.uid)).toMatchObject({
+      creatureId: '002',
+      stage: 'rc',
+    });
+    expect(result.save.dex.bestStage['002']).toBe('rc');
+    expect(result.save.dex.bestStage['001']).toBe('rc');
   });
 });
 

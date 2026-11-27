@@ -24,7 +24,7 @@ import { findSkill } from '../../core/stats';
 import type { Encounter } from '../../core/world';
 import { locations } from '../../data/locations';
 import { spawnConfig } from '../../data/spawn-config';
-import type { LocationId } from '../../data/types';
+import type { LocationId, StageId } from '../../data/types';
 import { PhaserHost } from '../../game/PhaserHost';
 import {
   EncounterScene,
@@ -406,10 +406,15 @@ export function EncounterPage({ location }: EncounterPageProps) {
   /** 野生方的显示名和是否未知，与遭遇页其他地方一致（空指针没抓到时显示 null）。 */
   const wildOf = (creatureId: string) => displayInfo({ ...encounter, creatureId }, caughtIds);
 
-  /** 派上场的我方精灵：闪光从收藏里查。 */
+  /** 我方个体的发布阶段（B5）：从收藏里查；找不到（野生方）按 alpha。 */
+  const stageOf = (uid: string | null): StageId =>
+    gameStore.getState().save.collection.find((item) => item.uid === uid)?.stage ?? 'alpha';
+
+  /** 派上场的我方精灵：闪光和阶段从收藏里查。 */
   const playerOf = (uid: string | null, creatureId: string): BattlePlayer => ({
     creatureId,
     shiny: gameStore.getState().save.collection.find((item) => item.uid === uid)?.shiny ?? false,
+    stage: stageOf(uid),
   });
 
   /** 调用场景里的演出。场景没准备好或演出出错时跳过，不影响战斗结算。 */
@@ -665,7 +670,7 @@ export function EncounterPage({ location }: EncounterPageProps) {
     // 成长（经验、升级、学技能、进化）在 store 里结算，这里只把结果写进遭遇弹窗的日志
     const reports = finishBattle(location, outcome, state);
     const lines = reports.flatMap((report) =>
-      formatGrowth(report, nameOfMember(state, report.uid)),
+      formatGrowth(report, nameOfMember(state, report.uid), stageOf(report.uid)),
     );
     if (lines.length > 0) {
       setBattleLog((prev) => [...prev, ...lines]);
@@ -701,6 +706,7 @@ export function EncounterPage({ location }: EncounterPageProps) {
       : gameStore
           .getState()
           .save.collection.some((item) => item.uid === evolving.uid && item.shiny);
+  const evolvingStage: StageId = evolving === undefined ? 'alpha' : stageOf(evolving.uid);
 
   const activeSkills = activeFighter === null ? [] : activeFighter.skills.map((id) => findSkill(id));
   const switchMembers: SwitchMember[] =
@@ -710,6 +716,7 @@ export function EncounterPage({ location }: EncounterPageProps) {
           index,
           creatureId: fighter.creatureId,
           level: fighter.level,
+          stage: stageOf(fighter.uid),
           hp: view.hp.player[index],
           max: fighter.stats.hp,
           active: index === view.hp.active,
@@ -752,6 +759,7 @@ export function EncounterPage({ location }: EncounterPageProps) {
             <FighterBadge
               creatureId={activeFighter.creatureId}
               level={activeFighter.level}
+              stage={stageOf(activeFighter.uid)}
               hp={{ hp: view.hp.player[view.hp.active], max: activeFighter.stats.hp }}
             />
           )}
@@ -866,6 +874,7 @@ export function EncounterPage({ location }: EncounterPageProps) {
           from={evolving.evolvedFrom}
           to={evolving.evolvedTo}
           shiny={evolvingShiny}
+          stage={evolvingStage}
           onClose={closeEvolution}
         />
       )}

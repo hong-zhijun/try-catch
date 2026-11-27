@@ -1,3 +1,4 @@
+import type { StageId } from '../../data/types';
 import { versionOf } from '../../core/individual';
 import { findCreature } from '../../core/spawn';
 import { cx } from '../cx';
@@ -10,14 +11,16 @@ import styles from './FighterBadge.module.css';
 export interface FighterBadgeProps {
   creatureId: string;
   level: number;
+  /** 我方个体的发布阶段（B5）：版本号带后缀。 */
+  stage: StageId;
   hp: { hp: number; max: number };
 }
 
 /**
  * 我方在场精灵的工牌（B3）：外观和 Badge 一致，内容是名称、编号和版本号、族群标签、体力条，不显示稀有度章。
- * 电脑端叠在画面右下角、倾斜方向和野生工牌相反；手机端放在野生工牌后面，不倾斜。
+ * 版本号带阶段后缀（B5）。电脑端叠在画面右下角、倾斜方向和野生工牌相反；手机端放在野生工牌后面，不倾斜。
  */
-export function FighterBadge({ creatureId, level, hp }: FighterBadgeProps) {
+export function FighterBadge({ creatureId, level, stage, hp }: FighterBadgeProps) {
   const creature = findCreature(creatureId);
 
   return (
@@ -29,7 +32,7 @@ export function FighterBadge({ creatureId, level, hp }: FighterBadgeProps) {
         <div className={badgeStyles.nm}>
           {creature.name}
           <span className={cx('num', badgeStyles.no)}>
-            #{creature.id} · {versionOf(level)}
+            #{creature.id} · {versionOf(level, stage)}
           </span>
         </div>
         <div className={badgeStyles.tags}>

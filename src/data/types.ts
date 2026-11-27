@@ -2,6 +2,8 @@ export type FamilyId = 'bug' | 'stack' | 'office' | 'life' | 'mystic';
 export type RarityId = 'debug' | 'info' | 'warn' | 'error' | 'fatal';
 export type LocationId = 'workspace' | 'server-room' | 'meeting-room' | 'pantry' | 'rooftop';
 export type SizeId = 'small' | 'medium' | 'large';
+/** 发布阶段（B5，01 文档 3.3）：alpha → beta → rc → stable → LTS。 */
+export type StageId = 'alpha' | 'beta' | 'rc' | 'stable' | 'lts';
 export type SpecialId =
   | 'heisenberg' // 004 海森堡虫
   | 'race-twins' // 005 竞态双子（v0.2 实现，v0.1 当普通精灵刷新）
@@ -46,6 +48,8 @@ export interface CreatureDef {
   evolution?: Evolution;
   special?: SpecialId;
   mechanicNote?: string; // 02 文档「特殊机制」原文，没有则省略
+  /** 头顶位置，相对 512×512 画布的比例（0–1）；alpha 阶段的锥桶按它摆放（03 文档 4.6）。没标注时用默认值。 */
+  head?: { x: number; y: number };
 }
 
 /** 四项基础值。 */

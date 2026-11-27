@@ -3,10 +3,11 @@ import { createStore, type StoreApi } from 'zustand/vanilla';
 import { battleRewards, type BattleResult, type BattleState } from '../core/battle';
 import { applyAttempt, type AttemptOutcome } from '../core/capture';
 import { createGameClock, createSystemClock, type GameClock } from '../core/clock';
-import { makeId } from '../core/individual';
+import { makeId, rollTraits } from '../core/individual';
 import { createRng, type Rng } from '../core/rng';
 import {
   addCaught,
+  addToCollection,
   appendEvent,
   LOG_LIMIT,
   markSeen as markSeenInSave,
@@ -14,10 +15,11 @@ import {
   type LogEntry,
   type NewIndividual,
   type SaveEvent,
-  type SaveV2,
+  type SaveV3,
 } from '../core/save';
 import { displayInfo, onPageHidden, onPageVisible } from '../core/specials';
 import { applyBattleGrowth, learnForLevels, type GrowthReport } from '../core/growth';
+import { mergeBranch as mergeBranchInSave } from '../core/stage';
 import { findCreature } from '../core/spawn';
 import { withLoadout, withTeam } from '../core/team';
 import {
@@ -40,6 +42,9 @@ import { encounterIds } from './unseen';
 
 /** 同一条存档错误在这个间隔内只提示一次。 */
 const SAVE_ERROR_THROTTLE_MS = 10_000;
+/** 调试面板「复制第一只队员」：复制出来的个体等级、一次最多几只。 */
+const CLONE_LEVEL = 5;
+const CLONE_MAX = 10;
 
 /** 页面切回前台时现身的遭遇，界面用它弹 Toast。 */
 export interface RevealInfo {
@@ -51,7 +56,7 @@ export interface GameState {
   /** 游戏时间，每次 tick 更新。 */
   now: number;
   /** 统一存档：世界、日志、收集、图鉴、事件流水、队伍都在这里。 */
-  save: SaveV2;
+  save: SaveV3;
   /** 调试用：下一次生成的遭遇为闪光，用掉后自动关闭。 */
   nextShiny: boolean;
   /** 已经看过的遭遇编号。只存在内存里，不写进存档。 */
@@ -83,6 +88,11 @@ export interface GameState {
   setTeam(uids: string[]): void;
   /** 换这只个体的出战技能。不合法（不在学会的技能里、数量不对）时忽略。 */
   setLoadout(uid: string, skills: string[]): void;
+  /**
+   * 合并分支（B5）：目标升一阶，materialUids 的个体从收藏里消失，不能撤销。
+   * 规则和校验在 core/stage.ts；材料不合法时抛错，由界面提示。
+   */
+  mergeBranch(targetUid: string, materialUids: string[]): void;
   /** 把当前所有遭遇记为已看（楼层页可见时调用），没有变化时不更新状态。 */
   markEncountersViewed(): void;
   debug: {
@@ -97,6 +107,8 @@ export interface GameState {
     setCollectionLevel(level: number): void;
     /** 队伍第一只加经验（不算战斗胜利，所以附加条件的进化不会触发），返回成长报告。 */
     giveExp(amount: number): GrowthReport[];
+    /** 复制队伍第一只的同种个体 count 只（1–10）：Lv.5、alpha、随机个体差异，不进队伍，用来测合并（B5）。 */
+    cloneTeamLeader(count: number): void;
     resetSave(): void;
   };
 }
@@ -125,7 +137,7 @@ export function createGameStore(deps: GameStoreDeps): StoreApi<GameState> {
   const loaded = loadSave(storage, clock.now(), rng, () => reportSaveError(clock.now()));
 
   return createStore<GameState>()((set, get) => {
-    const persist = (save: SaveV2): void => {
+    const persist = (save: SaveV3): void => {
       try {
         writeSave(storage, save);
       } catch (error) {
@@ -135,7 +147,7 @@ export function createGameStore(deps: GameStoreDeps): StoreApi<GameState> {
     };
 
     /** 用一个新存档替换当前存档，更新 updatedAt 并写入。 */
-    const replaceSave = (next: SaveV2, now: number): void => {
+    const replaceSave = (next: SaveV3, now: number): void => {
       const save = { ...next, updatedAt: now };
       set({ now, save });
       persist(save);
@@ -143,7 +155,7 @@ export function createGameStore(deps: GameStoreDeps): StoreApi<GameState> {
 
     /** 合并一处改动，日志按「本次新增在前」排列，并写入。 */
     const commit = (
-      patch: Partial<Pick<SaveV2, 'world' | 'collection' | 'dex' | 'events' | 'team'>>,
+      patch: Partial<Pick<SaveV3, 'world' | 'collection' | 'dex' | 'events' | 'team'>>,
       now: number,
       extraLog: LogEntry[] = [],
     ): void => {
@@ -368,6 +380,10 @@ export function createGameStore(deps: GameStoreDeps): StoreApi<GameState> {
           commit({ collection: next.collection }, clock.now());
         }
       },
+      mergeBranch(targetUid, materialUids) {
+        const now = clock.now();
+        replaceSave(mergeBranchInSave(get().save, targetUid, materialUids, now), now);
+      },
       markEncountersViewed() {
         const ids = encounterIds(get().save.world);
         const viewed = get().viewedEncounterIds;
@@ -450,6 +466,31 @@ export function createGameStore(deps: GameStoreDeps): StoreApi<GameState> {
             replaceSave(grown.save, now);
           }
           return grown.reports;
+        },
+        cloneTeamLeader(count) {
+          const save = get().save;
+          const leader = save.collection.find((item) => item.uid === save.team[0]);
+          if (leader === undefined || !Number.isFinite(count) || count < 1) {
+            return;
+          }
+          const now = clock.now();
+          const copies = Math.min(CLONE_MAX, Math.round(count));
+          let next = save;
+          for (let i = 0; i < copies; i++) {
+            // 用 addToCollection 而不是 addCaught：复制出来的不自动上阵
+            next = addToCollection(next, {
+              uid: makeId(rng),
+              creatureId: leader.creatureId,
+              level: CLONE_LEVEL,
+              exp: 0,
+              stage: 'alpha',
+              traits: rollTraits(rng),
+              shiny: false,
+              caughtAt: now,
+              location: 'starter',
+            });
+          }
+          commit({ collection: next.collection, dex: next.dex }, now);
         },
         resetSave() {
           const now = clock.now();
