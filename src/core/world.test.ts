@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { spawnConfig } from '../data/spawn-config';
+import { specialConfig } from '../data/special-config';
 import type { LocationId } from '../data/types';
 import { createRng } from './rng';
 import {
@@ -164,6 +165,99 @@ describe('forceSpawn 调试强制刷出', () => {
     const plain = createEncounter('001', 'workspace', WED_0930, rng, { shiny: false });
     expect(shiny.shiny).toBe(true);
     expect(plain.shiny).toBe(false);
+  });
+});
+
+describe('M4 海森堡虫与滴答姆', () => {
+  it('海森堡虫的遭遇默认隐身，后台累计从 0 开始', () => {
+    const rng = createRng(11);
+    const world = forceSpawn(createWorld(WED_0930), 'workspace', '004', WED_0930, rng).world;
+    const hidden = encounterOf(world, 'workspace');
+    expect(hidden.hidden).toBe(true);
+    expect(hidden.hiddenAccumMs).toBe(0);
+    expect(hidden.hiddenSince).toBeUndefined();
+  });
+
+  it('滴答姆存在满 30 分钟原地变成溢出姆：等级重掷、createdAt 不变、记录原本编号', () => {
+    const rng = createRng(12);
+    const world = forceSpawn(createWorld(WED_0930), 'server-room', '006', WED_0930, rng).world;
+    const before = encounterOf(world, 'server-room');
+    const now = WED_0930 + specialConfig.tickSlime.overflowAfterMs;
+
+    const result = tick(world, now, rng);
+    const after = encounterOf(result.world, 'server-room');
+
+    expect(after.creatureId).toBe('007');
+    expect(after.origin).toBe('006');
+    expect(after.id).toBe(before.id);
+    expect(after.createdAt).toBe(before.createdAt);
+    expect(after.traits).toEqual(before.traits);
+    expect(after.shiny).toBe(before.shiny);
+    expect(after.attemptsLeft).toBe(before.attemptsLeft);
+    expect(after.level).toBeGreaterThanOrEqual(spawnConfig.wildLevel.error[0]);
+    expect(after.level).toBeLessThanOrEqual(spawnConfig.wildLevel.error[1]);
+    expect(result.events).toContainEqual({
+      at: now,
+      type: 'overflow',
+      location: 'server-room',
+      creatureId: '007',
+      fromCreatureId: '006',
+    });
+  });
+
+  it('滴答姆不到 30 分钟不变身', () => {
+    const rng = createRng(13);
+    const world = forceSpawn(createWorld(WED_0930), 'server-room', '006', WED_0930, rng).world;
+    const now = WED_0930 + specialConfig.tickSlime.overflowAfterMs - MIN;
+
+    const result = tick(world, now, rng);
+    expect(encounterOf(result.world, 'server-room').creatureId).toBe('006');
+    expect(result.events.some((event) => event.type === 'overflow')).toBe(false);
+  });
+
+  it('滴答姆 60 分钟上限仍按最初的出现时间离开，不再写变身日志', () => {
+    const rng = createRng(14);
+    const world = forceSpawn(createWorld(WED_0930), 'server-room', '006', WED_0930, rng).world;
+    const expiry = WED_0930 + spawnConfig.encounterLifetimeMs;
+
+    const result = tick(world, expiry, rng);
+    expect(result.world.locations['server-room'].encounter).toBeNull();
+    expect(result.world.locations['server-room'].nextRefreshAt).toBe(expiry + REFRESH);
+    expect(result.events).toContainEqual({
+      at: expiry,
+      type: 'left',
+      location: 'server-room',
+      creatureId: '006',
+    });
+    expect(result.events.some((event) => event.type === 'overflow')).toBe(false);
+  });
+
+  it('滴答姆变身后仍按最初的出现时间离开', () => {
+    const rng = createRng(16);
+    const world = forceSpawn(createWorld(WED_0930), 'server-room', '006', WED_0930, rng).world;
+    const transformed = tick(world, WED_0930 + 30 * MIN, rng).world;
+
+    const expiry = WED_0930 + spawnConfig.encounterLifetimeMs;
+    const result = tick(transformed, expiry, rng);
+    expect(result.world.locations['server-room'].encounter).toBeNull();
+    expect(result.events).toContainEqual({
+      at: expiry,
+      type: 'left',
+      location: 'server-room',
+      creatureId: '007',
+    });
+  });
+
+  it('读档保留隐身字段；旧遭遇缺少这些字段也能读回来', () => {
+    const rng = createRng(15);
+    const world = createWorld(WED_0930);
+    world.locations.workspace.encounter = createEncounter('004', 'workspace', WED_0930, rng);
+    world.locations.pantry.encounter = createEncounter('026', 'pantry', WED_0930, rng);
+
+    const restored = parseWorld(JSON.parse(JSON.stringify(world)));
+    expect(restored).toEqual(world);
+    expect(restored?.locations.workspace.encounter?.hidden).toBe(true);
+    expect(restored?.locations.pantry.encounter?.hidden).toBeUndefined();
   });
 });
 

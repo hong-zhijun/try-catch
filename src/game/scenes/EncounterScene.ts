@@ -1,6 +1,6 @@
 import Phaser from 'phaser';
 import { createRng } from '../../core/rng';
-import { findCreature } from '../../core/spawn';
+import { findCreature, findCreatureBySpecial } from '../../core/spawn';
 import { localParts } from '../../core/time';
 import { locations } from '../../data/locations';
 import { sizeScale } from '../../data/sizes';
@@ -19,6 +19,8 @@ export interface EncounterSceneData {
   shiny: boolean;
   displayScale: number;
   hidden: boolean;
+  /** 空指针抓到之前显示为虚线圆加 null，不加载立绘。 */
+  unknown: boolean;
 }
 
 // 03 文档 3.1：待机浮动周期 2.4 秒（每只随机 ±20%），上下 4px，缩放 1.00–1.03
@@ -50,16 +52,24 @@ const DAY_START_MINUTES = 6 * 60;
 const DAY_END_MINUTES = 18 * 60;
 /** 括号里滚过的代码行。 */
 const CODE_LINES = ['catch (e) {', 'e.retry();', 'return e;', 'throw e;', 'e.stack;', '// retry'];
+/** 滴答姆阶段变化 / 变身时，显示尺寸缓动的时长（M4 任务说明）。 */
+const DISPLAY_SCALE_MS = 300;
+/** 空指针的虚线圆：虚线一段一段画，段数越多线越密。 */
+const NULL_RING_SEGMENTS = 24;
+const NULL_RING_LINE_WIDTH = 3;
 
 export class EncounterScene extends Phaser.Scene {
   private encounter: EncounterSceneData | null = null;
   /** preload 和 create 用同一个背景名，避免跨过 06:00 / 18:00 时取到没加载的图。 */
   private background = '';
   private creature: Phaser.GameObjects.Image | null = null;
+  /** 空指针的虚线圆和 null 字样。 */
+  private nullArt: Phaser.GameObjects.Container | null = null;
   private creatureHome = new Phaser.Math.Vector2(0, 0);
   private creatureSize = 0;
   private creatureBaseScale = 1;
   private idleTween: Phaser.Tweens.Tween | null = null;
+  private resizeTween: Phaser.Tweens.Tween | null = null;
   private capturing = false;
   /** 纯表现用的随机数源，不消耗游戏的随机数序列。 */
   private readonly look = createRng();
@@ -76,7 +86,20 @@ export class EncounterScene extends Phaser.Scene {
     const data = this.requireEncounter();
     this.background = backgroundName(data.location, gameClock.now());
     this.load.image(`bg-${this.background}`, `/assets/bg/${this.background}.webp`);
+
+    if (data.unknown) {
+      return;
+    }
     this.load.image(`creature-${data.creatureId}`, `/assets/creatures/${data.creatureId}.webp`);
+
+    // 滴答姆在页面停留期间会变成溢出姆，先把溢出姆的图也载入，换图时不用再等加载。
+    const creature = findCreature(data.creatureId);
+    if (creature.special === 'tick-slime') {
+      const overflow = findCreatureBySpecial('overflow');
+      if (overflow !== undefined) {
+        this.load.image(`creature-${overflow.id}`, `/assets/creatures/${overflow.id}.webp`);
+      }
+    }
   }
 
   create(): void {
@@ -86,26 +109,89 @@ export class EncounterScene extends Phaser.Scene {
 
     this.add.image(0, 0, `bg-${this.background}`).setOrigin(0, 0).setDisplaySize(width, height);
 
-    const creature = findCreature(data.creatureId);
-    this.creatureSize = height * CREATURE_HEIGHT_RATIO * sizeScale[creature.size] * data.displayScale;
+    this.creatureSize = this.sizeOf(data);
     this.creatureHome.set(width * CREATURE_X_RATIO, height * CREATURE_Y_RATIO);
 
-    // hidden（M4 海森堡虫）时只留背景，演出照常进行
+    // hidden（海森堡虫）时只留背景，现身之后再补入场动画
     if (data.hidden) {
       return;
     }
+    if (data.unknown) {
+      this.createNullArt();
+      return;
+    }
+    this.createCreature(true);
+  }
 
-    const textureKey = data.shiny
-      ? this.hueRotatedTexture(`creature-${data.creatureId}`)
-      : `creature-${data.creatureId}`;
+  /**
+   * 页面停留期间遭遇发生变化时由 EncounterPage 调用：
+   * 隐身/现身、空指针样式、滴答姆变阶段（尺寸缓动）、变身（换图并闪一下）。
+   */
+  applyEncounter(next: EncounterSceneData): void {
+    const prev = this.encounter;
+    this.encounter = next;
+    if (prev === null) {
+      return;
+    }
+
+    if (next.hidden) {
+      if (!prev.hidden || this.creature !== null || this.nullArt !== null) {
+        this.clearArt();
+      }
+      return;
+    }
+    if (prev.hidden) {
+      this.showArt(true);
+      return;
+    }
+    if (next.unknown) {
+      if (!prev.unknown || this.creature !== null) {
+        this.createNullArt();
+      }
+      return;
+    }
+    if (prev.unknown) {
+      this.createCreature(true);
+      return;
+    }
+    if (prev.creatureId !== next.creatureId || prev.shiny !== next.shiny) {
+      this.swapCreature();
+      return;
+    }
+    if (prev.displayScale !== next.displayScale) {
+      this.resizeCreature(DISPLAY_SCALE_MS);
+    }
+  }
+
+  /** 按当前 encounter 重画：空指针用虚线圆，其他用立绘，entrance 控制入场动画。 */
+  private showArt(entrance: boolean): void {
+    if (this.requireEncounter().unknown) {
+      this.createNullArt();
+    } else {
+      this.createCreature(entrance);
+    }
+  }
+
+  /** 创建精灵立绘。entrance 为 true 时播 400ms 的入场动画。 */
+  private createCreature(entrance: boolean): void {
+    this.clearArt();
+    const data = this.requireEncounter();
+    const size = this.sizeOf(data);
     const sprite = this.add
-      .image(this.creatureHome.x, this.creatureHome.y, textureKey)
-      .setDisplaySize(this.creatureSize, this.creatureSize)
+      .image(this.creatureHome.x, this.creatureHome.y, this.textureKey(data))
+      .setDisplaySize(size, size)
       .setFlipX(true)
       .setDepth(10)
       .setAlpha(0);
     this.creature = sprite;
+    this.creatureSize = size;
     this.creatureBaseScale = sprite.scaleX;
+
+    if (!entrance) {
+      sprite.setAlpha(1);
+      this.startIdle();
+      return;
+    }
 
     // 入场 400ms：从 0.8 倍、透明放大淡入
     sprite.setScale(this.creatureBaseScale * 0.8);
@@ -118,6 +204,126 @@ export class EncounterScene extends Phaser.Scene {
       ease: 'Quad.easeOut',
       onComplete: () => this.startIdle(),
     });
+  }
+
+  /** 空指针：虚线圆 + 等宽 null，全程用 Graphics 画，不加载立绘。 */
+  private createNullArt(): void {
+    this.clearArt();
+    const data = this.requireEncounter();
+    const size = this.sizeOf(data);
+    this.creatureSize = size;
+
+    const graphics = this.add.graphics();
+    graphics.lineStyle(NULL_RING_LINE_WIDTH, toPhaserColor(theme['--c-ink-3']), 1);
+    const radius = size * 0.55;
+    const step = (Math.PI * 2) / NULL_RING_SEGMENTS;
+    for (let i = 0; i < NULL_RING_SEGMENTS; i += 2) {
+      graphics.beginPath();
+      graphics.arc(0, 0, radius, i * step, (i + 1) * step, false);
+      graphics.strokePath();
+    }
+
+    const label = this.add
+      .text(0, 0, 'null', {
+        fontFamily: theme['--font-num'],
+        fontSize: theme['--fs-56'],
+        color: theme['--c-ink-3'],
+        fontStyle: 'bold',
+      })
+      .setOrigin(0.5);
+
+    this.nullArt = this.add
+      .container(this.creatureHome.x, this.creatureHome.y, [graphics, label])
+      .setDepth(10);
+  }
+
+  /** 变身：换成新精灵的立绘，闪一下，尺寸按 0.3 秒缓动到新参数。 */
+  private swapCreature(): void {
+    const sprite = this.creature;
+    if (sprite === null) {
+      this.showArt(true);
+      return;
+    }
+    this.idleTween?.stop();
+    this.idleTween = null;
+    const data = this.requireEncounter();
+    sprite.setTexture(this.textureKey(data));
+    sprite.setAlpha(1);
+    this.flashAt(sprite.x, sprite.y, this.creatureSize);
+    this.resizeCreature(DISPLAY_SCALE_MS);
+  }
+
+  /** 把显示尺寸缓动到当前参数（滴答姆阶段变化 / 变身）。 */
+  private resizeCreature(duration: number): void {
+    const sprite = this.creature;
+    if (sprite === null) {
+      return;
+    }
+    const data = this.requireEncounter();
+    const size = this.sizeOf(data);
+    const baseScale = size / sprite.width;
+    this.creatureSize = size;
+    this.creatureBaseScale = baseScale;
+
+    // 捕捉演出正在缩放精灵，别和演出抢同一个属性
+    if (this.capturing) {
+      sprite.setScale(baseScale);
+      return;
+    }
+
+    this.idleTween?.stop();
+    this.idleTween = null;
+    this.resizeTween?.stop();
+    this.resizeTween = this.tweens.add({
+      targets: sprite,
+      scaleX: baseScale,
+      scaleY: baseScale,
+      duration,
+      ease: 'Quad.easeOut',
+      onComplete: () => {
+        this.resizeTween = null;
+        this.startIdle();
+      },
+    });
+  }
+
+  /** 精灵位置的白闪，变身时用。 */
+  private flashAt(x: number, y: number, size: number): void {
+    const flash = this.add
+      .rectangle(x, y, size, size, toPhaserColor(theme['--c-sheet']), 0)
+      .setDepth(12);
+    this.tweens.add({
+      targets: flash,
+      alpha: 0.85,
+      duration: 120,
+      yoyo: true,
+      ease: 'Quad.easeOut',
+      onComplete: () => flash.destroy(),
+    });
+  }
+
+  /** 清掉当前的立绘 / 虚线圆和它们的补间。 */
+  private clearArt(): void {
+    this.idleTween?.stop();
+    this.idleTween = null;
+    this.resizeTween?.stop();
+    this.resizeTween = null;
+    this.creature?.destroy();
+    this.creature = null;
+    this.nullArt?.destroy();
+    this.nullArt = null;
+  }
+
+  /** 当前遭遇下精灵的显示边长（像素）。 */
+  private sizeOf(data: EncounterSceneData): number {
+    const creature = findCreature(data.creatureId);
+    return this.scale.height * CREATURE_HEIGHT_RATIO * sizeScale[creature.size] * data.displayScale;
+  }
+
+  /** 立绘的贴图键，闪光时用色相旋转后的版本。 */
+  private textureKey(data: EncounterSceneData): string {
+    const base = `creature-${data.creatureId}`;
+    return data.shiny ? this.hueRotatedTexture(base) : base;
   }
 
   /**
@@ -566,7 +772,9 @@ export class EncounterScene extends Phaser.Scene {
       const g = pixels[i + 1];
       const b = pixels[i + 2];
       const a = pixels[i + 3];
-      pixels[i] = clamp255(r * matrix[0] + g * matrix[1] + b * matrix[2] + a * matrix[3] + matrix[4]);
+      pixels[i] = clamp255(
+        r * matrix[0] + g * matrix[1] + b * matrix[2] + a * matrix[3] + matrix[4],
+      );
       pixels[i + 1] = clamp255(
         r * matrix[5] + g * matrix[6] + b * matrix[7] + a * matrix[8] + matrix[9],
       );

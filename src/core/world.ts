@@ -1,9 +1,10 @@
 import { locations } from '../data/locations';
 import { spawnConfig } from '../data/spawn-config';
+import { specialConfig } from '../data/special-config';
 import type { LocationId } from '../data/types';
 import { makeId, rollLevel, rollShiny, rollTraits, type Traits } from './individual';
 import type { Rng } from './rng';
-import { findCreature, rollSpawn } from './spawn';
+import { findCreature, findCreatureBySpecial, rollSpawn } from './spawn';
 
 /** 一次遭遇：地点上出现的一只精灵。 */
 export interface Encounter {
@@ -15,6 +16,14 @@ export interface Encounter {
   shiny: boolean;
   createdAt: number;
   attemptsLeft: number;
+  /** 海森堡虫：是否隐身。旧存档没有这个字段，按默认值 false 处理。 */
+  hidden?: boolean;
+  /** 海森堡虫：已在后台累计的毫秒数。 */
+  hiddenAccumMs?: number;
+  /** 海森堡虫：本次切到后台的时刻（页面可见时为 undefined）。 */
+  hiddenSince?: number;
+  /** 滴答姆变成溢出姆后，记录原来的精灵编号。 */
+  origin?: string;
 }
 
 export interface LocationState {
@@ -34,9 +43,11 @@ export type EndReason = 'left' | 'caught' | 'escaped' | 'released' | 'cleared';
 
 export interface WorldEvent {
   at: number;
-  type: 'spawn' | 'empty' | EndReason;
+  type: 'spawn' | 'empty' | 'left' | 'caught' | 'escaped' | 'released' | 'cleared' | 'overflow';
   location: LocationId;
   creatureId?: string;
+  /** 滴答姆变成溢出姆时，变身前的精灵编号。 */
+  fromCreatureId?: string;
 }
 
 /** 地点编号，顺序与 src/data/locations.ts 一致。 */
@@ -60,7 +71,7 @@ export function createEncounter(
   opts?: { shiny?: boolean },
 ): Encounter {
   const creature = findCreature(creatureId);
-  return {
+  const encounter: Encounter = {
     id: makeId(rng),
     creatureId,
     location,
@@ -70,6 +81,12 @@ export function createEncounter(
     createdAt: now,
     attemptsLeft: spawnConfig.attempts,
   };
+  // 海森堡虫出场即隐身，后台累计够了再通过 onPageVisible 现身。
+  if (creature.special === 'heisenberg') {
+    encounter.hidden = true;
+    encounter.hiddenAccumMs = 0;
+  }
+  return encounter;
 }
 
 /**
@@ -98,6 +115,18 @@ export function tick(
           nextRefreshAt: leavesAt + spawnConfig.refreshIntervalMs,
           empty: false,
         };
+      } else {
+        const overflow = evolveTickSlime(encounter, now, rng);
+        if (overflow !== null) {
+          state = { ...state, encounter: overflow };
+          events.push({
+            at: now,
+            type: 'overflow',
+            location,
+            creatureId: overflow.creatureId,
+            fromCreatureId: encounter.creatureId,
+          });
+        }
       }
     }
 
@@ -124,6 +153,29 @@ export function tick(
   }
 
   return { world: { ...world, locations: next }, events };
+}
+
+/**
+ * 滴答姆存在满 30 分钟时原地变成溢出姆：等级按溢出姆重新生成，createdAt 不变。
+ * 不是滴答姆、没到时间，或配置里找不到溢出姆时返回 null。
+ */
+function evolveTickSlime(encounter: Encounter, now: number, rng: Rng): Encounter | null {
+  if (findCreature(encounter.creatureId).special !== 'tick-slime') {
+    return null;
+  }
+  if (now - encounter.createdAt < specialConfig.tickSlime.overflowAfterMs) {
+    return null;
+  }
+  const overflow = findCreatureBySpecial('overflow');
+  if (overflow === undefined) {
+    return null;
+  }
+  return {
+    ...encounter,
+    creatureId: overflow.id,
+    level: rollLevel(overflow, rng),
+    origin: encounter.creatureId,
+  };
 }
 
 /**
@@ -244,6 +296,10 @@ function isEncounter(value: unknown): value is Encounter {
     typeof value.shiny === 'boolean' &&
     typeof value.createdAt === 'number' &&
     typeof value.attemptsLeft === 'number' &&
+    (value.hidden === undefined || typeof value.hidden === 'boolean') &&
+    (value.hiddenAccumMs === undefined || typeof value.hiddenAccumMs === 'number') &&
+    (value.hiddenSince === undefined || typeof value.hiddenSince === 'number') &&
+    (value.origin === undefined || typeof value.origin === 'string') &&
     typeof traits.indent === 'string' &&
     typeof traits.schedule === 'string' &&
     typeof traits.editor === 'string'

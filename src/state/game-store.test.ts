@@ -57,7 +57,11 @@ describe('统一存档', () => {
     const state = store.getState();
 
     expect(state.save.collection).toHaveLength(1);
-    expect(state.save.collection[0]).toMatchObject({ creatureId: '030', level: 5, location: 'starter' });
+    expect(state.save.collection[0]).toMatchObject({
+      creatureId: '030',
+      level: 5,
+      location: 'starter',
+    });
     expect(state.save.dex.caught).toEqual(['030']);
     expect(storage.get(SAVE_KEY)).toBeNull();
 
@@ -357,6 +361,82 @@ describe('捕捉与收集', () => {
       store.getState().debug.advance(60 * MIN);
     }
     expect(store.getState().save.log.length).toBe(20);
+  });
+});
+
+describe('M4 特殊精灵', () => {
+  it('海森堡虫：后台累计满 10 秒回来才现身，返回现身的地点', () => {
+    const { base, store } = setup(WED_0930);
+    store.getState().debug.forceSpawn('workspace', '004');
+    expect(store.getState().save.world.locations.workspace.encounter?.hidden).toBe(true);
+
+    expect(store.getState().pageVisibility(false)).toEqual([]);
+    base.advance(4_000);
+    expect(store.getState().pageVisibility(true)).toEqual([]);
+    expect(store.getState().save.world.locations.workspace.encounter).toMatchObject({
+      hidden: true,
+      hiddenAccumMs: 4_000,
+    });
+
+    expect(store.getState().pageVisibility(false)).toEqual([]);
+    base.advance(6_000);
+    expect(store.getState().pageVisibility(true)).toEqual([
+      { location: 'workspace', creatureId: '004' },
+    ]);
+    const encounter = store.getState().save.world.locations.workspace.encounter;
+    expect(encounter?.hidden).toBe(false);
+    expect(encounter?.hiddenAccumMs).toBe(10_000);
+    expect(encounter?.hiddenSince).toBeUndefined();
+  });
+
+  it('海森堡虫：页面一直可见时不会现身', () => {
+    const { store } = setup(WED_0930);
+    store.getState().debug.forceSpawn('workspace', '004');
+    for (let i = 0; i < 12; i++) {
+      expect(store.getState().pageVisibility(true)).toEqual([]);
+    }
+    expect(store.getState().save.world.locations.workspace.encounter?.hidden).toBe(true);
+  });
+
+  it('滴答姆满 30 分钟变成溢出姆，日志写 overflow', () => {
+    const { store } = setup(WED_0930);
+    store.getState().debug.forceSpawn('server-room', '006');
+    store.getState().debug.advance(30 * MIN);
+
+    const encounter = store.getState().save.world.locations['server-room'].encounter;
+    expect(encounter?.creatureId).toBe('007');
+    expect(encounter?.origin).toBe('006');
+    expect(
+      store
+        .getState()
+        .save.log.some(
+          (entry) => entry.text === 'overflow: 滴答姆 → 溢出姆 @机房' && entry.tone === 'bad',
+        ),
+    ).toBe(true);
+  });
+
+  it('空指针抓到后日志仍写 caught: null', () => {
+    const { store } = setup(WED_0930);
+    store.getState().debug.forceSpawn('pantry', '010');
+    expect(store.getState().attempt('pantry', true)).toBe('caught');
+    expect(store.getState().save.log[0]).toMatchObject({
+      text: 'caught: null @茶水间',
+      tone: 'ok',
+    });
+    expect(store.getState().save.dex.caught).toContain('010');
+  });
+
+  it('空指针抓到之后，再放走一只同种精灵日志写真实名称', () => {
+    const { store } = setup(WED_0930);
+    store.getState().debug.forceSpawn('pantry', '010');
+    expect(store.getState().attempt('pantry', true)).toBe('caught');
+
+    store.getState().debug.forceSpawn('pantry', '010');
+    store.getState().release('pantry');
+    expect(store.getState().save.log[0]).toMatchObject({
+      text: 'released: 空指针 @茶水间',
+      tone: 'bad',
+    });
   });
 });
 

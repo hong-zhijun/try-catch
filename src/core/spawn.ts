@@ -1,6 +1,6 @@
 import { creatures } from '../data/creatures';
 import { spawnConfig } from '../data/spawn-config';
-import type { CreatureDef, LocationId, RarityId } from '../data/types';
+import type { CreatureDef, LocationId, RarityId, SpecialId } from '../data/types';
 import type { Rng } from './rng';
 import { isHabitatActiveAt } from './time';
 
@@ -13,6 +13,14 @@ export function findCreature(id: string, catalog: readonly CreatureDef[] = creat
     throw new Error(`找不到精灵 ${id}`);
   }
   return found;
+}
+
+/** 按 special 找精灵。配置缺失时返回 undefined，由调用方决定怎么处理。 */
+export function findCreatureBySpecial(
+  special: SpecialId,
+  catalog: readonly CreatureDef[] = creatures,
+): CreatureDef | undefined {
+  return catalog.find((creature) => creature.special === special);
 }
 
 /** 候选池：野外刷新（wild）且在该地点、该时刻出没的精灵。 */

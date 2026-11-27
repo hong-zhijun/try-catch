@@ -1,4 +1,6 @@
 import { useEffect } from 'react';
+import { findCreature } from '../core/spawn';
+import { locations } from '../data/locations';
 import { gameStore } from '../state/game-store';
 import { subscribeSaveError } from '../state/save-error';
 import { AppShell } from './layout/AppShell';
@@ -36,6 +38,7 @@ export function App() {
   return (
     <ToastProvider>
       <SaveErrorWatcher />
+      <VisibilityWatcher />
       {renderRoute(route)}
       {import.meta.env.DEV ? <DebugPanel /> : null}
     </ToastProvider>
@@ -56,6 +59,26 @@ function SaveErrorWatcher() {
       }),
     [toast],
   );
+  return null;
+}
+
+/** 切回前台时让海森堡虫累计后台时长，有遭遇现身就弹提示。 */
+function VisibilityWatcher() {
+  const toast = useToast();
+  useEffect(() => {
+    const onVisibilityChange = () => {
+      const reveals = gameStore.getState().pageVisibility(!document.hidden);
+      for (const reveal of reveals) {
+        toast({
+          type: 'info',
+          title: `${findCreature(reveal.creatureId).name}现身了`,
+          text: `在${locations[reveal.location].name}，快去看看。`,
+        });
+      }
+    };
+    document.addEventListener('visibilitychange', onVisibilityChange);
+    return () => document.removeEventListener('visibilitychange', onVisibilityChange);
+  }, [toast]);
   return null;
 }
 

@@ -15,7 +15,8 @@ import {
   type SaveEvent,
   type SaveV1,
 } from '../core/save';
-import { displayInfo } from '../core/specials';
+import { displayInfo, onPageHidden, onPageVisible } from '../core/specials';
+import { findCreature } from '../core/spawn';
 import {
   LOCATION_IDS,
   endEncounter as endInWorld,
@@ -35,6 +36,12 @@ import { localStorageAdapter, type KeyValueStorage } from './storage';
 /** 同一条存档错误在这个间隔内只提示一次。 */
 const SAVE_ERROR_THROTTLE_MS = 10_000;
 
+/** 页面切回前台时现身的遭遇，界面用它弹 Toast。 */
+export interface RevealInfo {
+  location: LocationId;
+  creatureId: string;
+}
+
 export interface GameState {
   /** 游戏时间，每次 tick 更新。 */
   now: number;
@@ -44,6 +51,8 @@ export interface GameState {
   nextShiny: boolean;
   /** 用游戏时钟取当前时间，推进世界，写日志，存档。 */
   tick(): void;
+  /** 页面前后台切换：让海森堡虫累计后台时长，返回本次现身的遭遇。 */
+  pageVisibility(visible: boolean): RevealInfo[];
   endEncounter(location: LocationId, reason: EndReason): void;
   /** 一次捕捉尝试：更新遭遇；抓到则加入存档。返回本次结果。 */
   attempt(location: LocationId, hit: boolean): AttemptOutcome;
@@ -124,7 +133,8 @@ export function createGameStore(deps: GameStoreDeps): StoreApi<GameState> {
       // 「下一只闪光」：本轮自然刷新出的第一只改为闪光，然后自动关闭。
       if (nextShiny) {
         const spawned = result.events.find((event) => event.type === 'spawn');
-        const encounter = spawned === undefined ? null : world.locations[spawned.location].encounter;
+        const encounter =
+          spawned === undefined ? null : world.locations[spawned.location].encounter;
         if (spawned !== undefined && encounter !== null) {
           world = replaceEncounter(world, spawned.location, { ...encounter, shiny: true });
           nextShiny = false;
@@ -140,6 +150,45 @@ export function createGameStore(deps: GameStoreDeps): StoreApi<GameState> {
       save: loaded.save,
       nextShiny: false,
       tick: runTick,
+      pageVisibility(visible) {
+        const now = clock.now();
+        const save = get().save;
+        const current = save.world;
+        const locationsNext = { ...current.locations };
+        const reveals: RevealInfo[] = [];
+        let changed = false;
+
+        for (const location of LOCATION_IDS) {
+          const encounter = current.locations[location].encounter;
+          if (encounter === null) {
+            continue;
+          }
+          if (visible) {
+            const result = onPageVisible(encounter, now);
+            if (result.encounter !== encounter) {
+              locationsNext[location] = {
+                ...current.locations[location],
+                encounter: result.encounter,
+              };
+              changed = true;
+            }
+            if (result.revealed) {
+              reveals.push({ location, creatureId: result.encounter.creatureId });
+            }
+          } else {
+            const hidden = onPageHidden(encounter, now);
+            if (hidden !== encounter) {
+              locationsNext[location] = { ...current.locations[location], encounter: hidden };
+              changed = true;
+            }
+          }
+        }
+
+        if (changed) {
+          commit({ world: { ...current, locations: locationsNext } }, now);
+        }
+        return reveals;
+      },
       endEncounter(location, reason) {
         const now = clock.now();
         const result = endInWorld(get().save.world, location, now, reason);
@@ -185,7 +234,7 @@ export function createGameStore(deps: GameStoreDeps): StoreApi<GameState> {
               events: appendEvent(save, event).events,
             },
             now,
-            [outcomeLog('caught', encounter, now)],
+            [outcomeLog('caught', encounter, now, save.dex.caught)],
           );
         } else if (result.outcome === 'escaped') {
           const ended = endInWorld(save.world, location, now, 'escaped');
@@ -195,11 +244,9 @@ export function createGameStore(deps: GameStoreDeps): StoreApi<GameState> {
             creatureId: encounter.creatureId,
             location,
           };
-          commit(
-            { world: ended.world, events: appendEvent(save, event).events },
-            now,
-            [outcomeLog('escaped', encounter, now)],
-          );
+          commit({ world: ended.world, events: appendEvent(save, event).events }, now, [
+            outcomeLog('escaped', encounter, now, save.dex.caught),
+          ]);
         } else {
           // 失败一次：只更新剩余次数，遭遇留在原地。
           commit({ world: replaceEncounter(save.world, location, result.encounter) }, now);
@@ -220,11 +267,9 @@ export function createGameStore(deps: GameStoreDeps): StoreApi<GameState> {
           creatureId: encounter.creatureId,
           location,
         };
-        commit(
-          { world: ended.world, events: appendEvent(save, event).events },
-          now,
-          [outcomeLog('released', encounter, now)],
-        );
+        commit({ world: ended.world, events: appendEvent(save, event).events }, now, [
+          outcomeLog('released', encounter, now, save.dex.caught),
+        ]);
       },
       markSeen(creatureId) {
         const save = get().save;
@@ -308,16 +353,22 @@ function eventsToLog(events: WorldEvent[]): LogEntry[] {
   return events.flatMap(describeEvent).sort((a, b) => b.at - a.at);
 }
 
-/** 把一次尝试的结局写成日志。名称走 displayInfo，M4 隐藏名称时这里会跟着变。 */
+/**
+ * 把一次尝试的结局写成日志。名称走 displayInfo：
+ * 空指针抓到之前这里写 null，图鉴里已经有它之后写真实名称。
+ * TODO(规则待定): 隐身中的海森堡虫被放走时，日志是否也要隐瞒名称？M4 只规定了遭遇页，
+ * 这里沿用原有行为写真实名称。
+ */
 function outcomeLog(
   type: 'caught' | 'escaped' | 'released',
   encounter: Encounter,
   at: number,
+  caughtIds: readonly string[],
 ): LogEntry {
   const place = locations[encounter.location].name;
   return {
     at,
-    text: `${type}: ${displayInfo(encounter).name} @${place}`,
+    text: `${type}: ${displayInfo(encounter, caughtIds).name} @${place}`,
     tone: type === 'caught' ? 'ok' : 'bad',
   };
 }
@@ -335,6 +386,12 @@ function describeEvent(event: WorldEvent): LogEntry[] {
     case 'escaped':
     case 'released':
       return [];
+    case 'overflow': {
+      const from =
+        event.fromCreatureId === undefined ? '???' : findCreature(event.fromCreatureId).name;
+      const to = event.creatureId === undefined ? '???' : findCreature(event.creatureId).name;
+      return [{ at: event.at, text: `overflow: ${from} → ${to} @${place}`, tone: 'bad' }];
+    }
     case 'cleared':
       // TODO(规则待定): 文档没写调试面板「清空遭遇」要不要写日志，这里先不写。
       return [];
