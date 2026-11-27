@@ -1,0 +1,70 @@
+import type { BattleEvent, BattleResult } from '../../../core/battle';
+import { findSkill } from '../../../core/stats';
+
+/** 双方当前在场精灵的显示名。 */
+export interface BattleNames {
+  player: string;
+  wild: string;
+}
+
+type MoveEvent = Extract<BattleEvent, { type: 'move' }>;
+
+/**
+ * 把一个战斗事件写成一行日志（不含开头的 `> `）。names 是事件发生时双方在场精灵的显示名。
+ * 没有日志行的事件返回 null（抓到的那一下由随后的 end 事件写「caught」）。
+ */
+export function formatBattleEvent(event: BattleEvent, names: BattleNames): string | null {
+  switch (event.type) {
+    case 'switch':
+      return `换上了 ${names.player}`;
+    case 'capture':
+      return event.hit ? null : `捕捉失败，还剩 ${event.attemptsLeft} 次机会`;
+    case 'move':
+      return formatMove(event, event.side === 'player' ? names.player : names.wild);
+    case 'faint':
+      return `${event.side === 'player' ? names.player : names.wild} 倒下了`;
+    case 'end':
+      return endLine(event.result, names.wild);
+  }
+}
+
+function formatMove(event: MoveEvent, attacker: string): string {
+  const head = `${attacker} 使用了「${findSkill(event.skill).name}」`;
+  if (!event.hit) {
+    return `${head}，没打中`;
+  }
+  // TODO(规则待定): 命中但既没伤害也没回复（手下留情把对方压到 1 点）时，文案「造成 0 点伤害」是临时写的。
+
+  const parts: string[] = [];
+  // 只回复的技能（如摸鱼）不写伤害；其他情况（包括手下留情把对方打到 1 点）都写伤害
+  if (event.damage > 0 || event.healed === 0) {
+    let damage = `造成 ${event.damage} 点伤害`;
+    if (event.damage > 0) {
+      if (event.effectiveness > 1) damage += ' 效果拔群！';
+      if (event.effectiveness < 1) damage += ' 效果一般……';
+      if (event.crit) damage += ' 暴击！';
+    }
+    parts.push(damage);
+  }
+  if (event.healed > 0) {
+    parts.push(`回复了 ${event.healed} 点体力`);
+  }
+  return `${head}，${parts.join('，')}`;
+}
+
+function endLine(result: BattleResult, wild: string): string {
+  switch (result) {
+    case 'win':
+      return `defeated: ${wild}`;
+    case 'caught':
+      return `caught: ${wild}`;
+    case 'escaped':
+      return `escaped: ${wild}`;
+    case 'lose':
+      return `我方全部倒下，${wild} 离开了`;
+    case 'timeout':
+      return `拖得太久，${wild} 离开了`;
+    case 'fled':
+      return '你逃跑了';
+  }
+}

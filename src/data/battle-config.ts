@@ -24,6 +24,8 @@ export const battleConfig = {
   critMultiplier: 1.5,
   /** 一场战斗的回合上限（D10）。 */
   maxTurns: 30,
+  /** 野生精灵体力低于最大体力的这个比例时，才会选只有回复效果的技能（D51）。 */
+  wildHealBelow: 0.5,
   /** 出战最多带几个技能（D17）。 */
   loadoutSize: 4,
   /** 每打倒一只野生精灵的经验基数，按它的稀有度（D19、D20）。 */

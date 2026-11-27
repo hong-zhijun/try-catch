@@ -50,6 +50,13 @@
 .bad {
   color: var(--c-seal);
 }
+/* 战斗日志：固定 6 行高，最新的在最下面，行数少时不让弹窗跳动 */
+.battleLog {
+  min-height: calc(var(--fs-13) * 1.8 * 6);
+  display: flex;
+  flex-direction: column;
+  justify-content: flex-end;
+}
 
 @media (max-width: 768px) {
   .stage,

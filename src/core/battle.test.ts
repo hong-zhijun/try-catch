@@ -337,7 +337,16 @@ describe('chooseWildSkill', () => {
     }
   });
 
-  it('受伤后 heal 也可以选中', () => {
+  it('体力还有一半以上时不选 heal（D51）', () => {
+    const scratched = wild({ skills: ['common-slack', 'common-poke'] });
+    const half = { ...scratched, hp: Math.ceil(scratched.stats.hp * 0.5) };
+    const rng = createRng(11);
+    for (let i = 0; i < 100; i++) {
+      expect(chooseWildSkill(half, rng)).not.toBe('common-slack');
+    }
+  });
+
+  it('体力低于一半后 heal 也可以选中', () => {
     const hurt = wild({ skills: ['common-slack', 'common-poke'], hp: 10 });
     const rng = scripted({ pick: [0, 1] });
     expect(chooseWildSkill(hurt, rng)).toBe('common-slack');

@@ -23,6 +23,23 @@ export interface EncounterSceneData {
   unknown: boolean;
 }
 
+/** 战斗里的一方：我方或野生方。 */
+export type BattleSide = 'player' | 'wild';
+
+/** 派上场的我方精灵。shiny 决定立绘要不要换色。 */
+export interface BattlePlayer {
+  creatureId: string;
+  shiny: boolean;
+}
+
+/** 一次出招在画面上要表现的内容（来自 move 事件）。 */
+export interface BattleMove {
+  hit: boolean;
+  damage: number;
+  crit: boolean;
+  healed: number;
+}
+
 // 03 文档 3.1：待机浮动周期 2.4 秒（每只随机 ±20%），上下 4px，缩放 1.00–1.03
 const IDLE_PERIOD_MS = 2400;
 const IDLE_RISE_PX = 4;
@@ -57,6 +74,69 @@ const DISPLAY_SCALE_MS = 300;
 /** 空指针的虚线圆：虚线一段一段画，段数越多线越密。 */
 const NULL_RING_SEGMENTS = 24;
 const NULL_RING_LINE_WIDTH = 3;
+// 战斗（03 文档 3.1、3.2；B3 任务说明第 3 节）
+/** 我方精灵在画面左下的位置（占画面宽、高的比例）。 */
+const PLAYER_X_RATIO = 0.26;
+const PLAYER_Y_RATIO = 0.7;
+/** 我方精灵的尺寸：按体型规则再乘这个系数。 */
+const PLAYER_SCALE = 0.9;
+/** 蓄力：朝反方向后移，横向拉宽、纵向压扁。 */
+const CHARGE_MS = 150;
+const CHARGE_BACK_PX = 12;
+const CHARGE_WIDEN = 1.1;
+const CHARGE_SQUASH = 0.9;
+/** 冲刺：沿两只精灵的连线前移，横向压扁、纵向拉长，加速。 */
+const DASH_MS = 120;
+const DASH_PX = 40;
+const DASH_SQUASH = 0.9;
+const DASH_STRETCH = 1.1;
+/** 回位：带轻微回弹。 */
+const RECOVER_MS = 200;
+/** 受击：闪白 80ms；抖动左右 ±6px、3 次、共 150ms；击退倾斜 8°，200ms 内回正。 */
+const FLASH_MS = 80;
+const SHAKE_PX = 6;
+const SHAKE_CYCLES = 3;
+const SHAKE_MS = 150;
+const KNOCK_DEG = 8;
+const KNOCK_UP_MS = 80;
+const KNOCK_BACK_MS = 120;
+/** 顿帧：命中瞬间整个画面暂停，暴击更长。 */
+const HITSTOP_MS = 80;
+const HITSTOP_CRIT_MS = 120;
+/** 震屏：普通命中轻微，暴击较强。 */
+const SHAKE_HIT = { ms: 120, intensity: 0.004 };
+const SHAKE_CRIT = { ms: 200, intensity: 0.01 };
+/** 伤害数字：向上飘 30px 并淡出，700ms。 */
+const NUMBER_RISE_PX = 30;
+const NUMBER_MS = 700;
+/** 倒下：变灰、下沉 20px、淡出，共 600ms，同时飘出报错。 */
+const FAINT_MS = 600;
+const FAINT_SINK_PX = 20;
+const FAINT_TEXT = 'Process exited with code 1';
+/** 换人时我方旧精灵淡出的时间。 */
+const SWITCH_OUT_MS = 200;
+/** 暴击时伤害数字换成的报错文案（03 文档 3.2）。 */
+const CRIT_TEXTS = [
+  'NullPointerException',
+  'OOM',
+  'Segmentation fault',
+  '503 Service Unavailable',
+  'Stack Overflow',
+];
+
+/** 场上一只精灵：立绘（空指针没有立绘，为 null）、基准位置和尺寸、基准缩放。 */
+interface Figure {
+  sprite: Phaser.GameObjects.Image | null;
+  home: Phaser.Math.Vector2;
+  size: number;
+  baseScale: number;
+}
+
+/** 单位方向，从攻击方指向受击方。 */
+interface Direction {
+  x: number;
+  y: number;
+}
 
 export class EncounterScene extends Phaser.Scene {
   private encounter: EncounterSceneData | null = null;
@@ -73,6 +153,12 @@ export class EncounterScene extends Phaser.Scene {
   private capturing = false;
   /** 纯表现用的随机数源，不消耗游戏的随机数序列。 */
   private readonly look = createRng();
+  /** 战斗中我方在场的精灵（左下）。还没上场时为 null。 */
+  private player: Phaser.GameObjects.Image | null = null;
+  private playerHome = new Phaser.Math.Vector2(0, 0);
+  private playerSize = 0;
+  private playerBaseScale = 1;
+  private playerIdle: Phaser.Tweens.Tween | null = null;
 
   constructor() {
     super({ key: 'encounter' });
@@ -730,12 +816,21 @@ export class EncounterScene extends Phaser.Scene {
       return;
     }
     this.idleTween?.stop();
+    this.idleTween = this.idleTo(sprite, this.creatureHome, this.creatureBaseScale);
+  }
+
+  /** 待机浮动的补间，野生和我方精灵共用。 */
+  private idleTo(
+    sprite: Phaser.GameObjects.Image,
+    home: Phaser.Math.Vector2,
+    baseScale: number,
+  ): Phaser.Tweens.Tween {
     const factor = 0.8 + this.look.next() * 0.4;
-    this.idleTween = this.tweens.add({
+    return this.tweens.add({
       targets: sprite,
-      y: this.creatureHome.y - IDLE_RISE_PX,
-      scaleX: this.creatureBaseScale * IDLE_SCALE_MAX,
-      scaleY: this.creatureBaseScale * IDLE_SCALE_MAX,
+      y: home.y - IDLE_RISE_PX,
+      scaleX: baseScale * IDLE_SCALE_MAX,
+      scaleY: baseScale * IDLE_SCALE_MAX,
       duration: (IDLE_PERIOD_MS * factor) / 2,
       yoyo: true,
       repeat: -1,
@@ -743,14 +838,317 @@ export class EncounterScene extends Phaser.Scene {
     });
   }
 
+  // ---------- 战斗（B3）：我方精灵在左下，野生方仍是右上的那只 ----------
+
+  /** 进入战斗：在左下放我方精灵（不翻转，立绘本来就朝右），尺寸按体型规则 × 0.9，播 400ms 入场。 */
+  async enterBattle(player: BattlePlayer): Promise<void> {
+    this.stopIdle('player');
+    this.player?.destroy();
+    this.player = null;
+    await this.showPlayer(player);
+  }
+
+  /** 换人：当前我方精灵 200ms 淡出，新的播入场。 */
+  async switchPlayer(player: BattlePlayer): Promise<void> {
+    this.stopIdle('player');
+    const old = this.player;
+    if (old !== null) {
+      await this.tweenAsync({
+        targets: old,
+        alpha: 0,
+        duration: SWITCH_OUT_MS,
+        ease: 'Quad.easeIn',
+      });
+      old.destroy();
+      this.player = null;
+    }
+    await this.showPlayer(player);
+  }
+
   /**
-   * 生成闪光用的换色贴图：用 Phaser 的 ColorMatrix.hue 算出色相旋转矩阵，
-   * 直接烘进一张 CanvasTexture。这样 Canvas 渲染回退时也能看到换色。
+   * 一次出招：攻击方蓄力 → 冲刺 → 回位。命中且有伤害时，受击方顿帧、闪白、抖动、击退，镜头震屏，并飘伤害数字；
+   * 没命中飘灰色 miss；有回复时在攻击方头顶飘 +N HP。
+   * onImpact 在冲刺结束、出招落到对方身上的那一刻调用（界面用它把体力条改到这一步的数值）。
    */
-  private hueRotatedTexture(key: string): string {
-    const rotated = `${key}-shiny`;
-    if (this.textures.exists(rotated)) {
-      return rotated;
+  async playMove(side: BattleSide, move: BattleMove, onImpact?: () => void): Promise<void> {
+    const attacker = this.figureOf(side);
+    const target = this.figureOf(otherSide(side));
+    if (attacker === null || target === null) {
+      onImpact?.();
+      return;
+    }
+    const dx = target.home.x - attacker.home.x;
+    const dy = target.home.y - attacker.home.y;
+    const length = Math.hypot(dx, dy) || 1;
+    const dir: Direction = { x: dx / length, y: dy / length };
+
+    this.stopIdle(side);
+    this.resetPose(attacker);
+    const sprite = attacker.sprite;
+    if (sprite !== null) {
+      const base = attacker.baseScale;
+      // 蓄力 150ms：朝反方向后移 12px，横向拉宽 1.1、纵向压扁 0.9
+      await this.tweenAsync({
+        targets: sprite,
+        x: attacker.home.x - dir.x * CHARGE_BACK_PX,
+        y: attacker.home.y - dir.y * CHARGE_BACK_PX,
+        scaleX: base * CHARGE_WIDEN,
+        scaleY: base * CHARGE_SQUASH,
+        duration: CHARGE_MS,
+        ease: 'Sine.easeOut',
+      });
+      // 冲刺 120ms：沿连线前移 40px，横向 0.9、纵向 1.1，加速
+      await this.tweenAsync({
+        targets: sprite,
+        x: attacker.home.x + dir.x * DASH_PX,
+        y: attacker.home.y + dir.y * DASH_PX,
+        scaleX: base * DASH_SQUASH,
+        scaleY: base * DASH_STRETCH,
+        duration: DASH_MS,
+        ease: 'Cubic.easeIn',
+      });
+    }
+
+    onImpact?.();
+    if (move.hit && move.damage > 0) {
+      // 命中：顿帧，飘伤害数字，震屏；受击方闪白、抖动、击退，攻击方同时回位
+      await this.hitStop(move.crit ? HITSTOP_CRIT_MS : HITSTOP_MS);
+      const text = move.crit ? this.look.pick(CRIT_TEXTS) : `-${move.damage} HP`;
+      this.floatText(target, text, theme['--c-seal']);
+      const shake = move.crit ? SHAKE_CRIT : SHAKE_HIT;
+      this.cameras.main.shake(shake.ms, shake.intensity);
+      await Promise.all([this.recoil(target, dir), this.recover(attacker)]);
+    } else {
+      if (!move.hit) {
+        this.floatText(target, 'miss', theme['--c-ink-3']);
+      }
+      await this.recover(attacker);
+    }
+    if (move.healed > 0) {
+      this.floatText(attacker, `+${move.healed} HP`, theme['--c-pen']);
+    }
+    this.restartIdle(side);
+  }
+
+  /** 一只精灵倒下：变灰、下沉 20px、淡出，共 600ms，同时飘出 Process exited with code 1。 */
+  async playFaint(side: BattleSide): Promise<void> {
+    const figure = this.figureOf(side);
+    if (figure === null) {
+      return;
+    }
+    this.stopIdle(side);
+    this.resetPose(figure);
+    this.floatText(figure, FAINT_TEXT, theme['--c-ink-2']);
+    const sprite = figure.sprite;
+    if (sprite === null) {
+      return;
+    }
+    const gray = new Phaser.Display.ColorMatrix().grayscale(1).getData();
+    sprite.setTexture(this.recolorTexture(sprite.texture.key, '-gray', gray));
+    await this.tweenAsync({
+      targets: sprite,
+      y: figure.home.y + FAINT_SINK_PX,
+      alpha: 0,
+      duration: FAINT_MS,
+      ease: 'Quad.easeIn',
+    });
+  }
+
+  /** 我方精灵入场：先按需加载立绘，放在左下，播 400ms 入场。 */
+  private async showPlayer(player: BattlePlayer): Promise<void> {
+    const creature = findCreature(player.creatureId);
+    const key = await this.ensureTexture(player.creatureId, player.shiny);
+    const size = this.scale.height * CREATURE_HEIGHT_RATIO * sizeScale[creature.size] * PLAYER_SCALE;
+    this.playerHome.set(this.scale.width * PLAYER_X_RATIO, this.scale.height * PLAYER_Y_RATIO);
+    this.playerSize = size;
+    const sprite = this.add
+      .image(this.playerHome.x, this.playerHome.y, key)
+      .setDisplaySize(size, size)
+      .setDepth(10)
+      .setAlpha(0);
+    this.player = sprite;
+    this.playerBaseScale = sprite.scaleX;
+    // 入场 400ms：和野生精灵一样，从 0.8 倍透明放大淡入
+    sprite.setScale(this.playerBaseScale * 0.8);
+    await this.tweenAsync({
+      targets: sprite,
+      scaleX: this.playerBaseScale,
+      scaleY: this.playerBaseScale,
+      alpha: 1,
+      duration: ENTRANCE_MS,
+      ease: 'Quad.easeOut',
+    });
+    this.restartIdle('player');
+  }
+
+  /**
+   * 按需加载立绘：没加载过就加载，加载结束（成功或失败）后返回贴图键；闪光返回换色后的贴图。
+   * 战斗开始后才知道我方精灵，所以不能放在 preload 里。
+   */
+  private async ensureTexture(creatureId: string, shiny: boolean): Promise<string> {
+    const key = `creature-${creatureId}`;
+    if (!this.textures.exists(key)) {
+      await new Promise<void>((resolve) => {
+        this.load.once(Phaser.Loader.Events.COMPLETE, () => resolve());
+        this.load.image(key, `/assets/creatures/${creatureId}.webp`);
+        this.load.start();
+      });
+    }
+    return shiny ? this.hueRotatedTexture(key) : key;
+  }
+
+  /** 场上这一方的精灵。我方还没上场时为 null；空指针的野生方没有立绘，sprite 为 null。 */
+  private figureOf(side: BattleSide): Figure | null {
+    if (side === 'wild') {
+      if (this.creature === null && this.nullArt === null) {
+        return null;
+      }
+      return {
+        sprite: this.creature,
+        home: this.creatureHome,
+        size: this.creatureSize,
+        baseScale: this.creatureBaseScale,
+      };
+    }
+    if (this.player === null) {
+      return null;
+    }
+    return {
+      sprite: this.player,
+      home: this.playerHome,
+      size: this.playerSize,
+      baseScale: this.playerBaseScale,
+    };
+  }
+
+  private stopIdle(side: BattleSide): void {
+    if (side === 'wild') {
+      this.idleTween?.stop();
+      this.idleTween = null;
+    } else {
+      this.playerIdle?.stop();
+      this.playerIdle = null;
+    }
+  }
+
+  /** 出招回位、入场之后，待机浮动重新开始。 */
+  private restartIdle(side: BattleSide): void {
+    if (side === 'wild') {
+      this.startIdle();
+      return;
+    }
+    const sprite = this.player;
+    if (sprite === null) {
+      return;
+    }
+    this.playerIdle?.stop();
+    this.playerIdle = this.idleTo(sprite, this.playerHome, this.playerBaseScale);
+  }
+
+  /** 把精灵拉回基准位置、基准缩放和水平角度，动作开始前调用。 */
+  private resetPose(figure: Figure): void {
+    figure.sprite?.setPosition(figure.home.x, figure.home.y).setScale(figure.baseScale).setAngle(0);
+  }
+
+  /** 顿帧：整个画面的补间暂停 ms 毫秒，计时器不受影响。 */
+  private async hitStop(ms: number): Promise<void> {
+    this.tweens.pauseAll();
+    await this.wait(ms);
+    this.tweens.resumeAll();
+  }
+
+  /** 受击：闪白 80ms（整只染成白色），然后抖动和击退。 */
+  private async recoil(figure: Figure, dir: Direction): Promise<void> {
+    const sprite = figure.sprite;
+    if (sprite === null) {
+      return;
+    }
+    sprite.setTint(toPhaserColor(theme['--c-sheet'])).setTintMode(Phaser.TintModes.FILL);
+    await this.wait(FLASH_MS);
+    sprite.clearTint().setTintMode(Phaser.TintModes.MULTIPLY);
+    await Promise.all([this.shakeFigure(figure), this.knockBack(figure, dir)]);
+  }
+
+  /** 抖动：左右 ±6px，3 次，共 150ms，结束回到原位。 */
+  private async shakeFigure(figure: Figure): Promise<void> {
+    const sprite = figure.sprite;
+    if (sprite === null) {
+      return;
+    }
+    const steps = SHAKE_CYCLES * 2;
+    for (let i = 0; i < steps; i++) {
+      const offset = i % 2 === 0 ? -SHAKE_PX : SHAKE_PX;
+      await this.tweenAsync({
+        targets: sprite,
+        x: figure.home.x + offset,
+        duration: SHAKE_MS / steps,
+        ease: 'Linear',
+      });
+    }
+    sprite.setX(figure.home.x);
+  }
+
+  /** 击退：朝被推的方向倾斜 8°，再回正，共 200ms。 */
+  private async knockBack(figure: Figure, dir: Direction): Promise<void> {
+    const sprite = figure.sprite;
+    if (sprite === null) {
+      return;
+    }
+    const angle = dir.x >= 0 ? KNOCK_DEG : -KNOCK_DEG;
+    await this.tweenAsync({ targets: sprite, angle, duration: KNOCK_UP_MS, ease: 'Quad.easeOut' });
+    await this.tweenAsync({ targets: sprite, angle: 0, duration: KNOCK_BACK_MS, ease: 'Quad.easeIn' });
+  }
+
+  /** 回位：200ms，带轻微回弹。 */
+  private async recover(figure: Figure): Promise<void> {
+    const sprite = figure.sprite;
+    if (sprite === null) {
+      return;
+    }
+    await this.tweenAsync({
+      targets: sprite,
+      x: figure.home.x,
+      y: figure.home.y,
+      scaleX: figure.baseScale,
+      scaleY: figure.baseScale,
+      duration: RECOVER_MS,
+      ease: 'Back.easeOut',
+    });
+  }
+
+  /** 在精灵头顶飘一行等宽字：向上飘 30px 并淡出，700ms。 */
+  private floatText(figure: Figure | null, text: string, color: string): void {
+    if (figure === null) {
+      return;
+    }
+    const top = figure.home.y - figure.size / 2;
+    const label = this.add
+      .text(figure.home.x, top, text, {
+        fontFamily: theme['--font-num'],
+        fontSize: theme['--fs-22'],
+        color,
+        fontStyle: 'bold',
+      })
+      .setOrigin(0.5)
+      .setDepth(40);
+    this.tweens.add({
+      targets: label,
+      y: top - NUMBER_RISE_PX,
+      alpha: 0,
+      duration: NUMBER_MS,
+      ease: 'Quad.easeOut',
+      onComplete: () => label.destroy(),
+    });
+  }
+
+  /**
+   * 按颜色矩阵生成一张换色贴图，烘进 CanvasTexture（Canvas 渲染回退时也能看到换色）。已经生成过就直接用。
+   * 闪光（色相旋转）和倒下（灰度）共用这一段。
+   */
+  private recolorTexture(key: string, suffix: string, matrix: Float32Array): string {
+    const recolored = `${key}${suffix}`;
+    if (this.textures.exists(recolored)) {
+      return recolored;
     }
     const source = this.textures.get(key).getSourceImage();
     if (!(source instanceof HTMLImageElement || source instanceof HTMLCanvasElement)) {
@@ -765,7 +1163,6 @@ export class EncounterScene extends Phaser.Scene {
     }
     context.drawImage(source, 0, 0);
     const image = context.getImageData(0, 0, canvas.width, canvas.height);
-    const matrix = new Phaser.Display.ColorMatrix().hue(SHINY_HUE_DEG).getData();
     const pixels = image.data;
     for (let i = 0; i < pixels.length; i += 4) {
       const r = pixels[i];
@@ -786,8 +1183,14 @@ export class EncounterScene extends Phaser.Scene {
       );
     }
     context.putImageData(image, 0, 0);
-    this.textures.addCanvas(rotated, canvas);
-    return rotated;
+    this.textures.addCanvas(recolored, canvas);
+    return recolored;
+  }
+
+  /** 闪光的换色贴图：色相转 150°。 */
+  private hueRotatedTexture(key: string): string {
+    const matrix = new Phaser.Display.ColorMatrix().hue(SHINY_HUE_DEG).getData();
+    return this.recolorTexture(key, '-shiny', matrix);
   }
 
   private creatureColor(): number {
@@ -838,4 +1241,9 @@ function quadratic(from: number, control: number, to: number, t: number): number
 
 function clamp255(value: number): number {
   return Math.max(0, Math.min(255, Math.round(value)));
+}
+
+/** 战斗里另一方。 */
+function otherSide(side: BattleSide): BattleSide {
+  return side === 'player' ? 'wild' : 'player';
 }

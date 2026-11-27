@@ -39,11 +39,20 @@ export interface WorldState {
   locations: Record<LocationId, LocationState>;
 }
 
-export type EndReason = 'left' | 'caught' | 'escaped' | 'released' | 'cleared';
+export type EndReason = 'left' | 'caught' | 'escaped' | 'released' | 'cleared' | 'defeated';
 
 export interface WorldEvent {
   at: number;
-  type: 'spawn' | 'empty' | 'left' | 'caught' | 'escaped' | 'released' | 'cleared' | 'overflow';
+  type:
+    | 'spawn'
+    | 'empty'
+    | 'left'
+    | 'caught'
+    | 'escaped'
+    | 'released'
+    | 'cleared'
+    | 'overflow'
+    | 'defeated';
   location: LocationId;
   creatureId?: string;
   /** 滴答姆变成溢出姆时，变身前的精灵编号。 */
@@ -91,13 +100,14 @@ export function createEncounter(
 
 /**
  * 推进世界到 now。纯函数，不修改入参。每个地点按顺序处理：
- * 1. 有遭遇且已到 60 分钟：遭遇离开，倒计时从到期时刻起算；
+ * 1. 有遭遇且已到 60 分钟：遭遇离开，倒计时从到期时刻起算。frozen 指定的地点（正在战斗）跳过这一条（D11）；
  * 2. 没有遭遇且到了刷新时间：刷新一次。每次 tick 每个地点最多刷一次，离线很久回来也只补一次。
  */
 export function tick(
   world: WorldState,
   now: number,
   rng: Rng,
+  frozen?: LocationId | null,
 ): { world: WorldState; events: WorldEvent[] } {
   const events: WorldEvent[] = [];
   const next = {} as Record<LocationId, LocationState>;
@@ -108,7 +118,9 @@ export function tick(
     const encounter = state.encounter;
     if (encounter !== null) {
       const leavesAt = encounter.createdAt + spawnConfig.encounterLifetimeMs;
-      if (now >= leavesAt) {
+      // TODO(规则待定): D11 写的是「暂停计时」，这里只做到「战斗中不判超时」：createdAt 不变，
+      // 战斗拖过 60 分钟上限后，战斗结束的下一次 tick 就离开。另外，战斗中的滴答姆仍按 30 分钟变身（文档没说要不要停）。
+      if (now >= leavesAt && location !== frozen) {
         events.push({ at: leavesAt, type: 'left', location, creatureId: encounter.creatureId });
         state = {
           encounter: null,

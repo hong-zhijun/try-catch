@@ -293,3 +293,41 @@ describe('读档与时间戳修正', () => {
     expect(fixed.locations.pantry).toEqual(world.locations.pantry);
   });
 });
+
+describe('tick 的 frozen（战斗中不判 60 分钟超时，D11）', () => {
+  it('frozen 地点超过 60 分钟不离开，其他地点照常离开；解除冻结后按原时间离开', () => {
+    const rng = createRng(17);
+    let world = createWorld(WED_0930);
+    world = forceSpawn(world, 'workspace', '001', WED_0930, rng).world;
+    world = forceSpawn(world, 'pantry', '026', WED_0930, rng).world;
+    const expiry = WED_0930 + LIFETIME;
+
+    const frozen = tick(world, expiry + 5 * MIN, rng, 'workspace');
+    expect(encounterOf(frozen.world, 'workspace').creatureId).toBe('001');
+    expect(frozen.events.some((e) => e.location === 'workspace' && e.type === 'left')).toBe(false);
+    expect(frozen.world.locations.pantry.encounter).toBeNull();
+    expect(frozen.events).toContainEqual({
+      at: expiry,
+      type: 'left',
+      location: 'pantry',
+      creatureId: '026',
+    });
+
+    const released = tick(frozen.world, expiry + 5 * MIN, rng);
+    expect(released.world.locations.workspace.encounter).toBeNull();
+    expect(released.events).toContainEqual({
+      at: expiry,
+      type: 'left',
+      location: 'workspace',
+      creatureId: '001',
+    });
+  });
+
+  it('不传 frozen 或传 null 时行为和原来一样', () => {
+    const rng = createRng(18);
+    const world = forceSpawn(createWorld(WED_0930), 'workspace', '001', WED_0930, rng).world;
+    const expiry = WED_0930 + LIFETIME;
+    expect(tick(world, expiry, rng).world.locations.workspace.encounter).toBeNull();
+    expect(tick(world, expiry, rng, null).world.locations.workspace.encounter).toBeNull();
+  });
+});

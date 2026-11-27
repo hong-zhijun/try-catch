@@ -4,6 +4,7 @@ import { findCreature } from '../../core/spawn';
 import type { Encounter } from '../../core/world';
 import { cx } from '../cx';
 import { FamilyLabel } from './FamilyLabel';
+import { HpBar } from './HpBar';
 import { RarityStamp } from './RarityStamp';
 import styles from './Badge.module.css';
 
@@ -11,13 +12,15 @@ export interface BadgeProps {
   encounter: Encounter;
   /** 图鉴里已抓到的编号；空指针抓到之后工牌才显示真实信息。 */
   caughtIds?: readonly string[];
+  /** 战斗中的野生方：工牌最下面显示体力条。 */
+  hp?: { hp: number; max: number };
 }
 
 /**
- * 遭遇时的工牌：红色挂绳条、名称、编号和版本号、族群标签、稀有度章。
+ * 遭遇时的工牌：红色挂绳条、名称、编号和版本号、族群标签、稀有度章；战斗中还有体力条。
  * 电脑端叠在画面左上，手机端放在画面下方，由 CSS 的断点处理。
  */
-export function Badge({ encounter, caughtIds = [] }: BadgeProps) {
+export function Badge({ encounter, caughtIds = [], hp }: BadgeProps) {
   const creature = findCreature(encounter.creatureId);
   const info = displayInfo(encounter, caughtIds);
   const name = isHidden(encounter) ? '？？？' : info.name;
@@ -39,6 +42,7 @@ export function Badge({ encounter, caughtIds = [] }: BadgeProps) {
           {/* 空指针的稀有度未知，用样张里未建档的灰色章样式。 */}
           <RarityStamp rarity={info.unknown ? 'debug' : creature.rarity} text={info.rarityText} />
         </div>
+        {hp && <HpBar hp={hp.hp} max={hp.max} />}
       </div>
     </div>
   );

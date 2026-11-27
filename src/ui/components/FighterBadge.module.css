@@ -1,0 +1,24 @@
+/*
+ * 我方在场精灵的工牌（B3）。外观复用 Badge.module.css（FighterBadge.tsx 里先引入），这里只改位置和倾斜方向。
+ */
+.fighter {
+  --badge-tilt: 1.5deg; /* 和野生工牌（-1.5deg）相反 */
+  left: auto;
+  top: auto;
+  right: 22px;
+  bottom: 22px;
+}
+
+/* 手机端：和野生工牌一样放在画面下方、不倾斜，排在它后面 */
+@media (max-width: 768px) {
+  .fighter {
+    --badge-tilt: 0deg;
+    position: relative;
+    left: auto;
+    top: auto;
+    right: auto;
+    bottom: auto;
+    width: auto;
+    margin-top: 14px;
+  }
+}

@@ -1,0 +1,59 @@
+/* 换人弹窗（B3）：每只一张白纸卡片，在场和倒下的不能点 */
+.list {
+  display: grid;
+  gap: var(--sp-2);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.row {
+  display: block;
+  width: 100%;
+  min-height: var(--touch);
+  margin: 0;
+  padding: var(--sp-2) var(--sp-3);
+  font: inherit;
+  color: var(--c-ink);
+  text-align: left;
+  background: var(--c-sheet);
+  border: 1px solid var(--c-line);
+  border-radius: var(--radius-sm);
+  cursor: pointer;
+}
+.row:hover {
+  background: var(--c-sheet-hover);
+}
+.locked,
+.locked:hover {
+  color: var(--c-ink-3);
+  background: transparent;
+  cursor: not-allowed;
+}
+.head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: var(--sp-2);
+}
+.name {
+  font-family: var(--font-title);
+  font-weight: 900;
+  font-size: var(--fs-md);
+}
+.no {
+  font-size: var(--fs-sm);
+  color: var(--c-ink-2);
+}
+.locked .no {
+  color: var(--c-ink-3);
+}
+.tag {
+  font-family: var(--font-hand);
+  font-size: var(--fs-md);
+  color: var(--c-pen);
+}
+.down {
+  font-family: var(--font-hand);
+  font-size: var(--fs-md);
+  color: var(--c-ink-3);
+}

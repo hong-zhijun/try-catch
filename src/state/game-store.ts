@@ -1,5 +1,6 @@
 import { useStore } from 'zustand';
 import { createStore, type StoreApi } from 'zustand/vanilla';
+import type { BattleResult } from '../core/battle';
 import { applyAttempt, type AttemptOutcome } from '../core/capture';
 import { createGameClock, createSystemClock, type GameClock } from '../core/clock';
 import { makeId } from '../core/individual';
@@ -27,6 +28,7 @@ import {
   type EndReason,
   type WorldEvent,
 } from '../core/world';
+import { battleConfig } from '../data/battle-config';
 import { locations } from '../data/locations';
 import type { LocationId } from '../data/types';
 import { loadSave, writeSave } from './save-storage';
@@ -52,6 +54,17 @@ export interface GameState {
   nextShiny: boolean;
   /** 已经看过的遭遇编号。只存在内存里，不写进存档。 */
   viewedEncounterIds: string[];
+  /** 正在战斗的地点。只存在内存里，不写进存档；tick 时把它交给世界，战斗中不判 60 分钟超时（D11）。 */
+  battling: LocationId | null;
+  /** 开始战斗：记下地点，之后这个地点的遭遇不判超时。 */
+  beginBattle(location: LocationId): void;
+  /**
+   * 战斗结束：按结果结束遭遇（win 写 defeated 日志，lose / timeout 离开，fled 和放走一样，
+   * caught / escaped 的遭遇早已由 attempt 结束，这里不改动），然后解除冻结。
+   */
+  finishBattle(location: LocationId, result: BattleResult): void;
+  /** 离开战斗画面但没有分出结果（页面卸载）：只解除冻结，遭遇保留。 */
+  cancelBattle(): void;
   /** 用游戏时钟取当前时间，推进世界，写日志，存档。 */
   tick(): void;
   /** 页面前后台切换：让海森堡虫累计后台时长，返回本次现身的遭遇。 */
@@ -73,6 +86,8 @@ export interface GameState {
     forceSpawn(location: LocationId, creatureId: string): void;
     clearEncounters(): void;
     setNextShiny(on: boolean): void;
+    /** 把收藏里所有个体的等级设为 level（限制在 1 到 maxLevel 之间），经验清零。 */
+    setCollectionLevel(level: number): void;
     resetSave(): void;
   };
 }
@@ -131,7 +146,7 @@ export function createGameStore(deps: GameStoreDeps): StoreApi<GameState> {
     const runTick = (): void => {
       const now = clock.now();
       const current = get().save;
-      const result = tickWorld(current.world, now, rng);
+      const result = tickWorld(current.world, now, rng, get().battling);
       let world = result.world;
       let nextShiny = get().nextShiny;
 
@@ -155,6 +170,45 @@ export function createGameStore(deps: GameStoreDeps): StoreApi<GameState> {
       save: loaded.save,
       nextShiny: false,
       viewedEncounterIds: [],
+      battling: null,
+      beginBattle(location) {
+        set({ battling: location });
+      },
+      finishBattle(location, result) {
+        const now = clock.now();
+        const save = get().save;
+        const encounter = save.world.locations[location].encounter;
+        switch (result) {
+          case 'win':
+            // TODO(规则待定): 打倒不写事件流水（SaveEvent 只有 caught / escaped / released），文档没说要不要记。
+            if (encounter !== null) {
+              const ended = endInWorld(save.world, location, now, 'defeated');
+              const name = displayInfo(encounter, save.dex.caught).name;
+              commit({ world: ended.world }, now, [
+                {
+                  at: now,
+                  text: `defeated: ${name} @${locations[location].name}`,
+                  tone: 'plain',
+                },
+              ]);
+            }
+            break;
+          case 'lose':
+          case 'timeout':
+            get().endEncounter(location, 'left');
+            break;
+          case 'fled':
+            get().release(location);
+            break;
+          case 'caught':
+          case 'escaped':
+            break;
+        }
+        set({ battling: null });
+      },
+      cancelBattle() {
+        set({ battling: null });
+      },
       tick: runTick,
       pageVisibility(visible) {
         const now = clock.now();
@@ -337,6 +391,19 @@ export function createGameStore(deps: GameStoreDeps): StoreApi<GameState> {
         setNextShiny(on) {
           set({ nextShiny: on });
         },
+        setCollectionLevel(level) {
+          if (!Number.isFinite(level)) {
+            return;
+          }
+          const next = Math.min(battleConfig.maxLevel, Math.max(1, Math.round(level)));
+          const now = clock.now();
+          const collection = get().save.collection.map((item) => ({
+            ...item,
+            level: next,
+            exp: 0,
+          }));
+          commit({ collection }, now);
+        },
         resetSave() {
           const now = clock.now();
           set({ nextShiny: false, viewedEncounterIds: [] });
@@ -399,6 +466,9 @@ function describeEvent(event: WorldEvent): LogEntry[] {
     case 'caught':
     case 'escaped':
     case 'released':
+      return [];
+    case 'defeated':
+      // 胜利的日志由 finishBattle 写（要用到图鉴，名称规则和 outcomeLog 一致）
       return [];
     case 'overflow': {
       const from =

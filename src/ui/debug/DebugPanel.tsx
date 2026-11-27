@@ -50,6 +50,7 @@ function Panel() {
   const [place, setPlace] = useState<LocationId>('workspace');
   const [creatureId, setCreatureId] = useState(creatures[0].id);
   const [resetOpen, setResetOpen] = useState(false);
+  const [allLevel, setAllLevel] = useState('30');
 
   const speed = gameClock.getSpeed();
   const timeValue = draft ?? `${localParts(now).date}T${formatClock(now)}`;
@@ -163,6 +164,28 @@ function Panel() {
         </button>
         <button type="button" className={styles.danger} onClick={() => setResetOpen(true)}>
           reset save
+        </button>
+      </div>
+
+      <div className={styles.row}>
+        我方全部设为 Lv.
+        <input
+          type="number"
+          min={1}
+          max={60}
+          value={allLevel}
+          onChange={(e) => setAllLevel(e.target.value)}
+        />
+        <button
+          type="button"
+          onClick={() => {
+            const level = Number.parseInt(allLevel, 10);
+            if (!Number.isNaN(level)) {
+              debug.setCollectionLevel(level);
+            }
+          }}
+        >
+          设置
         </button>
       </div>
 

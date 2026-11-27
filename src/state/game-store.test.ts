@@ -481,3 +481,134 @@ describe('闪光与重置', () => {
     expect(saved(storage).collection).toHaveLength(1);
   });
 });
+
+describe('战斗状态（B3）', () => {
+  /** 工位区刷出一只警告虫（001）。 */
+  function withWarning(start = WED_0930) {
+    const context = setup(start);
+    context.store.getState().debug.forceSpawn('workspace', '001');
+    return context;
+  }
+
+  it('战斗中的遭遇不按 60 分钟超时；没有战斗时同样的时间后会离开', () => {
+    const fighting = withWarning();
+    fighting.store.getState().beginBattle('workspace');
+    expect(fighting.store.getState().battling).toBe('workspace');
+    // 超过 60 分钟但还没到下一次刷新（70 分钟），刷新不会干扰判断
+    fighting.base.advance(61 * MIN);
+    fighting.store.getState().tick();
+    const during = fighting.store.getState().save;
+    expect(during.world.locations.workspace.encounter?.creatureId).toBe('001');
+    expect(during.log.some((entry) => entry.text.startsWith('left:'))).toBe(false);
+
+    const idle = withWarning();
+    idle.base.advance(61 * MIN);
+    idle.store.getState().tick();
+    expect(idle.store.getState().save.world.locations.workspace.encounter).toBeNull();
+  });
+
+  it('胜利：遭遇以 defeated 结束，日志写 defeated，战斗状态复位，不抓到', () => {
+    const { store } = withWarning();
+    store.getState().beginBattle('workspace');
+    store.getState().finishBattle('workspace', 'win');
+
+    const state = store.getState();
+    expect(state.battling).toBeNull();
+    expect(state.save.world.locations.workspace).toEqual({
+      encounter: null,
+      nextRefreshAt: WED_0930 + 10 * MIN,
+      empty: false,
+    });
+    expect(state.save.log[0]).toMatchObject({ text: 'defeated: 警告虫 @工位区', tone: 'plain' });
+    expect(state.save.collection).toHaveLength(1);
+  });
+
+  it('胜利时名字用 displayInfo：空指针显示 null', () => {
+    const { store } = setup(WED_0930);
+    store.getState().debug.forceSpawn('pantry', '010');
+    store.getState().beginBattle('pantry');
+    store.getState().finishBattle('pantry', 'win');
+    expect(store.getState().save.log[0]).toMatchObject({
+      text: 'defeated: null @茶水间',
+      tone: 'plain',
+    });
+  });
+
+  it('输了或超时：遭遇离开（left），战斗状态复位', () => {
+    for (const result of ['lose', 'timeout'] as const) {
+      const { store } = withWarning();
+      store.getState().beginBattle('workspace');
+      store.getState().finishBattle('workspace', result);
+      expect(store.getState().battling).toBeNull();
+      expect(store.getState().save.world.locations.workspace.encounter).toBeNull();
+      expect(store.getState().save.log[0]).toMatchObject({
+        text: 'left: ??? @工位区',
+        tone: 'plain',
+      });
+    }
+  });
+
+  it('逃跑：和放走一样，日志 released，事件流水写入', () => {
+    const { store } = withWarning();
+    store.getState().beginBattle('workspace');
+    store.getState().finishBattle('workspace', 'fled');
+
+    const state = store.getState();
+    expect(state.battling).toBeNull();
+    expect(state.save.world.locations.workspace.encounter).toBeNull();
+    expect(state.save.log[0]).toMatchObject({ text: 'released: 警告虫 @工位区', tone: 'bad' });
+    expect(state.save.events.at(-1)).toMatchObject({ type: 'released', creatureId: '001' });
+  });
+
+  it('战斗中抓到：遭遇已由 attempt 结束，finishBattle(caught) 只解除冻结', () => {
+    const { store } = withWarning();
+    store.getState().beginBattle('workspace');
+    expect(store.getState().attempt('workspace', true)).toBe('caught');
+
+    const before = store.getState().save;
+    store.getState().finishBattle('workspace', 'caught');
+    expect(store.getState().save).toBe(before);
+    expect(store.getState().battling).toBeNull();
+  });
+
+  it('战斗中捕捉机会用完：遭遇已由 attempt 逃跑，finishBattle(escaped) 不改存档', () => {
+    const { store } = withWarning();
+    store.getState().beginBattle('workspace');
+    expect(store.getState().attempt('workspace', false)).toBe('miss');
+    expect(store.getState().attempt('workspace', false)).toBe('miss');
+    expect(store.getState().attempt('workspace', false)).toBe('escaped');
+
+    const before = store.getState().save;
+    store.getState().finishBattle('workspace', 'escaped');
+    expect(store.getState().save).toBe(before);
+    expect(store.getState().battling).toBeNull();
+  });
+
+  it('cancelBattle：只解除冻结，遭遇保留', () => {
+    const { store } = withWarning();
+    store.getState().beginBattle('workspace');
+    const before = store.getState().save;
+    store.getState().cancelBattle();
+    expect(store.getState().battling).toBeNull();
+    expect(store.getState().save).toBe(before);
+  });
+
+  it('调试：我方全部设为指定等级，经验清零，限制在 1 到 60 之间', () => {
+    const { store } = withWarning();
+    store.getState().attempt('workspace', true);
+    const levels = () => store.getState().save.collection.map((item) => item.level);
+
+    store.getState().debug.setCollectionLevel(30);
+    expect(levels()).toEqual([30, 30]);
+    expect(store.getState().save.collection.every((item) => item.exp === 0)).toBe(true);
+
+    store.getState().debug.setCollectionLevel(99);
+    expect(levels()).toEqual([60, 60]);
+    store.getState().debug.setCollectionLevel(0);
+    expect(levels()).toEqual([1, 1]);
+
+    const before = store.getState().save;
+    store.getState().debug.setCollectionLevel(Number.NaN);
+    expect(store.getState().save).toBe(before);
+  });
+});

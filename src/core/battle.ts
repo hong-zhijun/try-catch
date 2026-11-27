@@ -195,8 +195,9 @@ export function useSkill(
  */
 export function chooseWildSkill(wild: Fighter, rng: Rng): string {
   if (wild.skills.length === 0) throw new Error(`野生精灵 ${wild.creatureId} 没有可用的技能`);
-  const atFullHp = wild.hp >= wild.stats.hp;
-  const usable = atFullHp ? wild.skills.filter((id) => !isHealOnly(findSkill(id))) : wild.skills;
+  // D51：体力还在一半以上就不回血，免得野生精灵一受伤就摸鱼、把战斗拖长
+  const healthy = wild.hp >= wild.stats.hp * battleConfig.wildHealBelow;
+  const usable = healthy ? wild.skills.filter((id) => !isHealOnly(findSkill(id))) : wild.skills;
   return rng.pick(usable.length > 0 ? usable : wild.skills);
 }
 

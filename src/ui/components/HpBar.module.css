@@ -1,0 +1,42 @@
+/* 体力条（D30）：细长白纸条，1.5px 墨色边框，填充宽度变化有 300ms 过渡 */
+.hp {
+  display: flex;
+  align-items: center;
+  gap: var(--sp-2);
+  margin-top: var(--sp-2);
+}
+.track {
+  position: relative;
+  display: block;
+  flex: 1;
+  min-width: 0;
+  height: 10px;
+  background: var(--c-sheet);
+  border: 1.5px solid var(--c-ink);
+  border-radius: var(--radius-sm);
+  overflow: hidden;
+}
+.fill {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  left: 0;
+  transition: width 300ms ease-out;
+}
+.high {
+  background: var(--c-pen);
+}
+.mid {
+  background: var(--c-marker);
+}
+.low {
+  background: var(--c-seal);
+}
+.text {
+  flex: none;
+  font-family: var(--font-num);
+  font-size: var(--fs-xs);
+  line-height: 1;
+  color: var(--c-ink-2);
+  white-space: nowrap;
+}

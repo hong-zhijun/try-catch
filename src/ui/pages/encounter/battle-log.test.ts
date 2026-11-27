@@ -1,0 +1,110 @@
+import { describe, expect, it } from 'vitest';
+import type { BattleEvent } from '../../../core/battle';
+import { formatBattleEvent, type BattleNames } from './battle-log';
+
+const names: BattleNames = { player: '警告虫', wild: '缺陷甲' };
+
+/** 一次出招的事件，没写的字段取「没有任何效果」的默认值。 */
+function move(
+  patch: Partial<Extract<BattleEvent, { type: 'move' }>> &
+    Pick<Extract<BattleEvent, { type: 'move' }>, 'skill'>,
+): BattleEvent {
+  return {
+    type: 'move',
+    side: 'player',
+    hit: true,
+    damage: 0,
+    crit: false,
+    effectiveness: 1,
+    healed: 0,
+    ...patch,
+  };
+}
+
+describe('formatBattleEvent 战斗日志文案', () => {
+  it('命中造成伤害：攻方名 使用了「技能」，造成 n 点伤害', () => {
+    expect(
+      formatBattleEvent(move({ skill: 'bug-typo', damage: 5 }), names),
+    ).toBe('警告虫 使用了「拼写错误」，造成 5 点伤害');
+  });
+
+  it('攻方是野生精灵时用野生的名字', () => {
+    expect(
+      formatBattleEvent(move({ side: 'wild', skill: 'bug-typo', damage: 4 }), names),
+    ).toBe('缺陷甲 使用了「拼写错误」，造成 4 点伤害');
+  });
+
+  it('克制大于 1 追加「效果拔群！」，小于 1 追加「效果一般……」', () => {
+    expect(
+      formatBattleEvent(move({ skill: 'life-splash', damage: 7, effectiveness: 1.5 }), names),
+    ).toBe('警告虫 使用了「咖啡飞溅」，造成 7 点伤害 效果拔群！');
+    expect(
+      formatBattleEvent(move({ skill: 'bug-typo', damage: 3, effectiveness: 0.67 }), names),
+    ).toBe('警告虫 使用了「拼写错误」，造成 3 点伤害 效果一般……');
+  });
+
+  it('暴击追加「暴击！」，和克制可以同时出现', () => {
+    expect(
+      formatBattleEvent(move({ skill: 'bug-typo', damage: 8, crit: true }), names),
+    ).toBe('警告虫 使用了「拼写错误」，造成 8 点伤害 暴击！');
+    expect(
+      formatBattleEvent(
+        move({ skill: 'life-splash', damage: 12, crit: true, effectiveness: 1.5 }),
+        names,
+      ),
+    ).toBe('警告虫 使用了「咖啡飞溅」，造成 12 点伤害 效果拔群！ 暴击！');
+  });
+
+  it('没命中：攻方名 使用了「技能」，没打中', () => {
+    expect(formatBattleEvent(move({ skill: 'bug-blue-screen', hit: false }), names)).toBe(
+      '警告虫 使用了「蓝屏」，没打中',
+    );
+  });
+
+  it('只回复的技能（如摸鱼）：回复了 n 点体力，不写伤害', () => {
+    expect(formatBattleEvent(move({ skill: 'common-slack', healed: 12 }), names)).toBe(
+      '警告虫 使用了「摸鱼」，回复了 12 点体力',
+    );
+  });
+
+  it('吸血（drain）：伤害和回复两段都写', () => {
+    expect(
+      formatBattleEvent(move({ side: 'wild', skill: 'bug-memory-leak', damage: 6, healed: 3 }), names),
+    ).toBe('缺陷甲 使用了「内存泄漏」，造成 6 点伤害，回复了 3 点体力');
+  });
+
+  it('命中但没有伤害也没有回复（手下留情把对方压到 1 点）：照常写造成 0 点伤害', () => {
+    expect(formatBattleEvent(move({ skill: 'common-spare', damage: 0 }), names)).toBe(
+      '警告虫 使用了「手下留情」，造成 0 点伤害',
+    );
+  });
+
+  it('倒下：名字 倒下了，哪一方倒下用哪一方的名字', () => {
+    expect(formatBattleEvent({ type: 'faint', side: 'player' }, names)).toBe('警告虫 倒下了');
+    expect(formatBattleEvent({ type: 'faint', side: 'wild' }, names)).toBe('缺陷甲 倒下了');
+  });
+
+  it('换人：换上了新的精灵（names.player 由调用方给出新的名字）', () => {
+    expect(
+      formatBattleEvent({ type: 'switch', side: 'player', to: 1 }, { player: '冗长豆', wild: '缺陷甲' }),
+    ).toBe('换上了 冗长豆');
+  });
+
+  it('捕捉没中写剩余次数，中了由随后的 end 事件写 caught', () => {
+    expect(formatBattleEvent({ type: 'capture', hit: false, attemptsLeft: 2 }, names)).toBe(
+      '捕捉失败，还剩 2 次机会',
+    );
+    expect(formatBattleEvent({ type: 'capture', hit: true, attemptsLeft: 2 }, names)).toBeNull();
+  });
+
+  it('结束：按结果写 defeated / caught / escaped / 离开 / 逃跑', () => {
+    const end = (result: Extract<BattleEvent, { type: 'end' }>['result']) =>
+      formatBattleEvent({ type: 'end', result }, names);
+    expect(end('win')).toBe('defeated: 缺陷甲');
+    expect(end('caught')).toBe('caught: 缺陷甲');
+    expect(end('escaped')).toBe('escaped: 缺陷甲');
+    expect(end('lose')).toBe('我方全部倒下，缺陷甲 离开了');
+    expect(end('timeout')).toBe('拖得太久，缺陷甲 离开了');
+    expect(end('fled')).toBe('你逃跑了');
+  });
+});
