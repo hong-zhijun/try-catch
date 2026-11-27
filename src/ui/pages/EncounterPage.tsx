@@ -620,6 +620,7 @@ export function EncounterPage({ location }: EncounterPageProps) {
             scene.playMove(
               event.side,
               {
+                skill: event.skill,
                 hit: event.hit,
                 damage: event.damage,
                 crit: event.crit,

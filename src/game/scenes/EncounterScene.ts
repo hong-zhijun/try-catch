@@ -4,8 +4,15 @@ import { findCreature, findCreatureBySpecial } from '../../core/spawn';
 import { localParts } from '../../core/time';
 import { locations } from '../../data/locations';
 import { sizeScale } from '../../data/sizes';
-import type { LocationId, StageId } from '../../data/types';
+import { fxConfig, fxOf, fxTextureNames, type FxStep } from '../../data/skill-fx';
+import type { FamilyId, LocationId, StageId } from '../../data/types';
 import { gameClock } from '../../state/game-store';
+import { ParticleBudget } from '../fx/budget';
+import { freezeFrame, type FxAnchor, type FxContext } from '../fx/context';
+import { FrameRateGovernor } from '../fx/fps';
+import { playGather } from '../fx/gather';
+import { playFxSteps } from '../fx/play';
+import { PlayerDecor } from '../fx/player-decor';
 import { artCandidates, headOf } from '../../ui/stage-art';
 import { familyColor, theme, toPhaserColor } from '../../ui/theme';
 
@@ -36,8 +43,9 @@ export interface BattlePlayer {
   stage: StageId;
 }
 
-/** 一次出招在画面上要表现的内容（来自 move 事件）。 */
+/** 一次出招在画面上要表现的内容（来自 move 事件）。skill 是技能编号，用来查特效配置（B7）。 */
 export interface BattleMove {
+  skill: string;
   hit: boolean;
   damage: number;
   crit: boolean;
@@ -178,6 +186,11 @@ export class EncounterScene extends Phaser.Scene {
   /** 我方精灵头顶的锥桶（只有 alpha 有），和它的头顶位置。 */
   private playerCone: { sprite: Phaser.GameObjects.Image; head: { x: number; y: number } } | null =
     null;
+  /** 特效的同屏粒子计数（上限在 fxConfig）、帧率控制（B7）。 */
+  private readonly particles = new ParticleBudget(fxConfig.maxParticles);
+  private readonly fps = new FrameRateGovernor(this);
+  /** 我方精灵身上的阶段附属物：rc 描边、stable 光晕、lts 光环（B7 第 5 节）。 */
+  private readonly decor = new PlayerDecor(this);
 
   constructor() {
     super({ key: 'encounter' });
@@ -191,6 +204,11 @@ export class EncounterScene extends Phaser.Scene {
     const data = this.requireEncounter();
     this.background = backgroundName(data.location, gameClock.now());
     this.load.image(`bg-${this.background}`, `/assets/bg/${this.background}.webp`);
+
+    // 特效贴图（B7）：加载失败时用到它的地方退回代码画的圆，不卡住
+    for (const name of fxTextureNames) {
+      this.load.image(`fx-${name}`, `/assets/fx/${name}.webp`);
+    }
 
     if (data.unknown) {
       return;
@@ -211,6 +229,7 @@ export class EncounterScene extends Phaser.Scene {
     const data = this.requireEncounter();
     const width = this.scale.width;
     const height = this.scale.height;
+    this.fps.start();
 
     this.add.image(0, 0, `bg-${this.background}`).setOrigin(0, 0).setDisplaySize(width, height);
 
@@ -226,6 +245,16 @@ export class EncounterScene extends Phaser.Scene {
       return;
     }
     this.createCreature(true);
+    // 野生精灵入场：字符拼合（B7 第 4 节），和精灵淡入同时播
+    void playGather(
+      this,
+      this.look,
+      this.particles,
+      this.creatureHome.x,
+      this.creatureHome.y,
+      this.creatureSize,
+      familyColor[findCreature(data.creatureId).family],
+    );
   }
 
   /**
@@ -299,6 +328,7 @@ export class EncounterScene extends Phaser.Scene {
     }
 
     // 入场 400ms：从 0.8 倍、透明放大淡入
+    this.fps.pulse(ENTRANCE_MS);
     sprite.setScale(this.creatureBaseScale * 0.8);
     this.tweens.add({
       targets: sprite,
@@ -379,6 +409,7 @@ export class EncounterScene extends Phaser.Scene {
     this.idleTween?.stop();
     this.idleTween = null;
     this.resizeTween?.stop();
+    this.fps.pulse(duration);
     this.resizeTween = this.tweens.add({
       targets: sprite,
       scaleX: baseScale,
@@ -441,7 +472,7 @@ export class EncounterScene extends Phaser.Scene {
     }
     this.capturing = true;
     try {
-      await (success ? this.playSuccess(name) : this.playFailure());
+      await this.animating(() => (success ? this.playSuccess(name) : this.playFailure()));
     } finally {
       this.capturing = false;
     }
@@ -861,29 +892,35 @@ export class EncounterScene extends Phaser.Scene {
 
   /** 进入战斗：在左下放我方精灵（不翻转，立绘本来就朝右），尺寸按体型规则 × 0.9，播 400ms 入场。 */
   async enterBattle(player: BattlePlayer): Promise<void> {
-    this.stopIdle('player');
-    this.player?.destroy();
-    this.player = null;
-    this.clearPlayerCone();
-    await this.showPlayer(player);
+    await this.animating(async () => {
+      this.stopIdle('player');
+      this.player?.destroy();
+      this.player = null;
+      this.clearPlayerCone();
+      this.decor.clear();
+      await this.showPlayer(player);
+    });
   }
 
   /** 换人：当前我方精灵 200ms 淡出，新的播入场。 */
   async switchPlayer(player: BattlePlayer): Promise<void> {
-    this.stopIdle('player');
-    const old = this.player;
-    if (old !== null) {
-      await this.tweenAsync({
-        targets: old,
-        alpha: 0,
-        duration: SWITCH_OUT_MS,
-        ease: 'Quad.easeIn',
-      });
-      old.destroy();
-      this.player = null;
-    }
-    this.clearPlayerCone();
-    await this.showPlayer(player);
+    await this.animating(async () => {
+      this.stopIdle('player');
+      const old = this.player;
+      if (old !== null) {
+        await this.tweenAsync({
+          targets: old,
+          alpha: 0,
+          duration: SWITCH_OUT_MS,
+          ease: 'Quad.easeIn',
+        });
+        old.destroy();
+        this.player = null;
+      }
+      this.clearPlayerCone();
+      this.decor.clear();
+      await this.showPlayer(player);
+    });
   }
 
   /**
@@ -892,6 +929,7 @@ export class EncounterScene extends Phaser.Scene {
    */
   update(): void {
     this.placePlayerCone();
+    this.decor.follow(this.player);
   }
 
   /** 按我方精灵当前的位置、尺寸和透明度摆放锥桶；没有锥桶时什么也不做。 */
@@ -919,9 +957,10 @@ export class EncounterScene extends Phaser.Scene {
   }
 
   /**
-   * 一次出招：攻击方蓄力 → 冲刺 → 回位。命中且有伤害时，受击方顿帧、闪白、抖动、击退，镜头震屏，并飘伤害数字；
-   * 没命中飘灰色 miss；有回复时在攻击方头顶飘 +N HP。
-   * onImpact 在冲刺结束、出招落到对方身上的那一刻调用（界面用它把体力条改到这一步的数值）。
+   * 一次出招（B7：特效按技能配置播）。流程：蓄力 150ms → 冲刺（只给近战感强的技能，见 dashes）
+   * → 特效步骤 → 落到对方身上（onImpact：界面改体力、写日志，受击表现从这里开始）→ 回位。
+   * 命中且有伤害时，受击方顿帧、闪白、抖动、击退，镜头震屏，并飘伤害数字；没命中飘灰色 miss，特效照播；
+   * 有回复时在攻击方头顶飘 +N HP。
    */
   async playMove(side: BattleSide, move: BattleMove, onImpact?: () => void): Promise<void> {
     const attacker = this.figureOf(side);
@@ -934,53 +973,96 @@ export class EncounterScene extends Phaser.Scene {
     const dy = target.home.y - attacker.home.y;
     const length = Math.hypot(dx, dy) || 1;
     const dir: Direction = { x: dx / length, y: dy / length };
+    const { steps, family } = fxOf(move.skill);
 
-    this.stopIdle(side);
-    this.resetPose(attacker);
-    const sprite = attacker.sprite;
-    if (sprite !== null) {
-      const base = attacker.baseScale;
-      // 蓄力 150ms：朝反方向后移 12px，横向拉宽 1.1、纵向压扁 0.9
-      await this.tweenAsync({
-        targets: sprite,
-        x: attacker.home.x - dir.x * CHARGE_BACK_PX,
-        y: attacker.home.y - dir.y * CHARGE_BACK_PX,
-        scaleX: base * CHARGE_WIDEN,
-        scaleY: base * CHARGE_SQUASH,
-        duration: CHARGE_MS,
-        ease: 'Sine.easeOut',
+    await this.animating(async () => {
+      this.stopIdle(side);
+      this.resetPose(attacker);
+      await this.charge(attacker, dir);
+      if (dashes(steps, family)) {
+        await this.dash(attacker, dir);
+      }
+      // 落到对方身上时才开始受击表现；reaction 记下它，特效全部播完后等它收尾
+      let reaction: Promise<void> = Promise.resolve();
+      const ctx: FxContext = {
+        scene: this,
+        budget: this.particles,
+        look: this.look,
+        lowQuality: fxConfig.lowQuality,
+        from: anchorOf(attacker),
+        to: anchorOf(target),
+      };
+      await playFxSteps(ctx, steps, family, () => {
+        onImpact?.();
+        reaction = this.react(attacker, target, move, dir);
       });
-      // 冲刺 120ms：沿连线前移 40px，横向 0.9、纵向 1.1，加速
-      await this.tweenAsync({
-        targets: sprite,
-        x: attacker.home.x + dir.x * DASH_PX,
-        y: attacker.home.y + dir.y * DASH_PX,
-        scaleX: base * DASH_SQUASH,
-        scaleY: base * DASH_STRETCH,
-        duration: DASH_MS,
-        ease: 'Cubic.easeIn',
-      });
+      await reaction;
+    });
+    if (move.healed > 0) {
+      this.floatText(attacker, `+${move.healed} HP`, theme['--c-pen']);
     }
+    this.restartIdle(side);
+  }
 
-    onImpact?.();
+  /** 蓄力 150ms：朝反方向后移 12px，横向拉宽 1.1、纵向压扁 0.9。 */
+  private async charge(figure: Figure, dir: Direction): Promise<void> {
+    const sprite = figure.sprite;
+    if (sprite === null) {
+      return;
+    }
+    const base = figure.baseScale;
+    await this.tweenAsync({
+      targets: sprite,
+      x: figure.home.x - dir.x * CHARGE_BACK_PX,
+      y: figure.home.y - dir.y * CHARGE_BACK_PX,
+      scaleX: base * CHARGE_WIDEN,
+      scaleY: base * CHARGE_SQUASH,
+      duration: CHARGE_MS,
+      ease: 'Sine.easeOut',
+    });
+  }
+
+  /** 冲刺 120ms：沿连线前移 40px，横向 0.9、纵向 1.1，加速。 */
+  private async dash(figure: Figure, dir: Direction): Promise<void> {
+    const sprite = figure.sprite;
+    if (sprite === null) {
+      return;
+    }
+    const base = figure.baseScale;
+    await this.tweenAsync({
+      targets: sprite,
+      x: figure.home.x + dir.x * DASH_PX,
+      y: figure.home.y + dir.y * DASH_PX,
+      scaleX: base * DASH_SQUASH,
+      scaleY: base * DASH_STRETCH,
+      duration: DASH_MS,
+      ease: 'Cubic.easeIn',
+    });
+  }
+
+  /**
+   * 受击表现：命中且有伤害 → 顿帧、飘伤害数字、震屏，受击方闪白、抖动、击退，攻击方同时回位；
+   * 没命中飘灰色 miss，攻击方回位。
+   */
+  private async react(
+    attacker: Figure,
+    target: Figure,
+    move: BattleMove,
+    dir: Direction,
+  ): Promise<void> {
     if (move.hit && move.damage > 0) {
-      // 命中：顿帧，飘伤害数字，震屏；受击方闪白、抖动、击退，攻击方同时回位
       await this.hitStop(move.crit ? HITSTOP_CRIT_MS : HITSTOP_MS);
       const text = move.crit ? this.look.pick(CRIT_TEXTS) : `-${move.damage} HP`;
       this.floatText(target, text, theme['--c-seal']);
       const shake = move.crit ? SHAKE_CRIT : SHAKE_HIT;
       this.cameras.main.shake(shake.ms, shake.intensity);
       await Promise.all([this.recoil(target, dir), this.recover(attacker)]);
-    } else {
-      if (!move.hit) {
-        this.floatText(target, 'miss', theme['--c-ink-3']);
-      }
-      await this.recover(attacker);
+      return;
     }
-    if (move.healed > 0) {
-      this.floatText(attacker, `+${move.healed} HP`, theme['--c-pen']);
+    if (!move.hit) {
+      this.floatText(target, 'miss', theme['--c-ink-3']);
     }
-    this.restartIdle(side);
+    await this.recover(attacker);
   }
 
   /**
@@ -992,15 +1074,17 @@ export class EncounterScene extends Phaser.Scene {
     if (figure === null) {
       return;
     }
-    this.stopIdle(side);
-    this.resetPose(figure);
-    if ((effect.damage ?? 0) > 0) {
-      this.floatText(figure, `-${effect.damage} HP`, theme['--c-seal']);
-      await this.flinch(figure);
-    }
-    if ((effect.healed ?? 0) > 0) {
-      this.floatText(figure, `+${effect.healed} HP`, theme['--c-pen']);
-    }
+    await this.animating(async () => {
+      this.stopIdle(side);
+      this.resetPose(figure);
+      if ((effect.damage ?? 0) > 0) {
+        this.floatText(figure, `-${effect.damage} HP`, theme['--c-seal']);
+        await this.flinch(figure);
+      }
+      if ((effect.healed ?? 0) > 0) {
+        this.floatText(figure, `+${effect.healed} HP`, theme['--c-pen']);
+      }
+    });
     this.restartIdle(side);
   }
 
@@ -1022,27 +1106,33 @@ export class EncounterScene extends Phaser.Scene {
     if (figure === null) {
       return;
     }
-    this.stopIdle(side);
-    this.resetPose(figure);
-    this.floatText(figure, FAINT_TEXT, theme['--c-ink-2']);
-    const sprite = figure.sprite;
-    if (sprite === null) {
-      return;
-    }
-    const gray = new Phaser.Display.ColorMatrix().grayscale(1).getData();
-    sprite.setTexture(this.recolorTexture(sprite.texture.key, '-gray', gray));
-    await this.tweenAsync({
-      targets: sprite,
-      y: figure.home.y + FAINT_SINK_PX,
-      alpha: 0,
-      duration: FAINT_MS,
-      ease: 'Quad.easeIn',
+    await this.animating(async () => {
+      this.stopIdle(side);
+      this.resetPose(figure);
+      this.floatText(figure, FAINT_TEXT, theme['--c-ink-2']);
+      const sprite = figure.sprite;
+      if (sprite === null) {
+        return;
+      }
+      const gray = new Phaser.Display.ColorMatrix().grayscale(1).getData();
+      sprite.setTexture(this.recolorTexture(sprite.texture.key, '-gray', gray));
+      await this.tweenAsync({
+        targets: sprite,
+        y: figure.home.y + FAINT_SINK_PX,
+        alpha: 0,
+        duration: FAINT_MS,
+        ease: 'Quad.easeIn',
+      });
+      // 倒下：阶段附属物和精灵一起消失（B7 第 5 节）
+      if (side === 'player') {
+        this.decor.clear();
+      }
     });
   }
 
   /**
    * 我方精灵入场：先按需加载立绘（按阶段挑文件），alpha 再加载锥桶，放在左下，播 400ms 入场。
-   * B7：阶段特效（描边、光晕、光环）本段不做，这里只换立绘和加锥桶。
+   * 入场时字符拼合（B7 第 4 节）；阶段附属物（B7 第 5 节）挂在精灵上，跟着它动。
    */
   private async showPlayer(player: BattlePlayer): Promise<void> {
     const creature = findCreature(player.creatureId);
@@ -1066,16 +1156,29 @@ export class EncounterScene extends Phaser.Scene {
       this.playerCone = { sprite: cone, head: headOf(creature) };
       this.placePlayerCone();
     }
-    // 入场 400ms：和野生精灵一样，从 0.8 倍透明放大淡入
+    this.decor.show(player.stage, key, creature.family);
+    this.decor.follow(sprite);
+    // 入场 400ms：和野生精灵一样，从 0.8 倍透明放大淡入；字符拼合同时播
     sprite.setScale(this.playerBaseScale * 0.8);
-    await this.tweenAsync({
-      targets: sprite,
-      scaleX: this.playerBaseScale,
-      scaleY: this.playerBaseScale,
-      alpha: 1,
-      duration: ENTRANCE_MS,
-      ease: 'Quad.easeOut',
-    });
+    await Promise.all([
+      this.tweenAsync({
+        targets: sprite,
+        scaleX: this.playerBaseScale,
+        scaleY: this.playerBaseScale,
+        alpha: 1,
+        duration: ENTRANCE_MS,
+        ease: 'Quad.easeOut',
+      }),
+      playGather(
+        this,
+        this.look,
+        this.particles,
+        this.playerHome.x,
+        this.playerHome.y,
+        size,
+        familyColor[creature.family],
+      ),
+    ]);
     this.restartIdle('player');
   }
 
@@ -1168,11 +1271,9 @@ export class EncounterScene extends Phaser.Scene {
     figure.sprite?.setPosition(figure.home.x, figure.home.y).setScale(figure.baseScale).setAngle(0);
   }
 
-  /** 顿帧：整个画面的补间暂停 ms 毫秒，计时器不受影响。 */
+  /** 顿帧：整个画面的补间暂停 ms 毫秒，计时器不受影响（和特效的卡顿共用一套计数）。 */
   private async hitStop(ms: number): Promise<void> {
-    this.tweens.pauseAll();
-    await this.wait(ms);
-    this.tweens.resumeAll();
+    await freezeFrame(this, ms);
   }
 
   /** 受击：闪白 80ms（整只染成白色），然后抖动和击退。 */
@@ -1323,6 +1424,18 @@ export class EncounterScene extends Phaser.Scene {
     return this.encounter;
   }
 
+  /**
+   * 包住一段演出：演出期间帧率上限 60，全部结束后静止 500ms 降到 30（B7，01 文档第 7 节）。
+   */
+  private async animating<T>(run: () => Promise<T>): Promise<T> {
+    const end = this.fps.begin();
+    try {
+      return await run();
+    } finally {
+      end();
+    }
+  }
+
   /** 把补间包成 Promise，演出按顺序 await。 */
   private tweenAsync(config: Phaser.Types.Tweens.TweenBuilderConfig): Promise<void> {
     return new Promise((resolve) => {
@@ -1364,4 +1477,39 @@ function clamp255(value: number): number {
 /** 战斗里另一方。 */
 function otherSide(side: BattleSide): BattleSide {
   return side === 'player' ? 'wild' : 'player';
+}
+
+/**
+ * 精灵的特效锚点：读的是当前位置（动画中它会动，特效要跟着它），没有立绘时用基准位置。
+ */
+function anchorOf(figure: Figure): FxAnchor {
+  const sprite = figure.sprite;
+  const home = figure.home;
+  return {
+    get x() {
+      return sprite?.x ?? home.x;
+    },
+    get y() {
+      return sprite?.y ?? home.y;
+    },
+    size: figure.size,
+    sprite,
+  };
+}
+
+/**
+ * 要不要冲刺：通用技能和第一步是「范围」爆开的近战感强的技能冲刺；
+ * 投射、光束只蓄力后原地发射，增益（自己身上）也不冲。
+ * TODO(规则待定): 「近战感强」是我按第一步的模板判断的（范围就冲，投射、光束不冲），文档没有逐个定。
+ */
+function dashes(steps: readonly FxStep[], family: FamilyId | 'common'): boolean {
+  switch (steps[0]?.template) {
+    case 'burst':
+      return true;
+    case 'screen':
+    case 'status':
+      return family === 'common';
+    default:
+      return false;
+  }
 }
