@@ -33,6 +33,15 @@ export const serverConfig = {
     maxPendingOutgoing: 5,
     recentDays: 7,
   },
+  /**
+   * 社交（C5，S28–S31）：稀有广播的稀有度（ERROR、FATAL）；只广播捕捉时间在收到前这么久以内的（毫秒）；
+   * 广播列表最多几条。客户端的显示条数（src/shared/api.ts 的 BROADCAST_LIST）要和这里一致。
+   */
+  social: {
+    broadcastRarities: ['error', 'fatal'],
+    broadcastMaxAgeMs: 60 * 60 * 1000,
+    broadcastList: 10,
+  },
 } as const;
 
 export interface ServerEnv {

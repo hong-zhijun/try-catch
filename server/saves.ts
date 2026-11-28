@@ -14,6 +14,7 @@ import type {
   SyncResponse,
 } from '../src/shared/api';
 import { requireUser } from './auth';
+import { ingestCatches, latestBroadcastId } from './catches';
 import { APP_VERSION, serverConfig } from './config';
 import { HttpError, type ApiResponse, type Router } from './http';
 import { unreadBattleCount } from './pvp';
@@ -101,6 +102,8 @@ export function registerSaveRoutes(router: Router, deps: SaveDeps): void {
          ON CONFLICT(user_id) DO UPDATE SET
            rev = excluded.rev, data = excluded.data, updated_at = excluded.updated_at`,
       ).run(user.id, rev, data, now);
+      // 抓到记录（C5，S28）：和存档写入在同一个事务里收进来
+      ingestCatches(db, user.id, parsed, now);
       const body: SavePutResponse = { rev };
       return { status: 200, body };
     })();
@@ -119,6 +122,7 @@ export function registerSaveRoutes(router: Router, deps: SaveDeps): void {
       pendingTrades: pendingIncomingCount(db, user.id),
       deliveries: unackedDeliveryCount(db, user.id),
       locked: lockedUids(db, user.id),
+      latestBroadcast: latestBroadcastId(db),
     };
     return { status: 200, body };
   });

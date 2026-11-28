@@ -9,6 +9,7 @@ import { creatures } from '../data/creatures';
 import { syncConfig } from '../data/sync-config';
 import {
   CLIENT_VERSION,
+  type BroadcastItem,
   type SaveGetResponse,
   type SavePutResponse,
   type SyncResponse,
@@ -53,6 +54,8 @@ function asCloud(save: SaveV6): unknown {
 function fakeApi() {
   const inbox = vi.fn<ApiClient['inbox']>(async () => []);
   const ackDeliveries = vi.fn<ApiClient['ackDeliveries']>(async () => undefined);
+  const broadcasts = vi.fn<ApiClient['broadcasts']>(async () => []);
+  const firstCatches = vi.fn<ApiClient['firstCatches']>(async () => []);
   const sync = vi.fn<ApiClient['sync']>();
   sync.mockResolvedValue({ rev: 0, appVersion: CLIENT_VERSION, saveVersion: SAVE_VERSION_NOW });
   const getSave = vi.fn<ApiClient['getSave']>();
@@ -80,8 +83,15 @@ function fakeApi() {
     cancelTrade: vi.fn<ApiClient['cancelTrade']>(async () => undefined),
     inbox,
     ackDeliveries,
+    leaderboard: vi.fn<ApiClient['leaderboard']>(async () => ({
+      weekStart: 0,
+      catches: [],
+      pvpWins: [],
+    })),
+    broadcasts,
+    firstCatches,
   };
-  return { api, sync, getSave, putSave, inbox, ackDeliveries };
+  return { api, sync, getSave, putSave, inbox, ackDeliveries, broadcasts, firstCatches };
 }
 
 /**
@@ -102,6 +112,8 @@ interface Harness {
   timers: ReturnType<typeof fakeTimers>;
   notices: SyncNotice[];
   hidden: { value: boolean };
+  /** 老板键模式（C5）：为 true 时广播不弹。 */
+  quiet: { value: boolean };
 }
 
 function setup(storage = memoryStorage()): Harness {
@@ -113,6 +125,7 @@ function setup(storage = memoryStorage()): Harness {
   const timers = fakeTimers();
   const notices: SyncNotice[] = [];
   const hidden = { value: false };
+  const quiet = { value: false };
   const engine = createSyncEngine({
     api: api.api,
     game,
@@ -122,11 +135,12 @@ function setup(storage = memoryStorage()): Harness {
     rng: createRng(4),
     timers,
     isHidden: () => hidden.value,
+    isQuiet: () => quiet.value,
     notify: (notice) => {
       notices.push(notice);
     },
   });
-  return { engine, game, session, storage, clock, api, timers, notices, hidden };
+  return { engine, game, session, storage, clock, api, timers, notices, hidden, quiet };
 }
 
 /** 让时间走过 ms（假定时器），并让排队中的网络操作跑完。 */
@@ -624,5 +638,146 @@ describe('交付单（C4，S16）', () => {
     await pass(syncConfig.pollVisibleMs + 1);
     expect(h.session.getState()).toMatchObject({ pendingTrades: 2, locked: ['aaaaaaaaaaaa'] });
     expect(h.api.inbox).not.toHaveBeenCalled();
+  });
+});
+
+/** 一条广播（都在机房）。 */
+function broadcastOf(
+  id: number,
+  userId: number,
+  userName: string,
+  creatureId = '019',
+): BroadcastItem {
+  return { id, userId, userName, creatureId, shiny: false, location: 'server-room', at: NOW };
+}
+
+/** 假的服务器广播列表：按 after 返回编号更大的，新的在前，最多 10 条（和服务端一致）。 */
+function serveBroadcasts(h: Harness, list: BroadcastItem[]): void {
+  h.api.broadcasts.mockImplementation(async (after) =>
+    list
+      .filter((item) => item.id > (after ?? 0))
+      .sort((a, b) => b.id - a.id)
+      .slice(0, 10),
+  );
+}
+
+/** 一次轮询的回复：版本一致、没有别的变化，可以带上要的字段。 */
+function syncInfo(extra: Partial<SyncResponse> = {}): SyncResponse {
+  return { rev: 1, appVersion: CLIENT_VERSION, saveVersion: SAVE_VERSION_NOW, ...extra };
+}
+
+describe('稀有广播和首抓（C5，S30、S31）', () => {
+  it('登录后第一次拉到的广播不弹提示；之后新来的、不是自己的弹一次，自己的不弹', async () => {
+    const h = syncedHarness();
+    const list = [broadcastOf(1, 2, '乙'), broadcastOf(2, 2, '乙')];
+    serveBroadcasts(h, list);
+    h.api.sync.mockResolvedValue(syncInfo({ latestBroadcast: 2 }));
+    await h.engine.start(USER);
+
+    await pass(syncConfig.pollVisibleMs + 1);
+    expect(h.api.broadcasts).toHaveBeenCalledTimes(1);
+    expect(h.api.broadcasts).toHaveBeenNthCalledWith(1, undefined);
+    expect(h.session.getState().broadcasts.map((item) => item.id)).toEqual([2, 1]);
+    expect(h.notices).toEqual([]);
+
+    list.push(broadcastOf(3, 2, '乙', '014'), broadcastOf(4, USER.id, '甲'));
+    h.api.sync.mockResolvedValue(syncInfo({ latestBroadcast: 4 }));
+    await pass(syncConfig.pollVisibleMs + 1);
+    expect(h.api.broadcasts).toHaveBeenLastCalledWith(2);
+    expect(h.session.getState().broadcasts.map((item) => item.id)).toEqual([4, 3, 2, 1]);
+    expect(h.notices).toEqual([{ type: 'info', title: '乙 在机房抓到了借用检查蟹' }]);
+  });
+
+  it('页面在后台时不弹，新的照样进列表', async () => {
+    const h = syncedHarness();
+    const list = [broadcastOf(1, 2, '乙')];
+    serveBroadcasts(h, list);
+    h.api.sync.mockResolvedValue(syncInfo({ latestBroadcast: 1 }));
+    await h.engine.start(USER);
+    await pass(syncConfig.pollVisibleMs + 1);
+
+    list.push(broadcastOf(2, 2, '乙'));
+    h.api.sync.mockResolvedValue(syncInfo({ latestBroadcast: 2 }));
+    h.hidden.value = true;
+    await pass(syncConfig.pollHiddenMs + 1);
+    expect(h.notices).toEqual([]);
+    expect(h.session.getState().broadcasts.map((item) => item.id)).toEqual([2, 1]);
+  });
+
+  it('老板键模式下不弹广播的 Toast，列表照样更新', async () => {
+    const h = syncedHarness();
+    const list = [broadcastOf(1, 2, '乙')];
+    serveBroadcasts(h, list);
+    h.api.sync.mockResolvedValue(syncInfo({ latestBroadcast: 1 }));
+    await h.engine.start(USER);
+    await pass(syncConfig.pollVisibleMs + 1);
+
+    list.push(broadcastOf(2, 2, '乙'));
+    h.api.sync.mockResolvedValue(syncInfo({ latestBroadcast: 2 }));
+    h.quiet.value = true;
+    await pass(syncConfig.pollVisibleMs + 1);
+    expect(h.notices).toEqual([]);
+    expect(h.session.getState().broadcasts.map((item) => item.id)).toEqual([2, 1]);
+  });
+
+  it('首抓：登录后拉一次；本地抓到的种数变了、或者最新广播变了，才再拉', async () => {
+    const h = syncedHarness();
+    const first019 = { creatureId: '019', userId: 2, userName: '乙', at: NOW - 10 };
+    h.api.firstCatches.mockResolvedValue([first019]);
+    h.api.sync.mockResolvedValue(syncInfo());
+    await h.engine.start(USER);
+
+    await pass(syncConfig.pollVisibleMs + 1);
+    expect(h.api.firstCatches).toHaveBeenCalledTimes(1);
+    expect(h.session.getState().firstCatches).toEqual({ '019': { userName: '乙', at: NOW - 10 } });
+
+    // 什么都没变：不再拉
+    await pass(syncConfig.pollVisibleMs + 1);
+    expect(h.api.firstCatches).toHaveBeenCalledTimes(1);
+
+    // 自己多抓到一种（图鉴变长了）：重拉
+    const save = h.game.getState().save;
+    h.game.setState({
+      save: { ...save, dex: { ...save.dex, caught: [...save.dex.caught, '014'] } },
+    });
+    h.api.firstCatches.mockResolvedValue([
+      first019,
+      { creatureId: '014', userId: USER.id, userName: '甲', at: NOW },
+    ]);
+    await pass(syncConfig.pollVisibleMs + 1);
+    expect(h.api.firstCatches).toHaveBeenCalledTimes(2);
+    expect(h.session.getState().firstCatches['014']).toEqual({ userName: '甲', at: NOW });
+
+    // 有新广播（最新编号变了）：也重拉
+    h.api.sync.mockResolvedValue(syncInfo({ latestBroadcast: 7 }));
+    await pass(syncConfig.pollVisibleMs + 1);
+    expect(h.api.firstCatches).toHaveBeenCalledTimes(3);
+  });
+
+  it('首抓：世界每秒都在走（没有没传的重要改动，只有世界和日志的改动）时照样拉', async () => {
+    const h = syncedHarness();
+    h.api.firstCatches.mockResolvedValue([]);
+    h.api.sync.mockResolvedValue(syncInfo());
+    await h.engine.start(USER);
+    await pass(syncConfig.pollVisibleMs + 1);
+    expect(h.api.firstCatches).toHaveBeenCalledTimes(1);
+
+    // 抓到一种（重要改动），等它传上去
+    const save = h.game.getState().save;
+    h.game.setState({
+      save: { ...save, dex: { ...save.dex, caught: [...save.dex.caught, '014'] } },
+    });
+    await pass(3_000);
+    expect(h.api.putSave).toHaveBeenCalledTimes(1);
+
+    // 之后只有世界和日志在变（pending 为真，但没有没传的重要改动）：下一次轮询照样拉首抓
+    const uploaded = h.game.getState().save;
+    h.game.setState({ save: { ...uploaded, log: [{ at: NOW, text: 'x', tone: 'plain' }] } });
+    h.api.firstCatches.mockResolvedValue([
+      { creatureId: '014', userId: USER.id, userName: '甲', at: NOW },
+    ]);
+    await pass(syncConfig.pollVisibleMs + 1);
+    expect(h.api.firstCatches).toHaveBeenCalledTimes(2);
+    expect(h.session.getState().firstCatches['014']).toEqual({ userName: '甲', at: NOW });
   });
 });

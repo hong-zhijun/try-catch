@@ -1,0 +1,79 @@
+/*
+ * 同事页的本周排行（C5，2.4）：一张白纸，里面两张小表。颜色、字号、间距只用样式变量。
+ * 电脑端两张表并排，手机端（768px 及以下）上下排。
+ */
+.board {
+  margin-bottom: var(--sp-5);
+  padding: var(--sp-4);
+  background: var(--c-sheet);
+  box-shadow: var(--shadow-file);
+}
+.head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: var(--sp-2);
+  margin-bottom: var(--sp-3);
+  padding-bottom: var(--sp-2);
+  border-bottom: 1px solid var(--c-line);
+}
+.title {
+  margin: 0;
+  font-family: var(--font-title);
+  font-weight: 900;
+  font-size: var(--fs-18);
+}
+.since {
+  font-size: var(--fs-13);
+  color: var(--c-ink-2);
+  white-space: nowrap;
+}
+.tables {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: var(--sp-4);
+}
+.table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: var(--fs-sm);
+}
+.caption {
+  padding-bottom: var(--sp-1);
+  font-family: var(--font-title);
+  font-weight: 900;
+  font-size: var(--fs-md);
+  text-align: left;
+}
+.table th,
+.table td {
+  padding: var(--sp-1) var(--sp-2);
+  border-bottom: 1px solid var(--c-line);
+  text-align: left;
+}
+.table th {
+  font-family: var(--font-title);
+  font-weight: 700;
+  font-size: var(--fs-xs);
+  letter-spacing: 0.1em;
+  color: var(--c-ink-2);
+}
+/* 名次和数量靠右（选择器要比 .table th / td 的左对齐更具体） */
+.table .rank,
+.table .count {
+  width: 3.5em;
+  text-align: right;
+}
+.name {
+  overflow-wrap: anywhere;
+}
+/* 自己那一行加粗 */
+.self td {
+  font-weight: 900;
+}
+
+@media (max-width: 768px) {
+  .tables {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}

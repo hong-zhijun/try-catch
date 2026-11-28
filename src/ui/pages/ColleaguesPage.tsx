@@ -4,7 +4,8 @@ import { findCreature } from '../../core/spawn';
 import { creatures } from '../../data/creatures';
 import { isUnreachable } from '../../net/api';
 import { apiClient, syncEngine } from '../../net/services';
-import type { PlayerCard, PlayersResponse } from '../../shared/api';
+import type { LeaderboardResponse, PlayerCard, PlayersResponse } from '../../shared/api';
+import { useSession } from '../../state/session-store';
 import { Button } from '../components/Button';
 import { Clip } from '../components/Clip';
 import { CreatureArt } from '../components/CreatureArt';
@@ -12,6 +13,7 @@ import { useToast } from '../components/toast/useToast';
 import { cx } from '../cx';
 import { navigate } from '../router';
 import { TradeDialog } from './trade/TradeDialog';
+import { WeeklyBoard } from './colleagues/WeeklyBoard';
 import styles from './ColleaguesPage.module.css';
 
 /** 页面的数据状态：读取中、读到了、出错了。 */
@@ -20,13 +22,20 @@ type LoadState =
   | { status: 'ready'; data: PlayersResponse }
   | { status: 'error'; message: string; unreachable: boolean };
 
+/** 本周排行的状态（C5）：和同事列表分开取，排行取不到不影响列表。 */
+type BoardState =
+  { status: 'loading' } | { status: 'ready'; data: LeaderboardResponse } | { status: 'error' };
+
 /**
  * 同事页（C3，4.3，档案室风格：每位同事一张卡片）：用户名、图鉴进度、防守队（立绘、版本号），以及「挑战」。
  * 挑战前先把自己的存档传上去（让服务器用最新的出战队伍），然后跳到战报回放。「交换」打开交换弹窗（C4）。
+ * 顶部是本周排行（C5）：进页面和点「刷新」时一起拉。
  */
 export function ColleaguesPage() {
   const toast = useToast();
+  const me = useSession((s) => s.user);
   const [state, setState] = useState<LoadState>({ status: 'loading' });
+  const [board, setBoard] = useState<BoardState>({ status: 'loading' });
   /** 刷新按钮 +1，触发重新读取。 */
   const [reloadKey, setReloadKey] = useState(0);
   /** 正在挑战的那位同事的编号（按钮置灰，防止连点）。 */
@@ -50,6 +59,14 @@ export function ColleaguesPage() {
         }
       },
     );
+    apiClient.leaderboard().then(
+      (data) => {
+        if (!cancelled) setBoard({ status: 'ready', data });
+      },
+      () => {
+        if (!cancelled) setBoard({ status: 'error' });
+      },
+    );
     return () => {
       cancelled = true;
     };
@@ -57,6 +74,7 @@ export function ColleaguesPage() {
 
   const refresh = () => {
     setState({ status: 'loading' });
+    setBoard({ status: 'loading' });
     setReloadKey((key) => key + 1);
   };
 
@@ -87,6 +105,9 @@ export function ColleaguesPage() {
           刷新
         </Button>
       </div>
+
+      {board.status === 'ready' && <WeeklyBoard board={board.data} selfId={me?.id ?? null} />}
+      {board.status === 'error' && <p className={styles.notice}>本周排行取不到，稍后再试</p>}
 
       {state.status === 'loading' && <p className={styles.notice}>正在读取同事…</p>}
       {state.status === 'error' && (

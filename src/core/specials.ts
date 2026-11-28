@@ -1,5 +1,6 @@
 import { captureConfig } from '../data/capture-config';
 import { specialConfig } from '../data/special-config';
+import type { CreatureDef } from '../data/types';
 import type { Zone } from './capture';
 import { findCreature } from './spawn';
 import type { Encounter } from './world';
@@ -71,10 +72,17 @@ export function isHidden(encounter: Encounter): boolean {
  */
 export function displayInfo(encounter: Encounter, caughtIds: readonly string[] = []): DisplayInfo {
   const creature = findCreature(encounter.creatureId);
-  if (creature.special === 'null-pointer' && !caughtIds.includes(creature.id)) {
+  if (isUnidentified(creature, caughtIds)) {
     return { name: 'null', rarityText: 'undefined', unknown: true };
   }
   return { name: creature.name, unknown: false };
+}
+
+/**
+ * 名称还看不出来：空指针在图鉴里还没抓到过（displayInfo 和广播文案（C5）共用这一条规则）。
+ */
+export function isUnidentified(creature: CreatureDef, caughtIds: readonly string[]): boolean {
+  return creature.special === 'null-pointer' && !caughtIds.includes(creature.id);
 }
 
 /** 页面切到后台：隐身中的遭遇记下切走的时刻。不修改入参。 */

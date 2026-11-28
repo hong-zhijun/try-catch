@@ -16,10 +16,16 @@ import {
   type BattleDetail,
   type BattleSummary,
   type BattlesResponse,
+  type BroadcastItem,
+  type BroadcastsResponse,
   type ChallengeRequest,
   type CollectionResponse,
   type CreateTradeRequest,
+  type FirstCatchEntry,
+  type FirstCatchesResponse,
   type InboxResponse,
+  type LeaderboardEntry,
+  type LeaderboardResponse,
   type PublicIndividual,
   type PlayerCard,
   type PlayersResponse,
@@ -106,6 +112,12 @@ export interface ApiClient {
   inbox(): Promise<TradeDelivery[]>;
   /** 确认已经应用的交付单（C4，S16）。 */
   ackDeliveries(ids: string[]): Promise<void>;
+  /** 本周排行：捕获数和 PvP 胜场（C5，S29）。 */
+  leaderboard(): Promise<LeaderboardResponse>;
+  /** 稀有广播（C5，S30）：after 有值时只要编号比它大的；新的在前。 */
+  broadcasts(after?: number): Promise<BroadcastItem[]>;
+  /** 每种精灵的首抓（C5，S31）。 */
+  firstCatches(): Promise<FirstCatchEntry[]>;
 }
 
 /** 和 fetch 同形的函数，测试里传假的。 */
@@ -252,6 +264,19 @@ export function createApiClient(deps: ApiClientDeps): ApiClient {
       const body: AckRequest = { ids };
       await call('POST', '/api/inbox/ack', body);
     },
+    async leaderboard() {
+      const { status, data } = await call('GET', '/api/leaderboard');
+      return required(status, data, asLeaderboardResponse(data));
+    },
+    async broadcasts(after) {
+      const query = after === undefined ? '' : `?after=${after}`;
+      const { status, data } = await call('GET', `/api/broadcasts${query}`);
+      return required(status, data, asBroadcastsResponse(data)).broadcasts;
+    },
+    async firstCatches() {
+      const { status, data } = await call('GET', '/api/first-catches');
+      return required(status, data, asFirstCatchesResponse(data)).entries;
+    },
   };
 }
 
@@ -331,6 +356,7 @@ function asSyncResponse(value: unknown): SyncResponse | null {
     pendingTrades: optionalNumber(value.pendingTrades),
     deliveries: optionalNumber(value.deliveries),
     locked: optionalStrings(value.locked),
+    latestBroadcast: optionalNumber(value.latestBroadcast),
   };
 }
 
@@ -473,6 +499,107 @@ function asBattlesResponse(value: unknown): BattlesResponse | null {
     return null;
   }
   return { battles: battles.filter((battle): battle is BattleSummary => battle !== null) };
+}
+
+/** 数组里每一项都要按 parse 解析；有一项不对就整个返回 null。 */
+function allOf<T>(value: unknown, parse: (item: unknown) => T | null): T[] | null {
+  if (!Array.isArray(value)) {
+    return null;
+  }
+  const items: T[] = [];
+  for (const item of value) {
+    const parsed = parse(item);
+    if (parsed === null) {
+      return null;
+    }
+    items.push(parsed);
+  }
+  return items;
+}
+
+function asLeaderboardEntry(value: unknown): LeaderboardEntry | null {
+  if (
+    !isRecord(value) ||
+    typeof value.userId !== 'number' ||
+    typeof value.name !== 'string' ||
+    typeof value.count !== 'number' ||
+    typeof value.rank !== 'number'
+  ) {
+    return null;
+  }
+  return { userId: value.userId, name: value.name, count: value.count, rank: value.rank };
+}
+
+/** GET /api/leaderboard（C5，S29）。 */
+function asLeaderboardResponse(value: unknown): LeaderboardResponse | null {
+  if (!isRecord(value) || typeof value.weekStart !== 'number') {
+    return null;
+  }
+  const catches = allOf(value.catches, asLeaderboardEntry);
+  const pvpWins = allOf(value.pvpWins, asLeaderboardEntry);
+  return catches === null || pvpWins === null
+    ? null
+    : { weekStart: value.weekStart, catches, pvpWins };
+}
+
+function asBroadcastItem(value: unknown): BroadcastItem | null {
+  if (
+    !isRecord(value) ||
+    typeof value.id !== 'number' ||
+    typeof value.userId !== 'number' ||
+    typeof value.userName !== 'string' ||
+    typeof value.creatureId !== 'string' ||
+    typeof value.shiny !== 'boolean' ||
+    typeof value.location !== 'string' ||
+    typeof value.at !== 'number'
+  ) {
+    return null;
+  }
+  return {
+    id: value.id,
+    userId: value.userId,
+    userName: value.userName,
+    creatureId: value.creatureId,
+    shiny: value.shiny,
+    location: value.location,
+    at: value.at,
+  };
+}
+
+/** GET /api/broadcasts（C5，S30）。 */
+function asBroadcastsResponse(value: unknown): BroadcastsResponse | null {
+  if (!isRecord(value)) {
+    return null;
+  }
+  const broadcasts = allOf(value.broadcasts, asBroadcastItem);
+  return broadcasts === null ? null : { broadcasts };
+}
+
+function asFirstCatchEntry(value: unknown): FirstCatchEntry | null {
+  if (
+    !isRecord(value) ||
+    typeof value.creatureId !== 'string' ||
+    typeof value.userId !== 'number' ||
+    typeof value.userName !== 'string' ||
+    typeof value.at !== 'number'
+  ) {
+    return null;
+  }
+  return {
+    creatureId: value.creatureId,
+    userId: value.userId,
+    userName: value.userName,
+    at: value.at,
+  };
+}
+
+/** GET /api/first-catches（C5，S31）。 */
+function asFirstCatchesResponse(value: unknown): FirstCatchesResponse | null {
+  if (!isRecord(value)) {
+    return null;
+  }
+  const entries = allOf(value.entries, asFirstCatchEntry);
+  return entries === null ? null : { entries };
 }
 
 /** POST /api/challenges 和 GET /api/battles/:id 的响应里 battle 字段是一场战报的详情。 */

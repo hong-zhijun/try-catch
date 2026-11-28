@@ -1,0 +1,65 @@
+/*
+ * 全楼广播栏（C5，2.3）：贴在公告栏上的一张便条。纸色、胶带、阴影用样式变量（和 Toast 的便签一样），
+ * 文字是等宽字体小字（和动态日志一样）。
+ */
+.board {
+  position: relative;
+  margin: var(--sp-5) 0 0;
+  padding: var(--sp-4) var(--sp-4) var(--sp-3);
+  background: var(--c-toast);
+  box-shadow: var(--shadow-paper);
+  transform: rotate(-0.5deg);
+}
+/* 美纹纸胶带：压在便条上沿正中 */
+.board::before {
+  content: '';
+  position: absolute;
+  top: -9px;
+  left: 50%;
+  width: 76px;
+  height: 18px;
+  margin-left: -38px;
+  background: var(--c-tape);
+  transform: rotate(-2deg);
+}
+.cap {
+  margin: 0 0 var(--sp-2);
+  font-family: var(--font-title);
+  font-weight: 700;
+  font-size: var(--fs-13);
+  letter-spacing: 0.2em;
+  color: var(--c-ink-2);
+}
+.list {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  font-family: var(--font-num);
+  font-size: var(--fs-13);
+  line-height: 1.8;
+  color: var(--c-ink-2);
+}
+.row {
+  display: grid;
+  grid-template-columns: var(--sp-2) auto minmax(0, 1fr);
+  align-items: baseline;
+  gap: var(--sp-2);
+}
+/* 最新一条前面的印章红小点；其他行的占位不显示 */
+.dot {
+  align-self: center;
+  width: var(--sp-2);
+  height: var(--sp-2);
+  border-radius: 50%;
+}
+.latest {
+  background: var(--c-seal);
+}
+.time {
+  white-space: nowrap;
+}
+.text {
+  min-width: 0;
+  overflow-wrap: anywhere;
+  color: var(--c-ink);
+}

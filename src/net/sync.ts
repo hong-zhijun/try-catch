@@ -7,6 +7,8 @@ import type { Rng } from '../core/rng';
 import { syncConfig } from '../data/sync-config';
 import {
   CLIENT_VERSION,
+  type BroadcastItem,
+  type FirstCatchEntry,
   type SaveGetResponse,
   type SyncResponse,
   type UserInfo,
@@ -16,6 +18,7 @@ import type { ConflictPrompt, SessionState, SyncStatus } from '../state/session-
 import type { KeyValueStorage } from '../state/storage';
 import { ApiError, asConflictBody, isUnreachable, type ApiClient } from './api';
 import { clearAuth } from './auth-storage';
+import { broadcastNoticeOf, firstCatchRecord, mergeBroadcasts } from './broadcast-notice';
 import {
   isSignificantChange,
   NO_SYNC_META,
@@ -71,6 +74,8 @@ export interface SyncEngineDeps {
   onSynced?(info: SyncResponse): void;
   /** 交付单应用之后调用（可选）：C4 用它弹「交换完成」的提示和进化演出。 */
   onDelivered?(outcomes: readonly DeliveryOutcome[]): void;
+  /** 老板键模式（可选）：为 true 时不弹广播的 Toast（C5，S30）。 */
+  isQuiet?(): boolean;
 }
 
 /** 读本机同步状态；没有或损坏时当作无主存档。 */
@@ -109,7 +114,19 @@ type TimerName = 'debounce' | 'max' | 'world' | 'retry' | 'poll';
  * 每次 start、stop 把 run 加一，异步操作回来时编号对不上，说明已经换了一轮，结果丢弃。
  */
 export function createSyncEngine(deps: SyncEngineDeps): SyncEngine {
-  const { api, game, session, storage, clock, rng, isHidden, notify, onSynced, onDelivered } = deps;
+  const {
+    api,
+    game,
+    session,
+    storage,
+    clock,
+    rng,
+    isHidden,
+    notify,
+    onSynced,
+    onDelivered,
+    isQuiet,
+  } = deps;
   // 定时器函数单独取出来调用，不写成 timers.setTimeout(...)：那样 this 是 timers 对象，
   // 浏览器里的 setTimeout 会报 Illegal invocation（单元测试里的假定时器不挑 this，所以测不出来）。
   const startTimer = deps.timers.setTimeout;
@@ -135,6 +152,13 @@ export function createSyncEngine(deps: SyncEngineDeps): SyncEngine {
   let queue: Promise<void> = Promise.resolve();
   let uploadQueued = false;
   let unsubscribe: (() => void) | null = null;
+  /**
+   * 登录后第一次轮询时服务器最新的广播编号（C5，S30）：不超过它的广播是登录前就有的，不弹。
+   * null 表示这一轮还没轮询过。
+   */
+  let broadcastBaseline: number | null = null;
+  /** 上次拉首抓表时的标记（最新广播编号 / 本地抓到的种数，C5，S31）；null 表示这一轮还没拉过。 */
+  let firstCatchMarker: string | null = null;
   const timerMap = new Map<TimerName, unknown>();
 
   const setTimer = (name: TimerName, ms: number, fn: () => void): void => {
@@ -194,6 +218,8 @@ export function createSyncEngine(deps: SyncEngineDeps): SyncEngine {
     initialized = false;
     deferred = null;
     uploadQueued = false;
+    broadcastBaseline = null;
+    firstCatchMarker = null;
     clearAllTimers();
     unsubscribe?.();
     unsubscribe = null;
@@ -314,6 +340,8 @@ export function createSyncEngine(deps: SyncEngineDeps): SyncEngine {
       unreadBattles: 0,
       pendingTrades: 0,
       locked: [],
+      broadcasts: [],
+      firstCatches: {},
     });
     notify?.({ type: 'warn', title: '登录已失效', text: '请重新登录。' });
   };
@@ -508,6 +536,70 @@ export function createSyncEngine(deps: SyncEngineDeps): SyncEngine {
     }
   };
 
+  /**
+   * 稀有广播（C5，S30）：服务器的最新广播编号比手里的新，就取新的（after 为手里最新的编号；手里没有就取最近的几条），
+   * 合并进 session。Toast 只弹登录后新来的、不是自己的；页面在后台或老板键模式时不弹（新的照样进列表）。
+   */
+  const fetchBroadcasts = async (my: number, latest: number, me: UserInfo): Promise<void> => {
+    const held = session.getState().broadcasts;
+    const newest = held.reduce((max, item) => Math.max(max, item.id), 0);
+    if (latest <= newest) return;
+
+    let fetched: BroadcastItem[];
+    try {
+      fetched = await api.broadcasts(newest > 0 ? newest : undefined);
+    } catch (error) {
+      if (my === run) logError(error);
+      return;
+    }
+    if (my !== run) return;
+
+    const fresh = fetched.filter((item) => item.id > newest);
+    session.setState({ broadcasts: mergeBroadcasts(held, fresh) });
+
+    const baseline = broadcastBaseline ?? 0;
+    const news = fresh
+      .filter((item) => item.id > baseline && item.userId !== me.id)
+      .sort((a, b) => a.id - b.id);
+    if (news.length === 0 || isHidden() || isQuiet?.() === true) return;
+    const caughtIds = game.getState().save.dex.caught;
+    for (const item of news) {
+      notify?.(broadcastNoticeOf(item, caughtIds));
+    }
+  };
+
+  /**
+   * 首抓（C5，S31）：登录后拉一次；之后每次轮询发现最新广播编号变了、或者本地抓到的种数变了，就重拉。
+   * 收藏、图鉴这类重要改动还没传上去时先不拉（拉到的会是旧的），等下一次轮询再拉。
+   * 只看 meta.dirty，不看 pending：世界每秒都在走，pending 几乎一直为真。
+   */
+  const fetchFirstCatches = async (my: number, latest: number): Promise<void> => {
+    const marker = `${latest}/${game.getState().save.dex.caught.length}`;
+    if (marker === firstCatchMarker || meta.dirty) return;
+
+    let entries: FirstCatchEntry[];
+    try {
+      entries = await api.firstCatches();
+    } catch (error) {
+      if (my === run) logError(error);
+      return;
+    }
+    if (my !== run) return;
+    firstCatchMarker = marker;
+    session.setState({ firstCatches: firstCatchRecord(entries) });
+  };
+
+  /** 轮询拿到服务器的回复后：广播和首抓（C5）。取不到只记日志，不影响别的同步。 */
+  const syncSocial = async (my: number, info: SyncResponse, me: UserInfo): Promise<void> => {
+    const latest = info.latestBroadcast ?? 0;
+    if (broadcastBaseline === null) {
+      broadcastBaseline = latest;
+    }
+    await fetchBroadcasts(my, latest, me);
+    if (my !== run) return;
+    await fetchFirstCatches(my, latest);
+  };
+
   const pollOnce = async (my: number): Promise<void> => {
     if (my !== run || !active || halted || user === null) return;
     if (!initialized) {
@@ -538,6 +630,9 @@ export function createSyncEngine(deps: SyncEngineDeps): SyncEngine {
     if (session.getState().status === 'offline') {
       setStatus('synced');
     }
+
+    await syncSocial(my, info, user);
+    if (my !== run) return;
 
     const plan = planPoll(meta, info.rev);
     if (plan === 'none') {

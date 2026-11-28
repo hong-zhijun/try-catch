@@ -34,6 +34,8 @@ export function createAccount(deps: AccountDeps): AccountService {
       unreadBattles: 0,
       pendingTrades: 0,
       locked: [],
+      broadcasts: [],
+      firstCatches: {},
     });
   };
 

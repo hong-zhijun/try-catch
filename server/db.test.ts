@@ -111,8 +111,10 @@ describe('migrateDb', () => {
 
   it('数据库版本比迁移表还新时直接抛错，不做任何改动', () => {
     const db = memoryDb();
-    db.pragma('user_version = 5');
+    // 比迁移表多一个版本（C5 加了第 5 条迁移，原来写死的 5 已经是支持的版本了）
+    const newer = schemaMigrations.length + 1;
+    db.pragma(`user_version = ${newer}`);
     expect(() => migrateDb(db, schemaMigrations, 0)).toThrow(/请先升级程序/);
-    expect(userVersion(db)).toBe(5);
+    expect(userVersion(db)).toBe(newer);
   });
 });

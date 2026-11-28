@@ -3,19 +3,22 @@ import { currentSlot, formatCountdown, localParts } from '../../core/time';
 import { locations } from '../../data/locations';
 import type { LocationId } from '../../data/types';
 import { useGame } from '../../state/game-store';
+import { useSession } from '../../state/session-store';
 import { useToast } from '../components/toast/useToast';
 import { navigate } from '../router';
 import { ActivityLog } from './floor/ActivityLog';
+import { BroadcastBoard } from './floor/BroadcastBoard';
 import { FloorPlan } from './floor/FloorPlan';
 import { RoomList } from './floor/RoomList';
 import { buildRoomStatuses } from './room-status';
 
-/** 楼层页：平面图（电脑）或地点登记表（手机），下方是动态日志。 */
+/** 楼层页：平面图（电脑）或地点登记表（手机），下方是全楼广播（有的话）和动态日志。 */
 export function FloorPage() {
   const world = useGame((s) => s.save.world);
   const now = useGame((s) => s.now);
   const log = useGame((s) => s.save.log);
   const markEncountersViewed = useGame((s) => s.markEncountersViewed);
+  const broadcasts = useSession((s) => s.broadcasts);
   const toast = useToast();
 
   // 楼层页可见时，页面上能看到的遭遇都算已看，标签页标题不再提醒。
@@ -47,6 +50,7 @@ export function FloorPage() {
     <>
       <FloorPlan rooms={rooms} date={date} slot={slot} onRoomClick={openRoom} />
       <RoomList rooms={rooms} onRoomClick={openRoom} />
+      <BroadcastBoard items={broadcasts} />
       <ActivityLog entries={log} />
     </>
   );

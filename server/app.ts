@@ -7,6 +7,7 @@ import { registerPvpRoutes } from './pvp';
 import { registerHealthRoutes } from './health';
 import { createRouter, type ApiRequest, type ApiResponse } from './http';
 import { registerSaveRoutes } from './saves';
+import { registerSocialRoutes } from './social';
 import { registerTradeRoutes } from './trades';
 
 export interface AppDeps {
@@ -31,6 +32,7 @@ export function createApp(deps: AppDeps): App {
   registerPlayerRoutes(router, deps);
   registerPvpRoutes(router, deps);
   registerTradeRoutes(router, deps);
+  registerSocialRoutes(router, deps);
   return {
     handle: (req) => router.handle(req),
   };

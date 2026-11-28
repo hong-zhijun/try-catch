@@ -95,6 +95,24 @@ export const schemaMigrations: readonly Migration[] = [
   );
   CREATE INDEX deliveries_user ON deliveries(user_id, acked_at);
   `,
+  // 版本 4 → 5（C5）：抓到记录（每次上传时从存档的「抓到」事件里收进来，S28），broadcast 为 1 的要广播（S30）；
+  // 用户表加抓到水位 catch_watermark（只收比它更新的事件）。at 是存档里的捕捉时间，received_at 是服务器收到的时间（毫秒）。
+  `
+  CREATE TABLE catches (
+    id INTEGER PRIMARY KEY,
+    user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+    creature_id TEXT NOT NULL,
+    shiny INTEGER NOT NULL,
+    location TEXT NOT NULL,
+    at INTEGER NOT NULL,
+    received_at INTEGER NOT NULL,
+    broadcast INTEGER NOT NULL
+  );
+  CREATE INDEX catches_at ON catches(at);
+  CREATE INDEX catches_creature ON catches(creature_id, at);
+  CREATE INDEX catches_broadcast ON catches(broadcast, id);
+  ALTER TABLE users ADD COLUMN catch_watermark INTEGER NOT NULL DEFAULT 0;
+  `,
 ];
 
 /**

@@ -1,6 +1,12 @@
 import { useStore } from 'zustand';
 import { createStore, type StoreApi } from 'zustand/vanilla';
-import type { UserInfo } from '../shared/api';
+import type { BroadcastItem, UserInfo } from '../shared/api';
+
+/** 某种精灵的首抓（C5，S31）：谁、什么时候。 */
+export interface FirstCatchInfo {
+  userName: string;
+  at: number;
+}
 
 /** 顶栏的同步状态：idle 还没开始同步；outdated 前端版本过旧，要刷新。 */
 export type SyncStatus = 'idle' | 'syncing' | 'synced' | 'offline' | 'error' | 'outdated';
@@ -36,6 +42,10 @@ export interface SessionState {
   pendingTrades: number;
   /** 我挂着的发出请求里已经锁定（交换中）的个体 uid（C4，S23）。轮询时更新；履历表和合并用它。 */
   locked: string[];
+  /** 最近的全楼广播（C5，S30），最多 BROADCAST_LIST 条，新的在前。轮询时合并进来；楼层页的广播栏用它。 */
+  broadcasts: BroadcastItem[];
+  /** 每种精灵的首抓（C5，S31）：编号 → 首抓的人和时间。轮询时更新；履历表用它。 */
+  firstCatches: Record<string, FirstCatchInfo>;
 }
 
 export function createSessionStore(): StoreApi<SessionState> {
@@ -47,6 +57,8 @@ export function createSessionStore(): StoreApi<SessionState> {
     unreadBattles: 0,
     pendingTrades: 0,
     locked: [],
+    broadcasts: [],
+    firstCatches: {},
   }));
 }
 

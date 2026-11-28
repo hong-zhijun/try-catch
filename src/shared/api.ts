@@ -60,6 +60,52 @@ export interface SyncResponse {
   deliveries?: number;
   /** 我挂着的、还没结束的发出请求里，已经锁定（交换中）的个体 uid（C4，S23）。 */
   locked?: string[];
+  /** 最新一条稀有广播的编号（C5，S30）：没有为 0。比手里最新的大，就去取 GET /api/broadcasts。 */
+  latestBroadcast?: number;
+}
+
+/** 本周排行的一行（C5，S29）：rank 是名次，数量相同的并列同名次。 */
+export interface LeaderboardEntry {
+  userId: number;
+  name: string;
+  count: number;
+  rank: number;
+}
+
+/** GET /api/leaderboard（C5，S29）：本周捕获数、本周 PvP 胜场，两张榜都列所有用户。weekStart 是本周一 00:00（服务器时区）。 */
+export interface LeaderboardResponse {
+  weekStart: number;
+  catches: LeaderboardEntry[];
+  pvpWins: LeaderboardEntry[];
+}
+
+/** 全楼广播的一条（C5，S30）：「{用户名} 在{地点}抓到了{闪光}{精灵}」的原料。location 是地点编号。 */
+export interface BroadcastItem {
+  id: number;
+  userId: number;
+  userName: string;
+  creatureId: string;
+  shiny: boolean;
+  location: string;
+  at: number;
+}
+
+/** GET /api/broadcasts：broadcast 为 1 的最近几条，新的在前。 */
+export interface BroadcastsResponse {
+  broadcasts: BroadcastItem[];
+}
+
+/** 某种精灵的首抓（C5，S31）：捕捉时间最早的那条「抓到」记录。 */
+export interface FirstCatchEntry {
+  creatureId: string;
+  userId: number;
+  userName: string;
+  at: number;
+}
+
+/** GET /api/first-catches：每种已有人抓到的精灵一条。 */
+export interface FirstCatchesResponse {
+  entries: FirstCatchEntry[];
 }
 
 /** 同事页的一张卡片（C3，S22）：除自己以外的每位玩家。 */
@@ -288,6 +334,8 @@ export interface ApiErrorBody {
 
 export const USER_NAME_MAX = 8;
 export const PASSWORD_MIN = 6;
+/** 广播栏和手里保留的广播条数（C5，S30），和服务端 server/config.ts 的 social.broadcastList 一致。 */
+export const BROADCAST_LIST = 10;
 
 /**
  * 前端的版本号，和服务端 server/config.ts 的 APP_VERSION 保持一致（server/saves.test.ts 会核对）。

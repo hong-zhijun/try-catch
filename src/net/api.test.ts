@@ -361,3 +361,66 @@ describe('createApiClient：C4 的交换、收件箱接口', () => {
     ]);
   });
 });
+
+describe('createApiClient：C5 的排行、广播、首抓接口', () => {
+  it('leaderboard() 返回周榜；broadcasts(after) 带 after 查询参数；firstCatches() 返回列表', async () => {
+    const fetch = vi.fn<FetchLike>(async (url) => {
+      if (url === '/api/leaderboard') {
+        return jsonResponse(200, {
+          weekStart: 1,
+          catches: [{ userId: 1, name: '甲', count: 2, rank: 1 }],
+          pvpWins: [],
+        });
+      }
+      if (url.startsWith('/api/broadcasts')) {
+        return jsonResponse(200, {
+          broadcasts: [
+            { id: 3, userId: 2, userName: '乙', creatureId: '019', shiny: true, location: 'rooftop', at: 5 },
+          ],
+        });
+      }
+      return jsonResponse(200, { entries: [{ creatureId: '019', userId: 2, userName: '乙', at: 5 }] });
+    });
+    const api = createApiClient({ getToken: () => 't', fetch });
+
+    expect(await api.leaderboard()).toEqual({
+      weekStart: 1,
+      catches: [{ userId: 1, name: '甲', count: 2, rank: 1 }],
+      pvpWins: [],
+    });
+    expect(await api.broadcasts(2)).toEqual([
+      { id: 3, userId: 2, userName: '乙', creatureId: '019', shiny: true, location: 'rooftop', at: 5 },
+    ]);
+    expect(fetch.mock.calls.map((call) => call[0])).toContain('/api/broadcasts?after=2');
+    expect(await api.firstCatches()).toEqual([{ creatureId: '019', userId: 2, userName: '乙', at: 5 }]);
+  });
+
+  it('broadcasts() 不带 after 时不加查询参数；某一条的结构不对就抛 bad_response', async () => {
+    const fetch = vi.fn<FetchLike>(async () =>
+      jsonResponse(200, { broadcasts: [{ id: 1, userId: 2, userName: '乙' }] }),
+    );
+    const api = createApiClient({ getToken: () => null, fetch });
+
+    const error: unknown = await api.broadcasts().catch((e) => e);
+    expect(fetch.mock.calls[0][0]).toBe('/api/broadcasts');
+    expect(error).toBeInstanceOf(ApiError);
+    if (error instanceof ApiError) {
+      expect(error.code).toBe('bad_response');
+    }
+  });
+
+  it('sync() 带上 latestBroadcast，老服务端没有就是 undefined', async () => {
+    const fetch = vi.fn<FetchLike>(async () =>
+      jsonResponse(200, { rev: 1, appVersion: '0.3.0', saveVersion: 6, latestBroadcast: 7 }),
+    );
+    const api = createApiClient({ getToken: () => null, fetch });
+    expect((await api.sync()).latestBroadcast).toBe(7);
+
+    const old = vi.fn<FetchLike>(async () =>
+      jsonResponse(200, { rev: 1, appVersion: '0.3.0', saveVersion: 6 }),
+    );
+    expect((await createApiClient({ getToken: () => null, fetch: old }).sync()).latestBroadcast).toBe(
+      undefined,
+    );
+  });
+});

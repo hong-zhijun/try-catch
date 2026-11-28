@@ -1,3 +1,4 @@
+import { isBossMode } from '../ui/boss/boss-mode';
 import { toast } from '../ui/components/toast/toast-bus';
 import { gameClock, gameStore, rng } from '../state/game-store';
 import { sessionStore } from '../state/session-store';
@@ -42,6 +43,8 @@ export const syncEngine = createSyncEngine({
   notify: (notice) => toast(notice),
   onSynced: (info) => battleNotice.observe(info.unreadBattles ?? 0),
   onDelivered: (outcomes) => tradeNotice.announce(outcomes),
+  // 老板键模式下广播不弹 Toast（C5，S30）
+  isQuiet: isBossMode,
 });
 
 export const account = createAccount({

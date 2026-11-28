@@ -3,15 +3,16 @@ import { dexStatus, evolutionChains } from '../../core/dex';
 import { formatEvolutionCondition, habitatText } from '../../core/describe';
 import { versionOf } from '../../core/individual';
 import { mergeCandidates, mergeCostOf } from '../../core/stage';
+import { isUnidentified } from '../../core/specials';
 import { findCreature } from '../../core/spawn';
-import { formatMonthDay, formatMonthDayTime } from '../../core/time';
+import { formatMonthDay, formatMonthDayTime, localParts } from '../../core/time';
 import { creatures } from '../../data/creatures';
 import { locations } from '../../data/locations';
 import { sizeLabels } from '../../data/sizes';
 import { indentLabels, scheduleLabels } from '../../data/traits';
 import type { CreatureDef, Evolution } from '../../data/types';
 import { useGame } from '../../state/game-store';
-import { useSession } from '../../state/session-store';
+import { useSession, type FirstCatchInfo } from '../../state/session-store';
 import type { Individual } from '../../core/save';
 import { Button } from '../components/Button';
 import { CreatureArt } from '../components/CreatureArt';
@@ -38,6 +39,8 @@ export function DetailPage({ id }: DetailPageProps) {
   const save = useGame((s) => s.save);
   /** 交换中（锁定）的个体 uid（C4，S23）：履历表标「交换中」，合并时不能当目标也不能当材料。 */
   const locked = useSession((s) => s.locked);
+  /** 每种精灵的首抓（C5，S31）：轮询时更新。 */
+  const firstCatches = useSession((s) => s.firstCatches);
   /** 正在合并分支的个体 uid；null 表示没有打开合并弹窗。 */
   const [mergingUid, setMergingUid] = useState<string | null>(null);
   const creature = creatures.find((item) => item.id === id);
@@ -110,6 +113,15 @@ export function DetailPage({ id }: DetailPageProps) {
                 <Habitat creature={creature} habitats={habitats} />
               </td>
             </tr>
+            {/* 首抓（C5，S31）：空指针自己还没抓到之前这一行不显示（保持 null 的神秘感） */}
+            {!isUnidentified(creature, save.dex.caught) && (
+              <tr>
+                <th>首抓</th>
+                <td colSpan={2}>
+                  <FirstCatchText info={firstCatches[creature.id]} />
+                </td>
+              </tr>
+            )}
             <tr>
               <th>外形</th>
               <td colSpan={2} className={styles.desc}>
@@ -266,6 +278,18 @@ export function DetailPage({ id }: DetailPageProps) {
         )}
       </div>
     </Modal>
+  );
+}
+
+/** 首抓（C5，S31）：「{用户名} · {YYYY-MM-DD}」（本地日期）；没有记录写「还没人抓到」。 */
+function FirstCatchText({ info }: { info: FirstCatchInfo | undefined }) {
+  if (info === undefined) {
+    return <span className="hand">还没人抓到</span>;
+  }
+  return (
+    <>
+      {info.userName} · <span className="num">{localParts(info.at).date}</span>
+    </>
   );
 }
 
