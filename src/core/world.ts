@@ -241,6 +241,19 @@ export function replaceEncounter(
   return withLocation(world, location, { ...world.locations[location], encounter });
 }
 
+/**
+ * 找出编号为 encounterId 的遭遇在哪个地点（C6，S34：协作捕捉的交付单用它结束发起人的遭遇）。
+ * 遭遇的 id 就是生成时随机的编号（Encounter.id），不用另写 key。找不到返回 null。
+ */
+export function locationOfEncounter(world: WorldState, encounterId: string): LocationId | null {
+  for (const location of LOCATION_IDS) {
+    if (world.locations[location].encounter?.id === encounterId) {
+      return location;
+    }
+  }
+  return null;
+}
+
 /** 调试用：直接用指定精灵替换该地点的遭遇，不检查出没。 */
 export function forceSpawn(
   world: WorldState,

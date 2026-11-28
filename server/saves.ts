@@ -16,6 +16,7 @@ import type {
 import { requireUser } from './auth';
 import { ingestCatches, latestBroadcastId } from './catches';
 import { APP_VERSION, serverConfig } from './config';
+import { coopOpenCount, expireCoops } from './coop';
 import { HttpError, type ApiResponse, type Router } from './http';
 import { unreadBattleCount } from './pvp';
 import { readSaveRow } from './save-store';
@@ -114,6 +115,7 @@ export function registerSaveRoutes(router: Router, deps: SaveDeps): void {
     const now = clock.now();
     const user = requireUser(req, db, now);
     expireTrades(db, now);
+    expireCoops(db, now);
     const body: SyncResponse = {
       rev: readSaveRow(db, user.id)?.rev ?? 0,
       appVersion: APP_VERSION,
@@ -123,6 +125,7 @@ export function registerSaveRoutes(router: Router, deps: SaveDeps): void {
       deliveries: unackedDeliveryCount(db, user.id),
       locked: lockedUids(db, user.id),
       latestBroadcast: latestBroadcastId(db),
+      coopOpen: coopOpenCount(db, user.id),
     };
     return { status: 200, body };
   });

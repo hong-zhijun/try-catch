@@ -15,7 +15,7 @@ export function broadcastText(item: BroadcastItem, caughtIds: readonly string[])
   return `${item.userName} 在${placeName(item.location)}抓到了${shiny}${name}`;
 }
 
-/** 地点的中文名；找不到（不该发生）时写编号。 */
-function placeName(location: string): string {
+/** 地点的中文名；找不到（不该发生）时写编号。广播和协作求助的文案共用。 */
+export function placeName(location: string): string {
   return Object.values(locations).find((place) => place.id === location)?.name ?? location;
 }

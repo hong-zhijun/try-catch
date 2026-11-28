@@ -25,7 +25,8 @@ export function createTradeNotice(deps: TradeNoticeDeps): TradeNotice {
       const evolutions: EvolutionNotice[] = [];
       for (const outcome of outcomes) {
         const received = outcome.received;
-        if (!outcome.applied || received === null) continue;
+        // 协作捕捉的单归 coop-notice 管（C6）
+        if (!outcome.applied || received === null || outcome.delivery.kind !== 'trade') continue;
         const from = received.received?.from ?? '';
         const name = findCreature(received.creatureId).name;
         notify({ type: 'success', title: `交换完成：你从 ${from} 那里得到了 ${name}` });

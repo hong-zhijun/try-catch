@@ -55,10 +55,10 @@ describe('candidatePool 候选池', () => {
     expect(candidatePool('pantry', at(...WED, 11, 0))).toEqual([]);
   });
 
-  it('只包含野外刷新的精灵：死锁双蛇、溢出姆、空指针、Hello World 蛋都不进池', () => {
+  it('只包含野外刷新的精灵：溢出姆、空指针、Hello World 蛋都不进池；死锁双蛇 v0.3 起进机房（S32）', () => {
     const ids = candidatePool('server-room', at(...WED, 12, 0)).map((c) => c.id);
     expect(ids).toContain('006'); // 滴答姆，wild 且 24 小时出没
-    expect(ids).not.toContain('008'); // 死锁双蛇，wild: false
+    expect(ids).toContain('008'); // 死锁双蛇，wild: true，机房全天
     const all = candidatePool('workspace', at(...WED, 12, 0)).map((c) => c.id);
     expect(all).toContain('001');
     expect(all).toContain('009');

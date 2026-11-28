@@ -117,7 +117,7 @@ export const creatures: CreatureDef[] = [
     size: 'medium',
     description: '一黑一白两条小蛇互相咬住对方的尾巴，盘成一个无限符号的形状，两张脸都很无奈。',
     habitats: [{ location: 'server-room', windows: [{ start: '00:00', end: '24:00' }] }],
-    wild: false,
+    wild: true,
     weight: 1,
     special: 'deadlock',
     mechanicNote: '需要和一位同事在 1 分钟内同时点击捕捉',

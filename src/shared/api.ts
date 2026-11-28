@@ -2,12 +2,13 @@
  * 前后端共用的接口类型和纯函数（C2、C3）。只放类型和纯函数，不碰 DOM、不碰 node:*。
  * 规则见 docs/06-v0.3-decisions.md 的 S10、S11、S15、S16、S20–S22。
  */
-import type { TradeDelivery } from '../core/delivery';
+import type { CoopDelivery, Delivery, TradeDelivery } from '../core/delivery';
 import type { Traits } from '../core/individual';
 import type { PvpFighterView, PvpRecord, PvpResult } from '../core/pvp';
 import { isIndividual, isStageId } from '../core/save';
 import { isRecord } from '../core/world';
-import type { StageId } from '../data/types';
+import { locations } from '../data/locations';
+import type { LocationId, StageId } from '../data/types';
 
 export interface UserInfo {
   id: number;
@@ -62,6 +63,55 @@ export interface SyncResponse {
   locked?: string[];
   /** 最新一条稀有广播的编号（C5，S30）：没有为 0。比手里最新的大，就去取 GET /api/broadcasts。 */
   latestBroadcast?: number;
+  /** 别人挂着的、还没过期的协作求助数（C6，S33）：大于 0 时前端去取 GET /api/coop。 */
+  coopOpen?: number;
+}
+
+/** 协作求助的状态（C6，S33–S35）。 */
+export type CoopStatus = 'open' | 'done' | 'expired';
+
+/**
+ * 一次协作求助（C6，S33）。owner 是发起人，helper 是帮忙的人（没人帮时为 null）。
+ * expiresInMs 是距过期还有多少毫秒（服务器算好，前端只拿来倒数显示）；不是 open 时为 0。
+ */
+export interface CoopView {
+  id: number;
+  owner: { id: number; name: string };
+  creatureId: string;
+  level: number;
+  shiny: boolean;
+  location: string;
+  status: CoopStatus;
+  expiresInMs: number;
+  helper: { id: number; name: string } | null;
+}
+
+/** GET /api/coop：open 是别人挂着的求助；mine 是自己最近的一条（不管状态，没有为 null）。 */
+export interface CoopListResponse {
+  open: CoopView[];
+  mine: CoopView | null;
+}
+
+/** POST /api/coop 的请求体：发起求助时的遭遇（C6，S33）。 */
+export interface CreateCoopRequest {
+  /** 遭遇的编号（Encounter.id），帮忙成功后发起人那只按它结束遭遇。 */
+  encounterId: string;
+  creatureId: string;
+  level: number;
+  shiny: boolean;
+  location: string;
+  traits: Traits;
+}
+
+/** POST /api/coop 的响应（201）。 */
+export interface CreateCoopResponse {
+  request: CoopView;
+}
+
+/** POST /api/coop/:id/join 的响应：这条求助和帮忙的人自己的交付单（C6，S34）。 */
+export interface JoinCoopResponse {
+  request: CoopView;
+  delivery: CoopDelivery;
 }
 
 /** 本周排行的一行（C5，S29）：rank 是名次，数量相同的并列同名次。 */
@@ -252,9 +302,9 @@ export interface AcceptTradeResponse {
   delivery: TradeDelivery;
 }
 
-/** GET /api/inbox：我还没确认应用的交付单，按时间从早到晚。 */
+/** GET /api/inbox：我还没确认应用的交付单（交换和协作捕捉都有），按时间从早到晚。 */
 export interface InboxResponse {
-  deliveries: TradeDelivery[];
+  deliveries: Delivery[];
 }
 
 /** POST /api/inbox/ack 的请求体。 */
@@ -322,6 +372,63 @@ export function isTradeDelivery(value: unknown): value is TradeDelivery {
     isIndividual(value.add) &&
     typeof value.from === 'string'
   );
+}
+
+/** 协作捕捉的交付单（C6，S34）的结构检查。 */
+export function isCoopDelivery(value: unknown): value is CoopDelivery {
+  return (
+    isRecord(value) &&
+    typeof value.id === 'string' &&
+    value.kind === 'coop' &&
+    typeof value.at === 'number' &&
+    typeof value.creatureId === 'string' &&
+    typeof value.level === 'number' &&
+    typeof value.shiny === 'boolean' &&
+    isLocationId(value.location) &&
+    (value.traits === null || isTraits(value.traits)) &&
+    (value.encounterId === null || typeof value.encounterId === 'string') &&
+    typeof value.partner === 'string'
+  );
+}
+
+/** 收件箱里的任意一张交付单。 */
+export function isDelivery(value: unknown): value is Delivery {
+  return isTradeDelivery(value) || isCoopDelivery(value);
+}
+
+/** 个体差异（缩进、作息、编辑器）的结构检查。 */
+export function isTraits(value: unknown): value is Traits {
+  return (
+    isRecord(value) &&
+    typeof value.indent === 'string' &&
+    typeof value.schedule === 'string' &&
+    typeof value.editor === 'string'
+  );
+}
+
+/** 协作求助的一行（C6）的结构检查。 */
+export function isCoopView(value: unknown): value is CoopView {
+  return (
+    isRecord(value) &&
+    typeof value.id === 'number' &&
+    isNamed(value.owner) &&
+    typeof value.creatureId === 'string' &&
+    typeof value.level === 'number' &&
+    typeof value.shiny === 'boolean' &&
+    typeof value.location === 'string' &&
+    isCoopStatus(value.status) &&
+    typeof value.expiresInMs === 'number' &&
+    (value.helper === null || isNamed(value.helper))
+  );
+}
+
+function isCoopStatus(value: unknown): value is CoopStatus {
+  return value === 'open' || value === 'done' || value === 'expired';
+}
+
+/** 是不是地点编号（和 src/data/locations.ts 的键一致）。 */
+export function isLocationId(value: unknown): value is LocationId {
+  return typeof value === 'string' && Object.hasOwn(locations, value);
 }
 
 function isNamed(value: unknown): value is { id: number; name: string } {

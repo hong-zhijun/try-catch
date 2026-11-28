@@ -6,10 +6,10 @@
 import { randomUUID } from 'node:crypto';
 import type Database from 'better-sqlite3';
 import type { Clock } from '../src/core/clock';
-import type { TradeDelivery } from '../src/core/delivery';
+import type { Delivery, TradeDelivery } from '../src/core/delivery';
 import type { Individual, SaveV6 } from '../src/core/save';
 import {
-  isTradeDelivery,
+  isDelivery,
   isTradeStatus,
   type AcceptTradeResponse,
   type AckRequest,
@@ -326,11 +326,12 @@ function settle(db: Database.Database, id: number, status: TradeStatus, now: num
   db.prepare('UPDATE trades SET status = ?, resolved_at = ? WHERE id = ?').run(status, now, id);
 }
 
-function insertDelivery(
+/** 往某人的收件箱里投一张交付单（交换和协作捕捉共用，S16）。 */
+export function insertDelivery(
   db: Database.Database,
   userId: number,
   now: number,
-  delivery: TradeDelivery,
+  delivery: Delivery,
 ): void {
   db.prepare(
     'INSERT INTO deliveries (id, user_id, created_at, payload, acked_at) VALUES (?, ?, ?, ?, NULL)',
@@ -338,9 +339,9 @@ function insertDelivery(
 }
 
 /** 库里存的交付单 JSON。结构不对说明库坏了，抛错返回 500。 */
-function deliveryOf(payload: string): TradeDelivery {
+function deliveryOf(payload: string): Delivery {
   const value: unknown = JSON.parse(payload);
-  if (!isTradeDelivery(value)) {
+  if (!isDelivery(value)) {
     throw new Error('交付单的结构不对');
   }
   return value;

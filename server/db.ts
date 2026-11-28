@@ -113,6 +113,24 @@ export const schemaMigrations: readonly Migration[] = [
   CREATE INDEX catches_broadcast ON catches(broadcast, id);
   ALTER TABLE users ADD COLUMN catch_watermark INTEGER NOT NULL DEFAULT 0;
   `,
+  // 版本 5 → 6（C6）：协作捕捉的求助（S33–S35）。status 是 open / done / expired；时间都是毫秒；
+  // traits 是发起人遭遇的个体差异 JSON；helper_id 是帮忙的人（没人帮为空）。
+  `
+  CREATE TABLE coop_requests (
+    id INTEGER PRIMARY KEY,
+    user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+    creature_id TEXT NOT NULL,
+    level INTEGER NOT NULL,
+    shiny INTEGER NOT NULL,
+    location TEXT NOT NULL,
+    traits TEXT NOT NULL,
+    encounter_id TEXT NOT NULL,
+    created_at INTEGER NOT NULL,
+    expires_at INTEGER NOT NULL,
+    status TEXT NOT NULL,
+    helper_id INTEGER REFERENCES users(id) ON DELETE SET NULL
+  );
+  `,
 ];
 
 /**

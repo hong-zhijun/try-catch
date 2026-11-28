@@ -1,6 +1,6 @@
 import { useStore } from 'zustand';
 import { createStore, type StoreApi } from 'zustand/vanilla';
-import type { BroadcastItem, UserInfo } from '../shared/api';
+import type { BroadcastItem, CoopView, UserInfo } from '../shared/api';
 
 /** 某种精灵的首抓（C5，S31）：谁、什么时候。 */
 export interface FirstCatchInfo {
@@ -46,6 +46,10 @@ export interface SessionState {
   broadcasts: BroadcastItem[];
   /** 每种精灵的首抓（C5，S31）：编号 → 首抓的人和时间。轮询时更新；履历表用它。 */
   firstCatches: Record<string, FirstCatchInfo>;
+  /** 别人挂着的、还没过期的协作求助（C6，S33）：楼层页顶部的横条用。轮询时更新，没有时为空数组。 */
+  coopOpen: CoopView[];
+  /** 我自己最近的一条协作求助（C6）：遭遇页用来显示等待和结果，null 表示没有。挂着的时候同步引擎每 3 秒问一次。 */
+  coopMine: CoopView | null;
 }
 
 export function createSessionStore(): StoreApi<SessionState> {
@@ -59,6 +63,8 @@ export function createSessionStore(): StoreApi<SessionState> {
     locked: [],
     broadcasts: [],
     firstCatches: {},
+    coopOpen: [],
+    coopMine: null,
   }));
 }
 

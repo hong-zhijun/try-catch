@@ -26,6 +26,7 @@ import { findCreature } from '../../core/spawn';
 import { findSkill } from '../../core/stats';
 import { battleWildSpecs } from '../../core/twins';
 import type { Encounter } from '../../core/world';
+import { coopConfig } from '../../data/coop-config';
 import { locations } from '../../data/locations';
 import { spawnConfig } from '../../data/spawn-config';
 import { scheduleLabels } from '../../data/traits';
@@ -38,10 +39,14 @@ import {
   type BattlePlayer,
   type EncounterSceneData,
 } from '../../game/scenes/EncounterScene';
+import { apiClient } from '../../net/services';
+import { ApiError } from '../../net/api';
 import { gameStore, rng, useGame } from '../../state/game-store';
+import { sessionStore, useSession } from '../../state/session-store';
 import { teamMembers } from '../../state/team';
 import { Badge } from '../components/Badge';
 import { Button } from '../components/Button';
+import { Countdown } from '../components/Countdown';
 import { FighterBadge } from '../components/FighterBadge';
 import { Modal } from '../components/Modal';
 import { Ruler, type RulerHandle } from '../components/Ruler';
@@ -150,6 +155,28 @@ export function EncounterPage({ location }: EncounterPageProps) {
   /** 剩余次数只保留一份：永远取最新一次读到的遭遇。 */
   const attemptsLeft = encounter?.attemptsLeft ?? 0;
 
+  // 协作捕捉（C6，S33–S35）：死锁双蛇不能自己抓，要喊同事一起抓。由精灵配置的 special 识别，不写死编号。
+  const coopMine = useSession((s) => s.coopMine);
+  const [coopStarting, setCoopStarting] = useState(false);
+  /** 这个页面正在等的那条协作求助（自己喊的，或者刷新后看到挂着的）：它变成 done / expired 时要有反应。 */
+  const coopIdRef = useRef<number | null>(null);
+  const isCoop = encounter !== null && findCreature(encounter.creatureId).special === 'deadlock';
+  /** 挂在这只遭遇上的协作求助（只认这只精灵、这个地点）。 */
+  const coopHere =
+    isCoop &&
+    encounter !== null &&
+    coopMine !== null &&
+    coopMine.creatureId === encounter.creatureId &&
+    coopMine.location === location
+      ? coopMine
+      : null;
+  const coopWaiting = coopHere?.status === 'open';
+  const coopId = coopHere?.id ?? null;
+  const coopStatus = coopHere?.status ?? null;
+  const coopName = encounter === null ? '' : findCreature(encounter.creatureId).name;
+  /** 60 秒（coopConfig.windowMs）的秒数，界面文字用。 */
+  const coopSeconds = Math.round(coopConfig.windowMs / 1000);
+
   /** 当前遭遇的捕捉参数。now 每次都从 store 取，滴答姆留在页面上也会跟着长。 */
   const liveParams = encounter === null ? null : captureParams(encounter, now);
   const liveInfo = encounter === null ? null : displayInfo(encounter, caughtIds);
@@ -228,6 +255,56 @@ export function EncounterPage({ location }: EncounterPageProps) {
       }
     });
   }, [location]);
+
+  /** 协作捕捉成功（C6，4.2）：交付单已经由同步引擎应用（遭遇结束），照普通抓到的流程演出，然后回楼层。 */
+  const celebrateCoop = useCallback(
+    async (name: string) => {
+      const scene = sceneRef.current;
+      if (scene) {
+        try {
+          await scene.playCapture(true, name);
+        } catch {
+          // 演出出错不影响结果，继续收尾
+        }
+      }
+      if (!aliveRef.current) {
+        return;
+      }
+      toast({ type: 'success', title: `caught: ${name}` });
+      setResults([{ tone: 'ok', keyword: 'caught:', text: ` ${name}` }]);
+      timerRef.current = window.setTimeout(() => {
+        if (aliveRef.current) {
+          navigate('/');
+        }
+      }, BACK_DELAY_MS);
+    },
+    [toast],
+  );
+
+  // 协作求助（C6，4.2）：挂着的时候不让页面因为遭遇暂时没了就回楼层（resolvingRef）；
+  // 过期就恢复按钮并提示；被帮了（done）就演出成功。这里只认这个页面自己等着的那一条。
+  useEffect(() => {
+    if (coopId === null || coopStatus === null) {
+      return;
+    }
+    if (coopStatus === 'open') {
+      coopIdRef.current = coopId;
+      resolvingRef.current = true;
+      return;
+    }
+    if (coopIdRef.current !== coopId) {
+      return;
+    }
+    coopIdRef.current = null;
+    if (coopStatus === 'expired') {
+      resolvingRef.current = false;
+      toast({ type: 'info', title: `${coopSeconds} 秒内没人来帮忙，可以再喊一次` });
+      return;
+    }
+    // TODO(规则待定): 文档写的是「等交付单应用后再演出」。这里一看到 done 就演出；交付单和 done 是同一个事务写的，
+    // 同一轮轮询里紧接着就应用了（遭遇随之结束），演出开始时实际已经差不多同时。
+    void celebrateCoop(coopName);
+  }, [coopId, coopStatus, coopName, coopSeconds, celebrateCoop, toast]);
 
   /** 回到 ready：用最新一次遭遇重取捕捉参数，并生成新的显示判定区。 */
   const beginReady = useCallback((latest: Encounter) => {
@@ -404,10 +481,54 @@ export function EncounterPage({ location }: EncounterPageProps) {
   };
 
   /**
+   * 「喊同事一起抓」（C6，S33）：服务器开一个 60 秒的求助，挂上以后同步引擎每 3 秒问一次（见 session.coopMine）。
+   * 已经有挂着的（比如刷新页面前喊的）时服务器返回 409：取回来显示等待，不算出错。
+   */
+  const startCoopAction = async () => {
+    if (encounter === null || coopStarting || coopWaiting || busyRef.current) {
+      return;
+    }
+    setCoopStarting(true);
+    try {
+      const view = await apiClient.startCoop({
+        encounterId: encounter.id,
+        creatureId: encounter.creatureId,
+        level: encounter.level,
+        shiny: encounter.shiny,
+        location,
+        traits: encounter.traits,
+      });
+      sessionStore.setState({ coopMine: view });
+    } catch (error) {
+      if (error instanceof ApiError && error.code === 'coop_open') {
+        toast({ type: 'info', title: '你已经在喊人了' });
+        try {
+          const listed = await apiClient.coop();
+          sessionStore.setState({ coopMine: listed.mine });
+        } catch {
+          // 取不到就等同步引擎下一次轮询
+        }
+      } else {
+        toast({
+          type: 'error',
+          title: '没能喊到同事',
+          text: error instanceof Error ? error.message : '出错了',
+        });
+      }
+    } finally {
+      setCoopStarting(false);
+    }
+  };
+
+  /**
    * 「离开」按钮、「×」、点遮罩、窄屏的 Esc 走同一套逻辑：演出中不能离开；
    * 遭遇中弹出放走确认，战斗中弹出逃跑确认。
    */
   const requestLeave = () => {
+    // TODO(规则待定): 文档没写「喊了人之后离开遭遇」怎么办。这里先不让离开（求助最多 60 秒），免得遭遇放走了、别人帮忙后还是照样得到一只。
+    if (coopWaiting) {
+      return;
+    }
     if (phase === 'animating' || busyRef.current) {
       return;
     }
@@ -815,6 +936,27 @@ export function EncounterPage({ location }: EncounterPageProps) {
             onStop={() => rulerRef.current?.stop()}
             onBack={backFromCapture}
           />
+        ) : isCoop ? (
+          <div className={styles.coopCtrl}>
+            <div className={styles.acts}>
+              <Button
+                variant="primary"
+                disabled={coopWaiting || coopStarting}
+                onClick={() => void startCoopAction()}
+              >
+                {coopHere !== null && coopWaiting ? (
+                  <>
+                    等同事来帮忙…还剩 <Countdown key={coopHere.id} fromMs={coopHere.expiresInMs} /> 秒
+                  </>
+                ) : (
+                  '喊同事一起抓'
+                )}
+              </Button>
+              <Button disabled={phase === 'animating' || coopWaiting} onClick={requestLeave}>
+                离开
+              </Button>
+            </div>
+          </div>
         ) : (
           <div className={styles.ctrl}>
             <div>{ruler}</div>
@@ -850,6 +992,11 @@ export function EncounterPage({ location }: EncounterPageProps) {
                 <div>&gt; 它好像在你看着的时候不会出现……</div>
               ) : (
                 <div>&gt; 一只野生的 {name} 出现了</div>
+              )}
+              {isCoop && (
+                <div>
+                  &gt; 死锁双蛇互相咬着尾巴，一个人解不开。喊一位同事 {coopSeconds} 秒内来帮忙，两个人各得一只。
+                </div>
               )}
               {results.map((line, index) => (
                 <div key={index}>

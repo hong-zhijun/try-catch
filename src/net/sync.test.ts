@@ -1,15 +1,17 @@
 import type { StoreApi } from 'zustand/vanilla';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { createGameClock, createManualClock, type ManualClock } from '../core/clock';
-import type { TradeDelivery } from '../core/delivery';
+import type { CoopDelivery, TradeDelivery } from '../core/delivery';
 import { createRng } from '../core/rng';
 import { newSave, SAVE_VERSION, type Individual, type SaveV6 } from '../core/save';
 import { defaultLoadout, skillsKnownAt } from '../core/stats';
+import { coopConfig } from '../data/coop-config';
 import { creatures } from '../data/creatures';
 import { syncConfig } from '../data/sync-config';
 import {
   CLIENT_VERSION,
   type BroadcastItem,
+  type CoopView,
   type SaveGetResponse,
   type SavePutResponse,
   type SyncResponse,
@@ -56,6 +58,7 @@ function fakeApi() {
   const ackDeliveries = vi.fn<ApiClient['ackDeliveries']>(async () => undefined);
   const broadcasts = vi.fn<ApiClient['broadcasts']>(async () => []);
   const firstCatches = vi.fn<ApiClient['firstCatches']>(async () => []);
+  const coop = vi.fn<ApiClient['coop']>(async () => ({ open: [], mine: null }));
   const sync = vi.fn<ApiClient['sync']>();
   sync.mockResolvedValue({ rev: 0, appVersion: CLIENT_VERSION, saveVersion: SAVE_VERSION_NOW });
   const getSave = vi.fn<ApiClient['getSave']>();
@@ -90,8 +93,11 @@ function fakeApi() {
     })),
     broadcasts,
     firstCatches,
+    startCoop: vi.fn<ApiClient['startCoop']>(),
+    coop,
+    joinCoop: vi.fn<ApiClient['joinCoop']>(),
   };
-  return { api, sync, getSave, putSave, inbox, ackDeliveries, broadcasts, firstCatches };
+  return { api, sync, getSave, putSave, inbox, ackDeliveries, broadcasts, firstCatches, coop };
 }
 
 /**
@@ -779,5 +785,154 @@ describe('稀有广播和首抓（C5，S30、S31）', () => {
     await pass(syncConfig.pollVisibleMs + 1);
     expect(h.api.firstCatches).toHaveBeenCalledTimes(2);
     expect(h.session.getState().firstCatches['014']).toEqual({ userName: '甲', at: NOW });
+  });
+});
+
+/** 一条协作求助（默认是乙在机房喊的，挂着，还有 60 秒）。 */
+function coopView(overrides: Partial<CoopView> = {}): CoopView {
+  return {
+    id: 1,
+    owner: { id: 2, name: '乙' },
+    creatureId: '008',
+    level: 18,
+    shiny: false,
+    location: 'server-room',
+    status: 'open',
+    expiresInMs: coopConfig.windowMs,
+    helper: null,
+    ...overrides,
+  };
+}
+
+/** 发起人那张交付单：带遭遇里的个体差异和遭遇编号。 */
+function coopDeliveryOf(id: string, encounterId: string | null): CoopDelivery {
+  return {
+    id,
+    kind: 'coop',
+    at: NOW,
+    creatureId: '008',
+    level: 18,
+    shiny: false,
+    location: 'server-room',
+    traits: { indent: 'tab', schedule: 'night', editor: 'Emacs' },
+    encounterId,
+    partner: '乙',
+  };
+}
+
+describe('协作捕捉（C6，S33–S35）', () => {
+  it('自己有挂着的求助：轮询间隔变成 3 秒；被帮了（done）后恢复 15 秒', async () => {
+    const h = syncedHarness();
+    await h.engine.start(USER);
+    const mine = coopView({ id: 7, owner: { id: USER.id, name: USER.name } });
+    h.api.coop.mockResolvedValue({ open: [], mine });
+
+    await pass(syncConfig.pollVisibleMs + 1);
+    expect(h.api.sync).toHaveBeenCalledTimes(1);
+    expect(h.session.getState().coopMine).toMatchObject({ id: 7, status: 'open' });
+
+    await pass(coopConfig.pollMs);
+    expect(h.api.sync).toHaveBeenCalledTimes(2);
+    await pass(coopConfig.pollMs);
+    expect(h.api.sync).toHaveBeenCalledTimes(3);
+
+    // 别人帮了：下一次轮询拿到 done，交付单在同一次轮询里去取
+    h.api.coop.mockResolvedValue({
+      open: [],
+      mine: { ...mine, status: 'done', expiresInMs: 0, helper: { id: 3, name: '丙' } },
+    });
+    await pass(coopConfig.pollMs);
+    expect(h.api.sync).toHaveBeenCalledTimes(4);
+    expect(h.session.getState().coopMine?.status).toBe('done');
+    expect(h.api.inbox).toHaveBeenCalledTimes(1);
+
+    // 恢复：3 秒后不再轮询，再过 12 秒（合计 15 秒）才问下一次
+    await pass(coopConfig.pollMs);
+    expect(h.api.sync).toHaveBeenCalledTimes(4);
+    await pass(syncConfig.pollVisibleMs - coopConfig.pollMs);
+    expect(h.api.sync).toHaveBeenCalledTimes(5);
+  });
+
+  it('别人挂着的求助进横条：第一次拉到的不弹提示，之后新出现的页面可见时弹一次；没了横条清空', async () => {
+    const h = syncedHarness();
+    const first = coopView({ id: 1 });
+    h.api.sync.mockResolvedValue(syncInfo({ coopOpen: 1 }));
+    h.api.coop.mockResolvedValue({ open: [first], mine: null });
+    await h.engine.start(USER);
+
+    await pass(syncConfig.pollVisibleMs + 1);
+    expect(h.session.getState().coopOpen).toEqual([first]);
+    expect(h.notices).toEqual([]);
+
+    const second = coopView({ id: 2, owner: { id: 3, name: '丙' } });
+    h.api.sync.mockResolvedValue(syncInfo({ coopOpen: 2 }));
+    h.api.coop.mockResolvedValue({ open: [first, second], mine: null });
+    await pass(syncConfig.pollVisibleMs);
+    expect(h.session.getState().coopOpen.map((view) => view.id)).toEqual([1, 2]);
+    expect(h.notices).toEqual([
+      { type: 'info', title: '丙 在机房遇到了死锁双蛇，快去楼层页帮忙' },
+    ]);
+
+    // 没有别人挂着的了：横条清空（这一轮不再取列表）
+    h.api.sync.mockResolvedValue(syncInfo({ coopOpen: 0 }));
+    h.api.coop.mockClear();
+    await pass(syncConfig.pollVisibleMs);
+    expect(h.session.getState().coopOpen).toEqual([]);
+    expect(h.api.coop).not.toHaveBeenCalled();
+  });
+
+  it('老板键模式下新求助不弹提示，横条照样有', async () => {
+    const h = syncedHarness();
+    h.api.sync.mockResolvedValue(syncInfo({ coopOpen: 0 }));
+    await h.engine.start(USER);
+    await pass(syncConfig.pollVisibleMs + 1);
+
+    const later = coopView({ id: 5 });
+    h.quiet.value = true;
+    h.api.sync.mockResolvedValue(syncInfo({ coopOpen: 1 }));
+    h.api.coop.mockResolvedValue({ open: [later], mine: null });
+    await pass(syncConfig.pollVisibleMs);
+    expect(h.notices).toEqual([]);
+    expect(h.session.getState().coopOpen).toEqual([later]);
+  });
+
+  it('自己的求助被帮了：交付单在轮询里取来应用（遭遇结束、那只进收藏），应用后上传并确认', async () => {
+    const h = syncedHarness();
+    await h.engine.start(USER);
+    h.game.getState().debug.forceSpawn('server-room', '008');
+    const encounter = h.game.getState().save.world.locations['server-room'].encounter;
+    expect(encounter).not.toBeNull();
+    const encounterId = encounter?.id ?? 'missing';
+
+    const mine = coopView({ id: 9, owner: { id: USER.id, name: USER.name } });
+    h.api.coop.mockResolvedValue({ open: [], mine });
+    await pass(syncConfig.pollVisibleMs + 1);
+    expect(h.session.getState().coopMine?.status).toBe('open');
+
+    h.api.inbox.mockResolvedValue([coopDeliveryOf('coop-delivery-1', encounterId)]);
+    h.api.sync.mockResolvedValue(syncInfo({ deliveries: 1 }));
+    h.api.coop.mockResolvedValue({
+      open: [],
+      mine: { ...mine, status: 'done', expiresInMs: 0, helper: { id: 2, name: '乙' } },
+    });
+    await pass(coopConfig.pollMs);
+
+    expect(h.game.getState().save.world.locations['server-room'].encounter).toBeNull();
+    expect(h.game.getState().save.collection.map((item) => item.creatureId)).toContain('008');
+    expect(h.api.putSave).toHaveBeenCalled();
+    expect(h.api.ackDeliveries).toHaveBeenCalledWith(['coop-delivery-1']);
+  });
+
+  it('帮忙的人当场应用（applyDeliveries）：拿到的那只是自己随机的个体差异，照单上传、确认', async () => {
+    const h = syncedHarness();
+    await h.engine.start(USER);
+    const helper: CoopDelivery = { ...coopDeliveryOf('coop-helper-1', null), traits: null };
+
+    await h.engine.applyDeliveries([helper]);
+    const got = h.game.getState().save.collection.find((item) => item.creatureId === '008');
+    expect(got).toMatchObject({ level: 18, shiny: false, location: 'server-room', reviewed: false });
+    expect(got?.traits).toEqual(expect.objectContaining({ indent: expect.any(String) }));
+    expect(h.api.putSave).toHaveBeenCalledTimes(1);
+    expect(h.api.ackDeliveries).toHaveBeenCalledWith(['coop-helper-1']);
   });
 });

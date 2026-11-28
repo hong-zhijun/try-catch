@@ -1,23 +1,30 @@
 /**
- * 交付单（C4，S16、S24–S26）：服务器往收件箱投的「拿走哪只、得到哪只」，由前端照单应用到存档。
+ * 交付单（C4，S16、S24–S26；C6，S34）：服务器往收件箱投的「拿走哪只、得到哪只」，由前端照单应用到存档。
  * 纯函数：时间和随机数由调用方传入；服务器从不改存档，所有存档变化都在这里完成。
  */
-import { makeId } from './individual';
+import { locations } from '../data/locations';
+import type { LocationId } from '../data/types';
 import { appendEvolution, evolutionTarget, evolve } from './growth';
+import { makeId, rollTraits, type Traits } from './individual';
 import type { Rng } from './rng';
 import {
+  addCaught,
   APPLIED_DELIVERY_LIMIT,
+  appendEvent,
   LOG_LIMIT,
   markCaught,
   recordBestStage,
   type Individual,
   type LogEntry,
+  type SaveEvent,
   type SaveV6,
 } from './save';
 import { findCreature } from './spawn';
+import { skillFieldsOf } from './stats';
 import { TEAM_SIZE } from './team';
+import { endEncounter, locationOfEncounter } from './world';
 
-/** 服务器投递的交付单（S16）。C4 只有交换一种。 */
+/** 服务器投递的交换交付单（S16、S24）。 */
 export interface TradeDelivery {
   id: string;
   kind: 'trade';
@@ -30,8 +37,32 @@ export interface TradeDelivery {
   from: string;
 }
 
+/**
+ * 协作捕捉的交付单（C6，S34）：成功后服务器给发起人和帮忙的人各一张，两张都按「抓到」处理。
+ */
+export interface CoopDelivery {
+  id: string;
+  kind: 'coop';
+  at: number;
+  creatureId: string;
+  level: number;
+  shiny: boolean;
+  location: LocationId;
+  /** 发起人那张带遭遇里的个体差异；帮忙的人那张为 null，由自己的浏览器 rollTraits。 */
+  traits: Traits | null;
+  /** 发起人那张带遭遇 id：应用时如果世界里这个遭遇还在，就按「抓到」结束它。帮忙的人那张为 null。 */
+  encounterId: string | null;
+  /** 对方的用户名。 */
+  partner: string;
+}
+
+/** 收件箱里的任意一张交付单。 */
+export type Delivery = TradeDelivery | CoopDelivery;
+
 export interface DeliveryOutcome {
   save: SaveV6;
+  /** 这张单本身（提示文案按它区分交换和协作）。 */
+  delivery: Delivery;
   /** 得到的个体当场进化了（S27）：进化前后的编号，界面弹进化演出。 */
   evolved: { uid: string; from: string; to: string } | null;
   /** 实际得到的个体（进化后的），界面写 Toast 用。applied 为 false 时为 null。 */
@@ -43,30 +74,39 @@ export interface DeliveryOutcome {
 /**
  * 应用一张交付单：
  * 1. id 已在 appliedDeliveries 里 → 原样返回，applied: false。
- * 2. 从收藏、出战队伍、防守队里去掉 remove（找不到就跳过这一步）。
- * 3. 得到的个体：reviewed = true，received = { from, at }；uid 和收藏里已有的重复时（理论上不会）重新生成——用 makeId(rng)。
- *    等级够且满足 Code Review 条件（evolutionTarget(个体, null) 不为 null）→ 当场 evolve，并照战斗进化的写法记 evolved 事件和日志。
- * 4. 加进收藏（不写 caught 事件：S25 换来的不算抓到）；出战队伍不满 3 只时加进出战队伍末尾；图鉴记为遇到和已捕获，更新 bestStage（进化了的话进化前后都记）。
- * 5. 日志一条：`traded: {名} ← {from}`，tone ok。
- * 6. appliedDeliveries 追加 id，只留最近 200 个。
+ * 2. 交换（C4）走 applyTrade，协作捕捉（C6）走 applyCoop。两者都会把 id 记进 appliedDeliveries（只留最近 200 个）。
  */
 export function applyDelivery(
   save: SaveV6,
-  delivery: TradeDelivery,
+  delivery: Delivery,
   now: number,
   rng: Rng,
 ): DeliveryOutcome {
   if (save.appliedDeliveries.includes(delivery.id)) {
-    return { save, evolved: null, received: null, applied: false };
+    return { save, delivery, evolved: null, received: null, applied: false };
   }
+  return delivery.kind === 'coop'
+    ? applyCoop(save, delivery, now, rng)
+    : applyTrade(save, delivery, now, rng);
+}
 
-  // 2. 拿走的那只：收藏、出战队伍、防守队里都去掉
+/**
+ * 交换的交付单（S24–S26）：
+ * 1. 从收藏、出战队伍、防守队里去掉 remove（找不到就跳过这一步）。
+ * 2. 得到的个体：reviewed = true，received = { from, at }；uid 和收藏里已有的重复时（理论上不会）重新生成——用 makeId(rng)。
+ *    等级够且满足 Code Review 条件（evolutionTarget(个体, null) 不为 null）→ 当场 evolve，并照战斗进化的写法记 evolved 事件和日志。
+ * 3. 加进收藏（不写 caught 事件：S25 换来的不算抓到）；出战队伍不满 3 只时加进出战队伍末尾；图鉴记为遇到和已捕获，更新 bestStage（进化了的话进化前后都记）。
+ * 4. 日志一条：`traded: {名} ← {from}`，tone ok。
+ * 5. appliedDeliveries 追加 id，只留最近 200 个。
+ */
+function applyTrade(save: SaveV6, delivery: TradeDelivery, now: number, rng: Rng): DeliveryOutcome {
+  // 拿走的那只：收藏、出战队伍、防守队里都去掉
   const gone = delivery.remove;
   const collection = save.collection.filter((item) => item.uid !== gone);
   const team = save.team.filter((uid) => uid !== gone);
   const defense = save.defense.filter((uid) => uid !== gone);
 
-  // 3. 得到的那只：标记 Code Review 和来源；uid 撞了就重新生成
+  // 得到的那只：标记 Code Review 和来源；uid 撞了就重新生成
   let incoming: Individual = {
     ...delivery.add,
     reviewed: true,
@@ -81,7 +121,7 @@ export function applyDelivery(
     incoming = evolve(incoming, target);
   }
 
-  // 4. 加进收藏；队伍不满时加到队尾；图鉴记为遇到和已捕获（不写 caught 事件）
+  // 加进收藏；队伍不满时加到队尾；图鉴记为遇到和已捕获（不写 caught 事件）
   let next: SaveV6 = {
     ...save,
     collection: [...collection, incoming],
@@ -93,7 +133,7 @@ export function applyDelivery(
     next = appendEvolution(next, incoming, fromId, target, now);
   }
 
-  // 5、6. 日志和已应用的交付单编号
+  // 日志和已应用的交付单编号
   const entry: LogEntry = {
     at: now,
     text: `traded: ${findCreature(incoming.creatureId).name} ← ${delivery.from}`,
@@ -107,8 +147,71 @@ export function applyDelivery(
 
   return {
     save: next,
+    delivery,
     evolved: target === null ? null : { uid: incoming.uid, from: fromId, to: target },
     received: incoming,
     applied: true,
   };
+}
+
+/**
+ * 协作捕捉的交付单（C6，S34）：得到的那只按「抓到」处理，和 attempt 抓到时一样：
+ * 加进收藏、写图鉴（seen、caught、bestStage）、队伍不满时上阵；写一条 caught 事件和日志 `caught: {名} @{地点}（和 {partner} 一起）`。
+ * 个体是新抓到的：alpha、reviewed: false、没有 received（不是交换来的，不做 Code Review 进化）。
+ * 个体差异：带着的就用它（发起人那张）；为 null 的（帮忙的人那张）用自己的随机数生成。
+ * encounterId 对得上世界里某个地点的当前遭遇时，那个遭遇按 caught 结束，该地点开始下一轮倒计时（S34）。
+ */
+function applyCoop(save: SaveV6, delivery: CoopDelivery, now: number, rng: Rng): DeliveryOutcome {
+  const traits = delivery.traits ?? rollTraits(rng);
+  let uid = makeId(rng);
+  while (save.collection.some((item) => item.uid === uid)) {
+    uid = makeId(rng);
+  }
+  const fields = skillFieldsOf(delivery.creatureId, delivery.level, traits);
+  // TODO(规则待定): 捕捉时间用应用这张交付单的时刻（游戏时钟），和 attempt 抓到时一样；文档没写要不要用服务器投递的时间（delivery.at）。
+  const incoming: Individual = {
+    uid,
+    creatureId: delivery.creatureId,
+    level: delivery.level,
+    exp: 0,
+    stage: 'alpha',
+    traits,
+    shiny: delivery.shiny,
+    caughtAt: now,
+    location: delivery.location,
+    reviewed: false,
+    learned: fields.learned,
+    loadout: fields.loadout,
+  };
+
+  const added = addCaught(save, incoming);
+  // 遭遇还在（编号对得上）就按抓到结束；对不上（已经离开、被替换）就只加进收藏。
+  // TODO(规则待定): 文档没写发起人已经放走、或者遭遇过了 60 分钟离开之后，帮忙成功还算不算数；这里照样给发起人一只。
+  const encounterAt =
+    delivery.encounterId === null ? null : locationOfEncounter(save.world, delivery.encounterId);
+  const world =
+    encounterAt === null
+      ? added.world
+      : endEncounter(added.world, encounterAt, now, 'caught').world;
+
+  const event: SaveEvent = {
+    at: now,
+    type: 'caught',
+    creatureId: delivery.creatureId,
+    uid,
+    shiny: delivery.shiny,
+    location: delivery.location,
+  };
+  const entry: LogEntry = {
+    at: now,
+    text: `caught: ${findCreature(delivery.creatureId).name} @${locations[delivery.location].name}（和 ${delivery.partner} 一起）`,
+    tone: 'ok',
+  };
+  const next: SaveV6 = {
+    ...appendEvent({ ...added, world }, event),
+    log: [entry, ...added.log].slice(0, LOG_LIMIT),
+    appliedDeliveries: [...save.appliedDeliveries, delivery.id].slice(-APPLIED_DELIVERY_LIMIT),
+  };
+
+  return { save: next, delivery, evolved: null, received: incoming, applied: true };
 }

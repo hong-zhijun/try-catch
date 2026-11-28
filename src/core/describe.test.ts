@@ -41,7 +41,10 @@ describe('habitatText', () => {
   it('不在野外刷新时返回 null', () => {
     expect(habitatText(creature('030'))).toBeNull();
     expect(habitatText(creature('010'))).toBeNull();
-    expect(habitatText(creature('008'))).toBeNull();
+  });
+
+  it('死锁双蛇 v0.3 起进机房刷新池（S32），出没写机房全天', () => {
+    expect(habitatText(creature('008'))).toEqual([{ location: '机房', windows: '全天' }]);
   });
 });
 

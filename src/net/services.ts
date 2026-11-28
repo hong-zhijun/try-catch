@@ -6,6 +6,7 @@ import { localStorageAdapter } from '../state/storage';
 import { createAccount } from './account';
 import { createApiClient } from './api';
 import { createBattleNotice } from './battle-notice';
+import { createCoopNotice } from './coop-notice';
 import { readAuth } from './auth-storage';
 import { createSyncEngine } from './sync';
 import { createTradeNotice } from './trade-notice';
@@ -31,6 +32,11 @@ const tradeNotice = createTradeNotice({
   queueEvolutions: (items) => evolutionQueue.getState().push(items),
 });
 
+/** 协作捕捉成功的提示（C6，4.1）：交付单应用后弹「和 {partner} 一起抓到了…」。 */
+const coopNotice = createCoopNotice({
+  notify: (notice) => toast(notice),
+});
+
 export const syncEngine = createSyncEngine({
   api: apiClient,
   game: gameStore,
@@ -42,7 +48,10 @@ export const syncEngine = createSyncEngine({
   isHidden: () => document.hidden,
   notify: (notice) => toast(notice),
   onSynced: (info) => battleNotice.observe(info.unreadBattles ?? 0),
-  onDelivered: (outcomes) => tradeNotice.announce(outcomes),
+  onDelivered: (outcomes) => {
+    tradeNotice.announce(outcomes);
+    coopNotice.announce(outcomes);
+  },
   // 老板键模式下广播不弹 Toast（C5，S30）
   isQuiet: isBossMode,
 });

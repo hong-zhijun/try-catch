@@ -8,11 +8,12 @@ import { useToast } from '../components/toast/useToast';
 import { navigate } from '../router';
 import { ActivityLog } from './floor/ActivityLog';
 import { BroadcastBoard } from './floor/BroadcastBoard';
+import { CoopBanner } from './floor/CoopBanner';
 import { FloorPlan } from './floor/FloorPlan';
 import { RoomList } from './floor/RoomList';
 import { buildRoomStatuses } from './room-status';
 
-/** 楼层页：平面图（电脑）或地点登记表（手机），下方是全楼广播（有的话）和动态日志。 */
+/** 楼层页：最上面是协作求助的横条（有的话），然后是平面图（电脑）或地点登记表（手机），下方是全楼广播（有的话）和动态日志。 */
 export function FloorPage() {
   const world = useGame((s) => s.save.world);
   const now = useGame((s) => s.now);
@@ -48,6 +49,7 @@ export function FloorPage() {
 
   return (
     <>
+      <CoopBanner />
       <FloorPlan rooms={rooms} date={date} slot={slot} onRoomClick={openRoom} />
       <RoomList rooms={rooms} onRoomClick={openRoom} />
       <BroadcastBoard items={broadcasts} />

@@ -21,7 +21,7 @@ import {
 } from '../core/save';
 import { displayInfo, onPageHidden, onPageVisible } from '../core/specials';
 import { applyBattleGrowth, learnForLevels, type GrowthReport } from '../core/growth';
-import { applyDelivery, type DeliveryOutcome, type TradeDelivery } from '../core/delivery';
+import { applyDelivery, type Delivery, type DeliveryOutcome } from '../core/delivery';
 import { mergeBranch as mergeBranchInSave } from '../core/stage';
 import { findCreature } from '../core/spawn';
 import { withDefense, withLoadout, withTeam } from '../core/team';
@@ -112,10 +112,10 @@ export interface GameState {
   /** 整份换掉防守队（C3，S17）：0 到 3 只、有顺序、不重复、都在收藏里；不合法时忽略。 */
   setDefense(uids: string[]): void;
   /**
-   * 照单应用收件箱里的交付单（C4，S16）：依次应用，一次写入存档。已经应用过的单原样跳过（applied: false）。
+   * 照单应用收件箱里的交付单（C4，S16；交换和协作捕捉 C6 都有）：依次应用，一次写入存档。已经应用过的单原样跳过（applied: false）。
    * 规则在 core/delivery.ts。返回每张单的结果，界面用它写 Toast 和进化演出。
    */
-  applyDeliveries(list: TradeDelivery[]): DeliveryOutcome[];
+  applyDeliveries(list: Delivery[]): DeliveryOutcome[];
   /** 换这只个体的出战技能。不合法（不在学会的技能里、数量不对）时忽略。 */
   setLoadout(uid: string, skills: string[]): void;
   /**

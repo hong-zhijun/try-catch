@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import type { DeliveryOutcome } from '../core/delivery';
+import type { CoopDelivery, DeliveryOutcome, TradeDelivery } from '../core/delivery';
 import { newSave, type Individual } from '../core/save';
 import { createRng } from '../core/rng';
 import { defaultLoadout, skillsKnownAt } from '../core/stats';
@@ -30,8 +30,25 @@ function received(overrides: Partial<Individual> = {}): Individual {
   };
 }
 
+/** 交换的交付单（乙换来的警告虫，拿走甲的 gone）。 */
+const trade: TradeDelivery = {
+  id: 'trade-1',
+  kind: 'trade',
+  at: NOW,
+  remove: 'gone',
+  add: received(),
+  from: '乙',
+};
+
 function outcome(overrides: Partial<DeliveryOutcome>): DeliveryOutcome {
-  return { save: newSave(NOW, createRng(1)), evolved: null, received: received(), applied: true, ...overrides };
+  return {
+    save: newSave(NOW, createRng(1)),
+    delivery: trade,
+    evolved: null,
+    received: received(),
+    applied: true,
+    ...overrides,
+  };
 }
 
 describe('createTradeNotice（C4，4.1）', () => {
@@ -45,6 +62,26 @@ describe('createTradeNotice（C4，4.1）', () => {
     notice.announce([outcome({})]);
     expect(notices).toEqual([{ type: 'success', title: '交换完成：你从 乙 那里得到了 警告虫' }]);
     expect(queued).toEqual([]);
+  });
+
+  it('协作捕捉的单不写「交换完成」（归 coop-notice 管，C6）', () => {
+    const notices: SyncNotice[] = [];
+    const coop: CoopDelivery = {
+      id: 'coop-1',
+      kind: 'coop',
+      at: NOW,
+      creatureId: '008',
+      level: 18,
+      shiny: false,
+      location: 'server-room',
+      traits: null,
+      encounterId: null,
+      partner: '甲',
+    };
+    createTradeNotice({ notify: (item) => notices.push(item), queueEvolutions: () => undefined }).announce([
+      outcome({ delivery: coop }),
+    ]);
+    expect(notices).toEqual([]);
   });
 
   it('已经应用过的（applied 为 false）不提示', () => {

@@ -222,7 +222,7 @@ describe('GET /api/sync', () => {
     const token = await account(app, '甲');
     const sync = (): Promise<ApiResponse> => app.handle(request('GET', '/api/sync', { token }));
 
-    // C4 起 sync 多了交换相关的字段（pendingTrades、deliveries、locked），C5 起多了 latestBroadcast，这里一并核对
+    // C4 起 sync 多了交换相关的字段（pendingTrades、deliveries、locked），C5 起多了 latestBroadcast，C6 起多了 coopOpen，这里一并核对
     expect(await sync()).toEqual({
       status: 200,
       body: {
@@ -234,6 +234,7 @@ describe('GET /api/sync', () => {
         deliveries: 0,
         locked: [],
         latestBroadcast: 0,
+        coopOpen: 0,
       },
     });
     await put(app, token, 0, freshSave());

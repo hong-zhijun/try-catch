@@ -10,9 +10,20 @@
 /* 电脑端：矮屏上按屏幕高度收窄画面，让直尺和「捕捉」按钮不用滚动就看得到 */
 .stage,
 .ctrl,
+.coopCtrl,
 .log {
   max-width: calc((100dvh - var(--sz-encounter-chrome)) * 16 / 9);
   margin-inline: auto;
+}
+/* 死锁双蛇（C6）：没有直尺，按钮靠右；手机端在 @media 里撑满一行 */
+.coopCtrl {
+  margin-top: 18px;
+  display: flex;
+  justify-content: flex-end;
+}
+.coopCtrl .acts {
+  flex-wrap: wrap;
+  justify-content: flex-end;
 }
 .scene {
   position: relative;
@@ -61,8 +72,15 @@
 @media (max-width: 768px) {
   .stage,
   .ctrl,
+  .coopCtrl,
   .log {
     max-width: none;
+  }
+  .coopCtrl {
+    justify-content: stretch;
+  }
+  .coopCtrl .acts {
+    width: 100%;
   }
   /* 手机端：画面白边变窄，控制区竖排，按钮平分一整行 */
   .stage {

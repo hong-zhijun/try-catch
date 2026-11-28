@@ -2,6 +2,7 @@ import type Database from 'better-sqlite3';
 import type { Clock } from '../src/core/clock';
 import type { Rng } from '../src/core/rng';
 import { registerAccountRoutes } from './accounts';
+import { registerCoopRoutes } from './coop';
 import { registerPlayerRoutes } from './players';
 import { registerPvpRoutes } from './pvp';
 import { registerHealthRoutes } from './health';
@@ -33,6 +34,7 @@ export function createApp(deps: AppDeps): App {
   registerPvpRoutes(router, deps);
   registerTradeRoutes(router, deps);
   registerSocialRoutes(router, deps);
+  registerCoopRoutes(router, deps);
   return {
     handle: (req) => router.handle(req),
   };

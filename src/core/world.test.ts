@@ -9,6 +9,7 @@ import {
   endEncounter,
   forceSpawn,
   LOCATION_IDS,
+  locationOfEncounter,
   parseWorld,
   sanitizeWorld,
   tick,
@@ -358,5 +359,17 @@ describe('竞态双子的遭遇（B8）', () => {
     const badSchedule = JSON.parse(JSON.stringify(world));
     badSchedule.locations.workspace.encounter.twins = { left: 1, firstSchedule: 'noon' };
     expect(parseWorld(badSchedule)).toBeNull();
+  });
+});
+
+describe('locationOfEncounter（C6，S34）', () => {
+  it('按遭遇编号找到它所在的地点；没有这只遭遇返回 null', () => {
+    const now = new Date(2026, 10, 26, 11, 20).getTime();
+    const spawned = forceSpawn(createWorld(now), 'server-room', '008', now, createRng(3));
+    const id = spawned.world.locations['server-room'].encounter?.id ?? '';
+    expect(id).not.toBe('');
+    expect(locationOfEncounter(spawned.world, id)).toBe('server-room');
+    expect(locationOfEncounter(spawned.world, 'nope')).toBeNull();
+    expect(locationOfEncounter(createWorld(now), id)).toBeNull();
   });
 });

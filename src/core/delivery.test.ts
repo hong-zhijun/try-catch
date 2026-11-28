@@ -1,8 +1,11 @@
 import { describe, expect, it } from 'vitest';
+import { spawnConfig } from '../data/spawn-config';
+import { applyDelivery, type CoopDelivery, type TradeDelivery } from './delivery';
+import { rollTraits } from './individual';
 import { createRng } from './rng';
-import { applyDelivery, type TradeDelivery } from './delivery';
 import { newSave, type Individual, type SaveV6 } from './save';
 import { defaultLoadout, skillsKnownAt } from './stats';
+import { forceSpawn } from './world';
 
 const NOW = new Date(2026, 10, 28, 20, 0).getTime();
 
@@ -179,5 +182,110 @@ describe('applyDelivery（C4，S16、S24–S26）', () => {
     expect(next.appliedDeliveries).toHaveLength(200);
     expect(next.appliedDeliveries[0]).toBe('old1');
     expect(next.appliedDeliveries.at(-1)).toBe('new');
+  });
+});
+
+/** 协作捕捉的交付单（C6，S34）：默认是发起人那张（带个体差异和遭遇编号）。 */
+function coop(overrides: Partial<CoopDelivery> = {}): CoopDelivery {
+  return {
+    id: 'coop-1',
+    kind: 'coop',
+    at: NOW,
+    creatureId: '008',
+    level: 18,
+    shiny: false,
+    location: 'server-room',
+    traits: { indent: 'tab', schedule: 'night', editor: 'Emacs' },
+    encounterId: null,
+    partner: '乙',
+    ...overrides,
+  };
+}
+
+describe('applyDelivery：协作捕捉（C6，S34）', () => {
+  it('按抓到处理：加进收藏，写 caught 事件、图鉴（seen、caught、bestStage）和日志；个体是新抓到的（reviewed 为 false，没有 received）', () => {
+    const save = saveOf([individual({ uid: 'keep' })], ['keep']);
+    const single = coop();
+    const outcome = applyDelivery(save, single, NOW, rng());
+    expect(outcome.applied).toBe(true);
+    expect(outcome.delivery).toBe(single);
+    expect(outcome.evolved).toBeNull();
+
+    const got = outcome.received;
+    expect(got).toMatchObject({
+      creatureId: '008',
+      level: 18,
+      shiny: false,
+      location: 'server-room',
+      stage: 'alpha',
+      reviewed: false,
+      traits: single.traits,
+    });
+    expect(got?.received).toBeUndefined();
+    expect(outcome.save.collection.map((item) => item.uid)).toEqual(['keep', got?.uid]);
+
+    const next = outcome.save;
+    expect(next.events.at(-1)).toMatchObject({
+      type: 'caught',
+      creatureId: '008',
+      uid: got?.uid,
+      shiny: false,
+      location: 'server-room',
+    });
+    expect(next.dex.seen).toContain('008');
+    expect(next.dex.caught).toContain('008');
+    expect(next.dex.bestStage['008']).toBe('alpha');
+    expect(next.log[0]).toEqual({ at: NOW, text: 'caught: 死锁双蛇 @机房（和 乙 一起）', tone: 'ok' });
+    // 队伍不满时上阵（和抓到时一样）
+    expect(next.team).toEqual(['keep', got?.uid]);
+    expect(next.appliedDeliveries).toEqual(['coop-1']);
+  });
+
+  it('带的遭遇编号对得上：那个遭遇按抓到结束，该地点开始下一轮倒计时', () => {
+    const spawned = forceSpawn(newSave(NOW, rng()).world, 'server-room', '008', NOW, rng());
+    const encounterId = spawned.world.locations['server-room'].encounter?.id ?? 'missing';
+    const save = { ...saveOf([individual({ uid: 'keep' })], ['keep']), world: spawned.world };
+
+    const { save: next } = applyDelivery(save, coop({ encounterId }), NOW, rng());
+    const state = next.world.locations['server-room'];
+    expect(state.encounter).toBeNull();
+    expect(state.nextRefreshAt).toBe(NOW + spawnConfig.refreshIntervalMs);
+    expect(state.empty).toBe(false);
+  });
+
+  it('遭遇编号对不上（已经离开或被换掉）：只加进收藏，世界不动', () => {
+    const spawned = forceSpawn(newSave(NOW, rng()).world, 'server-room', '008', NOW, rng());
+    const save = { ...saveOf([individual({ uid: 'keep' })], ['keep']), world: spawned.world };
+
+    const { save: next, applied } = applyDelivery(save, coop({ encounterId: 'nope' }), NOW, rng());
+    expect(applied).toBe(true);
+    expect(next.world).toEqual(save.world);
+    expect(next.collection).toHaveLength(2);
+  });
+
+  it('帮忙的人那张没有个体差异（traits 为 null）：用自己的随机数生成，和同种子的 rollTraits 一样', () => {
+    const save = saveOf([individual({ uid: 'keep' })], ['keep']);
+    const helper = coop({ traits: null, encounterId: null, partner: '甲' });
+    const { received } = applyDelivery(save, helper, NOW, rng());
+    expect(received?.traits).toEqual(rollTraits(createRng(9)));
+  });
+
+  it('同一张单重复应用：存档原样返回，applied 为 false', () => {
+    const save = saveOf([individual({ uid: 'keep' })], ['keep']);
+    const first = applyDelivery(save, coop(), NOW, rng());
+    const again = applyDelivery(first.save, coop(), NOW, rng());
+    expect(again.applied).toBe(false);
+    expect(again.received).toBeNull();
+    expect(again.save).toBe(first.save);
+  });
+
+  it('出战队伍已经满了：新抓到的只进收藏，不进队伍', () => {
+    const save = saveOf(
+      [individual({ uid: 'a' }), individual({ uid: 'b' }), individual({ uid: 'c' })],
+      ['a', 'b', 'c'],
+    );
+    const { save: next } = applyDelivery(save, coop(), NOW, rng());
+    expect(next.collection).toHaveLength(4);
+    expect(next.team).toEqual(['a', 'b', 'c']);
   });
 });

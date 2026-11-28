@@ -36,6 +36,8 @@ export function createAccount(deps: AccountDeps): AccountService {
       locked: [],
       broadcasts: [],
       firstCatches: {},
+      coopOpen: [],
+      coopMine: null,
     });
   };
 
@@ -66,6 +68,8 @@ export function createAccount(deps: AccountDeps): AccountService {
         unreadBattles: 0,
         pendingTrades: 0,
         locked: [],
+        coopOpen: [],
+        coopMine: null,
       });
     },
   };

@@ -1,13 +1,15 @@
 import type { StoreApi } from 'zustand/vanilla';
 import type { Clock } from '../core/clock';
 import { isRecord } from '../core/world';
-import type { DeliveryOutcome, TradeDelivery } from '../core/delivery';
+import type { Delivery, DeliveryOutcome } from '../core/delivery';
 import { migrate, newSave, SAVE_VERSION, type SaveV6 } from '../core/save';
 import type { Rng } from '../core/rng';
+import { coopConfig } from '../data/coop-config';
 import { syncConfig } from '../data/sync-config';
 import {
   CLIENT_VERSION,
   type BroadcastItem,
+  type CoopListResponse,
   type FirstCatchEntry,
   type SaveGetResponse,
   type SyncResponse,
@@ -19,6 +21,7 @@ import type { KeyValueStorage } from '../state/storage';
 import { ApiError, asConflictBody, isUnreachable, type ApiClient } from './api';
 import { clearAuth } from './auth-storage';
 import { broadcastNoticeOf, firstCatchRecord, mergeBroadcasts } from './broadcast-notice';
+import { coopCallNoticeOf } from './coop-notice';
 import {
   isSignificantChange,
   NO_SYNC_META,
@@ -46,10 +49,10 @@ export interface SyncEngine {
   /** 立刻上传（有没传的改动时）。页面切到后台时调用。 */
   flush(): Promise<void>;
   /**
-   * 照单应用交付单（C4，S16、S24）：应用 → 提示 → 立刻上传 → 上传成功后确认。
-   * 交换同意时用（同意方拿到的那张单）；轮询发现收件箱有单时也走同一条路。
+   * 照单应用交付单（C4，S16、S24；C6，S34）：应用 → 提示 → 立刻上传 → 上传成功后确认。
+   * 交换同意、协作帮忙成功时用（拿到的那张单）；轮询发现收件箱有单时也走同一条路。
    */
-  applyDeliveries(list: TradeDelivery[]): Promise<void>;
+  applyDeliveries(list: Delivery[]): Promise<void>;
 }
 
 /** 定时器：界面里是全局的 setTimeout / clearTimeout，测试里是包了一层的假定时器。 */
@@ -159,6 +162,14 @@ export function createSyncEngine(deps: SyncEngineDeps): SyncEngine {
   let broadcastBaseline: number | null = null;
   /** 上次拉首抓表时的标记（最新广播编号 / 本地抓到的种数，C5，S31）；null 表示这一轮还没拉过。 */
   let firstCatchMarker: string | null = null;
+  /** 协作求助（C6）：这一轮是否已经取过一次求助列表（没取过时每次轮询都取，拿到自己挂着的那条）。 */
+  let coopChecked = false;
+  /** 协作求助（C6）：这一轮是否已经取过第一次列表。第一次拿到的别人的求助只进横条，不弹提示（和广播一样）。 */
+  let coopPrimed = false;
+  /** 协作求助（C6）：已经见过的求助编号，新出现的才弹提示。 */
+  const coopSeen = new Set<number>();
+  /** 订阅「自己的协作求助」的变化：挂上或撤下时马上换轮询间隔（C6，4.1）。 */
+  let unsubscribeCoop: (() => void) | null = null;
   const timerMap = new Map<TimerName, unknown>();
 
   const setTimer = (name: TimerName, ms: number, fn: () => void): void => {
@@ -220,9 +231,14 @@ export function createSyncEngine(deps: SyncEngineDeps): SyncEngine {
     uploadQueued = false;
     broadcastBaseline = null;
     firstCatchMarker = null;
+    coopChecked = false;
+    coopPrimed = false;
+    coopSeen.clear();
     clearAllTimers();
     unsubscribe?.();
     unsubscribe = null;
+    unsubscribeCoop?.();
+    unsubscribeCoop = null;
   };
 
   const requestUpload = (): void => {
@@ -342,6 +358,8 @@ export function createSyncEngine(deps: SyncEngineDeps): SyncEngine {
       locked: [],
       broadcasts: [],
       firstCatches: {},
+      coopOpen: [],
+      coopMine: null,
     });
     notify?.({ type: 'warn', title: '登录已失效', text: '请重新登录。' });
   };
@@ -435,7 +453,7 @@ export function createSyncEngine(deps: SyncEngineDeps): SyncEngine {
    * 没上传成功就不确认，下次轮询还会拿到；appliedDeliveries 保证同一张单不会应用两次。
    * 调用方已经在队列里（轮询的任务里，或 applyDeliveries 包了一层），这里不再排队。
    */
-  const applyNow = async (my: number, list: TradeDelivery[]): Promise<void> => {
+  const applyNow = async (my: number, list: Delivery[]): Promise<void> => {
     const owner = user;
     if (my !== run || !active || owner === null || !initialized || halted) return;
     if (session.getState().conflict !== null || deferred !== null) return;
@@ -455,7 +473,7 @@ export function createSyncEngine(deps: SyncEngineDeps): SyncEngine {
 
   /** 轮询发现收件箱有单：去取来，照单应用。取不到按网络失败处理。 */
   const applyFromInbox = async (my: number): Promise<void> => {
-    let list: TradeDelivery[];
+    let list: Delivery[];
     try {
       list = await api.inbox();
     } catch (error) {
@@ -600,6 +618,49 @@ export function createSyncEngine(deps: SyncEngineDeps): SyncEngine {
     await fetchFirstCatches(my, latest);
   };
 
+  /**
+   * 协作求助（C6，S33–S35）：别人挂着的求助进 session.coopOpen（楼层页横条用），自己最近的一条进 session.coopMine（遭遇页用）。
+   * 要去取的情况：登录后第一次、服务器说有别人挂着的、或者自己这边还挂着一条（要看它有没有被帮、有没有过期）。
+   * 都没有时只把横条清空，不发请求。
+   * 返回这一次是不是把自己挂着的那条从 open 变成了 done：这时交付单一定已经在收件箱里，调用方要马上去取。
+   */
+  const syncCoop = async (my: number, info: SyncResponse): Promise<boolean> => {
+    const before = session.getState().coopMine;
+    const others = info.coopOpen ?? 0;
+    if (coopChecked && others === 0 && before?.status !== 'open') {
+      if (session.getState().coopOpen.length > 0) {
+        session.setState({ coopOpen: [] });
+      }
+      return false;
+    }
+    let listed: CoopListResponse;
+    try {
+      listed = await api.coop();
+    } catch (error) {
+      if (my === run) logError(error);
+      return false;
+    }
+    if (my !== run) return false;
+    coopChecked = true;
+    // 第一次取到的别人的求助只进横条（和广播一样，刷新页面不弹旧的）；之后没见过的编号页面可见时弹一次（老板键模式下不弹）
+    // TODO(规则待定): 文档只写了「新出现的」弹，没写刷新页面后第一次拉到的挂着的求助要不要弹；这里按广播的办法不弹。
+    const primed = coopPrimed;
+    coopPrimed = true;
+    for (const view of listed.open) {
+      if (coopSeen.has(view.id)) continue;
+      coopSeen.add(view.id);
+      if (primed && !isHidden() && isQuiet?.() !== true) {
+        notify?.(coopCallNoticeOf(view));
+      }
+    }
+    session.setState({ coopOpen: listed.open, coopMine: listed.mine });
+    return (
+      before?.status === 'open' &&
+      listed.mine?.id === before.id &&
+      listed.mine.status === 'done'
+    );
+  };
+
   const pollOnce = async (my: number): Promise<void> => {
     if (my !== run || !active || halted || user === null) return;
     if (!initialized) {
@@ -634,6 +695,10 @@ export function createSyncEngine(deps: SyncEngineDeps): SyncEngine {
     await syncSocial(my, info, user);
     if (my !== run) return;
 
+    // 协作求助（C6）：横条和自己挂着的那条
+    const finished = await syncCoop(my, info);
+    if (my !== run) return;
+
     const plan = planPoll(meta, info.rev);
     if (plan === 'none') {
       if (meta.dirty) requestUpload();
@@ -654,14 +719,27 @@ export function createSyncEngine(deps: SyncEngineDeps): SyncEngine {
       }
     }
 
-    // 收件箱有没确认的交付单（C4，S16）：去取来照单应用；正在问冲突或在战斗中时等下一次
-    if ((info.deliveries ?? 0) > 0 && deferred === null && session.getState().conflict === null) {
+    // 收件箱有没确认的交付单（C4，S16）：去取来照单应用；正在问冲突或在战斗中时等下一次。
+    // 自己的协作求助刚被帮（done）时交付单和状态是同一个事务写的，这里不用等下一次轮询（C6）。
+    if (
+      ((info.deliveries ?? 0) > 0 || finished) &&
+      deferred === null &&
+      session.getState().conflict === null
+    ) {
       await applyFromInbox(my);
     }
   };
 
+  /** 下一次轮询隔多久：自己挂着协作求助时每 3 秒（C6，4.1）；否则页面可见 15 秒、后台 60 秒（S6）。 */
+  const pollDelay = (): number => {
+    if (session.getState().coopMine?.status === 'open') {
+      return coopConfig.pollMs;
+    }
+    return isHidden() ? syncConfig.pollHiddenMs : syncConfig.pollVisibleMs;
+  };
+
   const schedulePoll = (my: number): void => {
-    const ms = isHidden() ? syncConfig.pollHiddenMs : syncConfig.pollVisibleMs;
+    const ms = pollDelay();
     setTimer('poll', ms, () => {
       enqueue(() => pollOnce(my))
         .catch(logError)
@@ -709,7 +787,20 @@ export function createSyncEngine(deps: SyncEngineDeps): SyncEngine {
     anyChanges = 0;
     significantChanges = 0;
     unsubscribe = game.subscribe((state, prev) => onGameChange(state, prev));
-    session.setState({ user: next, status: 'syncing', conflict: null, ready: false });
+    session.setState({
+      user: next,
+      status: 'syncing',
+      conflict: null,
+      ready: false,
+      coopOpen: [],
+      coopMine: null,
+    });
+    // 自己的协作求助挂上或撤下（遭遇页改了 coopMine）：马上按新的间隔排下一次轮询（C6，4.1）。
+    // 登录后第一次轮询之前不管，那时还是 initialize 在跑。
+    unsubscribeCoop = session.subscribe((state, prev) => {
+      if (!active || !initialized || state.coopMine === prev.coopMine) return;
+      schedulePoll(my);
+    });
 
     await initialize(my);
     if (my === run && active && !halted) {
@@ -719,7 +810,13 @@ export function createSyncEngine(deps: SyncEngineDeps): SyncEngine {
 
   const stop = (): void => {
     stopRun();
-    session.setState({ status: 'idle', conflict: null, ready: false });
+    session.setState({
+      status: 'idle',
+      conflict: null,
+      ready: false,
+      coopOpen: [],
+      coopMine: null,
+    });
   };
 
   const flush = async (): Promise<void> => {
@@ -733,7 +830,7 @@ export function createSyncEngine(deps: SyncEngineDeps): SyncEngine {
     }).catch(logError);
   };
 
-  const applyDeliveries = async (list: TradeDelivery[]): Promise<void> => {
+  const applyDeliveries = async (list: Delivery[]): Promise<void> => {
     const my = run;
     await enqueue(() => applyNow(my, list)).catch(logError);
   };

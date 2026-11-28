@@ -1,0 +1,59 @@
+/*
+ * 协作求助横条（C6，4.3）：贴在楼层页最上面的一张便条，和全楼广播的便条一样用纸色、胶带、阴影的样式变量；
+ * 左边一条印章红的竖线表示「要紧」。文字是正文字体，倒数用等宽数字。
+ */
+.strip {
+  position: relative;
+  margin: 0 0 var(--sp-5);
+  padding: var(--sp-4) var(--sp-4) var(--sp-3);
+  background: var(--c-toast);
+  border-left: 4px solid var(--c-seal);
+  box-shadow: var(--shadow-paper);
+  transform: rotate(-0.3deg);
+}
+/* 美纹纸胶带：压在便条上沿正中 */
+.strip::before {
+  content: '';
+  position: absolute;
+  top: -9px;
+  left: 50%;
+  width: 76px;
+  height: 18px;
+  margin-left: -38px;
+  background: var(--c-tape);
+  transform: rotate(-2deg);
+}
+.list {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  display: grid;
+  gap: var(--sp-3);
+}
+.row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--sp-3) var(--sp-4);
+}
+.text {
+  flex: 1 1 240px;
+  min-width: 0;
+  margin: 0;
+  color: var(--c-ink);
+  overflow-wrap: anywhere;
+}
+.secs {
+  color: var(--c-seal);
+  font-weight: 700;
+}
+/* 「一起抓」：主按钮，至少 44px 高（手机端点击区域）。写成 .strip .join 是为了盖过 Button 自己的 40px */
+.strip .join {
+  flex: 0 0 auto;
+  min-height: var(--touch);
+}
+@media (max-width: 768px) {
+  .strip .join {
+    width: 100%;
+  }
+}

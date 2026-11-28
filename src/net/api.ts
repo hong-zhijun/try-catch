@@ -1,7 +1,10 @@
-import type { TradeDelivery } from '../core/delivery';
+import type { Delivery } from '../core/delivery';
 import { isRecord } from '../core/world';
 import { syncConfig } from '../data/sync-config';
 import {
+  isCoopDelivery,
+  isCoopView,
+  isDelivery,
   isPublicIndividual,
   isPvpFighterView,
   isPvpRecord,
@@ -20,10 +23,14 @@ import {
   type BroadcastsResponse,
   type ChallengeRequest,
   type CollectionResponse,
+  type CoopListResponse,
+  type CoopView,
+  type CreateCoopRequest,
   type CreateTradeRequest,
   type FirstCatchEntry,
   type FirstCatchesResponse,
   type InboxResponse,
+  type JoinCoopResponse,
   type LeaderboardEntry,
   type LeaderboardResponse,
   type PublicIndividual,
@@ -108,10 +115,16 @@ export interface ApiClient {
   declineTrade(id: number): Promise<void>;
   /** 撤回（只有发起方能撤回）。 */
   cancelTrade(id: number): Promise<void>;
-  /** 我还没确认应用的交付单（C4，S16）。 */
-  inbox(): Promise<TradeDelivery[]>;
+  /** 我还没确认应用的交付单（C4，S16；交换和协作捕捉都有）。 */
+  inbox(): Promise<Delivery[]>;
   /** 确认已经应用的交付单（C4，S16）。 */
   ackDeliveries(ids: string[]): Promise<void>;
+  /** 发起协作捕捉的求助（C6，S33）：返回这条求助。已经有挂着的求助时 409。 */
+  startCoop(req: CreateCoopRequest): Promise<CoopView>;
+  /** 协作求助：别人挂着的（open）和我最近的一条（mine）（C6）。 */
+  coop(): Promise<CoopListResponse>;
+  /** 帮忙（C6，S34）：返回这条求助和帮忙的人自己的交付单。已经有人帮了或过期了时 409。 */
+  joinCoop(id: number): Promise<JoinCoopResponse>;
   /** 本周排行：捕获数和 PvP 胜场（C5，S29）。 */
   leaderboard(): Promise<LeaderboardResponse>;
   /** 稀有广播（C5，S30）：after 有值时只要编号比它大的；新的在前。 */
@@ -264,6 +277,19 @@ export function createApiClient(deps: ApiClientDeps): ApiClient {
       const body: AckRequest = { ids };
       await call('POST', '/api/inbox/ack', body);
     },
+    async startCoop(req) {
+      const { status, data } = await call('POST', '/api/coop', req);
+      const view = isRecord(data) ? asCoopView(data.request) : null;
+      return required(status, data, view);
+    },
+    async coop() {
+      const { status, data } = await call('GET', '/api/coop');
+      return required(status, data, asCoopListResponse(data));
+    },
+    async joinCoop(id) {
+      const { status, data } = await call('POST', `/api/coop/${id}/join`);
+      return required(status, data, asJoinCoopResponse(data));
+    },
     async leaderboard() {
       const { status, data } = await call('GET', '/api/leaderboard');
       return required(status, data, asLeaderboardResponse(data));
@@ -357,6 +383,7 @@ function asSyncResponse(value: unknown): SyncResponse | null {
     deliveries: optionalNumber(value.deliveries),
     locked: optionalStrings(value.locked),
     latestBroadcast: optionalNumber(value.latestBroadcast),
+    coopOpen: optionalNumber(value.coopOpen),
   };
 }
 
@@ -416,8 +443,39 @@ function asInboxResponse(value: unknown): InboxResponse | null {
   if (!isRecord(value) || !Array.isArray(value.deliveries)) {
     return null;
   }
-  const deliveries = value.deliveries.filter(isTradeDelivery);
+  const deliveries = value.deliveries.filter(isDelivery);
   return deliveries.length === value.deliveries.length ? { deliveries } : null;
+}
+
+function asCoopView(value: unknown): CoopView | null {
+  return isCoopView(value) ? value : null;
+}
+
+/** GET /api/coop（C6）。 */
+function asCoopListResponse(value: unknown): CoopListResponse | null {
+  if (!isRecord(value) || !Array.isArray(value.open)) {
+    return null;
+  }
+  const open = value.open.map(asCoopView);
+  if (open.some((view) => view === null)) {
+    return null;
+  }
+  const mine = value.mine === null ? null : asCoopView(value.mine);
+  if (value.mine !== null && mine === null) {
+    return null;
+  }
+  return { open: open.filter((view): view is CoopView => view !== null), mine };
+}
+
+/** POST /api/coop/:id/join（C6）：这条求助和帮忙的人自己的交付单。 */
+function asJoinCoopResponse(value: unknown): JoinCoopResponse | null {
+  if (!isRecord(value)) {
+    return null;
+  }
+  const request = asCoopView(value.request);
+  return request === null || !isCoopDelivery(value.delivery)
+    ? null
+    : { request, delivery: value.delivery };
 }
 
 function asNamed(value: unknown): { id: number; name: string } | null {
