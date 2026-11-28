@@ -1,0 +1,45 @@
+/* 表格上的填写横线（C2 3.5）：透明底，底边一条墨色线，标签在左；手机端标签在上。颜色、字号、间距只用样式变量。 */
+.field {
+  display: grid;
+  grid-template-columns: 5.5em minmax(0, 1fr);
+  align-items: end;
+  column-gap: var(--sp-3);
+  min-height: var(--touch);
+}
+.label {
+  padding-bottom: var(--sp-2);
+  font-family: var(--font-title);
+  font-weight: 700;
+  font-size: var(--fs-sm);
+  letter-spacing: 0.15em;
+  color: var(--c-ink-2);
+}
+.input {
+  min-width: 0;
+  min-height: var(--touch);
+  padding: var(--sp-2) var(--sp-1);
+  background: transparent;
+  border: 0;
+  border-bottom: 1.5px solid var(--c-ink);
+  border-radius: 0;
+  font-family: var(--font-body);
+  font-size: var(--fs-md);
+  color: var(--c-ink);
+}
+.input::placeholder {
+  color: var(--c-ink-3);
+}
+.input:focus {
+  outline: none;
+  border-bottom-color: var(--c-pen);
+}
+
+@media (max-width: 768px) {
+  .field {
+    grid-template-columns: minmax(0, 1fr);
+    row-gap: var(--sp-1);
+  }
+  .label {
+    padding-bottom: 0;
+  }
+}

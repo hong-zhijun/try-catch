@@ -1,0 +1,228 @@
+import { isRecord } from '../core/world';
+import { syncConfig } from '../data/sync-config';
+import type {
+  ApiErrorBody,
+  AuthRequest,
+  AuthResponse,
+  SaveConflictBody,
+  SaveGetResponse,
+  SavePutRequest,
+  SavePutResponse,
+  SyncResponse,
+  UserInfo,
+} from '../shared/api';
+
+/** 服务器返回了非 2xx，或者 2xx 但内容不对。code、message 来自服务器的错误体。 */
+export class ApiError extends Error {
+  readonly status: number;
+  readonly code: string;
+  readonly body: unknown;
+
+  constructor(status: number, code: string, message: string, body: unknown = undefined) {
+    super(message);
+    this.name = 'ApiError';
+    this.status = status;
+    this.code = code;
+    this.body = body;
+  }
+}
+
+/** 网络不通、超时。 */
+export class NetworkError extends Error {
+  constructor(message = '连不上服务器，稍后再试') {
+    super(message);
+    this.name = 'NetworkError';
+  }
+}
+
+/**
+ * 连不上后端：网络不通、超时，或者反向代理（nginx、开发时的 Vite 代理）在后端没起来时返回的 502 / 503 / 504。
+ * 这些响应没有我们自己的错误体（code 是 http_<状态码>），按「离线」处理，而不是「出错」。
+ */
+// TODO(规则待定): 文档只写了「网络不通、超时」。这里把反向代理的 502 / 503 / 504 也算连不上（后端没起来时就是这样）。
+export function isUnreachable(error: unknown): boolean {
+  if (error instanceof NetworkError) {
+    return true;
+  }
+  return (
+    error instanceof ApiError &&
+    [502, 503, 504].includes(error.status) &&
+    error.code === `http_${error.status}`
+  );
+}
+
+export interface ApiClient {
+  register(req: AuthRequest): Promise<AuthResponse>;
+  login(req: AuthRequest): Promise<AuthResponse>;
+  logout(): Promise<void>;
+  me(): Promise<UserInfo>;
+  getSave(): Promise<SaveGetResponse>;
+  putSave(req: SavePutRequest): Promise<SavePutResponse>;
+  sync(): Promise<SyncResponse>;
+}
+
+/** 和 fetch 同形的函数，测试里传假的。 */
+export type FetchLike = (input: string, init?: RequestInit) => Promise<Response>;
+
+export interface ApiClientDeps {
+  /** 当前的登录令牌；没有时返回 null。 */
+  getToken(): string | null;
+  fetch: FetchLike;
+  /** 默认 ''（同源；开发时由 Vite 代理到后端）。 */
+  baseUrl?: string;
+}
+
+export function createApiClient(deps: ApiClientDeps): ApiClient {
+  const baseUrl = deps.baseUrl ?? '';
+
+  /** 发一次请求，返回状态码和解析好的 JSON（没有或解析失败为 undefined）。非 2xx 抛 ApiError。 */
+  async function call(
+    method: string,
+    path: string,
+    body?: unknown,
+  ): Promise<{ status: number; data: unknown }> {
+    const headers: Record<string, string> = {};
+    const token = deps.getToken();
+    if (token !== null) {
+      headers.Authorization = `Bearer ${token}`;
+    }
+    let payload: string | undefined;
+    if (body !== undefined) {
+      headers['Content-Type'] = 'application/json';
+      payload = JSON.stringify(body);
+    }
+
+    let res: Response;
+    let text: string;
+    try {
+      res = await deps.fetch(baseUrl + path, {
+        method,
+        headers,
+        body: payload,
+        signal: AbortSignal.timeout(syncConfig.requestTimeoutMs),
+      });
+      text = await res.text();
+    } catch {
+      throw new NetworkError();
+    }
+
+    const data = parseJson(text);
+    if (!res.ok) {
+      const error = errorBodyOf(data);
+      if (error === null) {
+        throw new ApiError(res.status, `http_${res.status}`, '服务器出错了', data);
+      }
+      throw new ApiError(res.status, error.code, error.message, data);
+    }
+    return { status: res.status, data };
+  }
+
+  /** 响应体不符合预期时抛 bad_response。 */
+  const required = <T>(status: number, data: unknown, value: T | null): T => {
+    if (value === null) {
+      throw new ApiError(status, 'bad_response', '服务器返回的内容看不懂', data);
+    }
+    return value;
+  };
+
+  return {
+    async register(req) {
+      const { status, data } = await call('POST', '/api/register', req);
+      return required(status, data, asAuthResponse(data));
+    },
+    async login(req) {
+      const { status, data } = await call('POST', '/api/login', req);
+      return required(status, data, asAuthResponse(data));
+    },
+    async logout() {
+      await call('POST', '/api/logout');
+    },
+    async me() {
+      const { status, data } = await call('GET', '/api/me');
+      const user = isRecord(data) ? asUserInfo(data.user) : null;
+      return required(status, data, user);
+    },
+    async getSave() {
+      const { status, data } = await call('GET', '/api/save');
+      return required(status, data, asSaveGetResponse(data));
+    },
+    async putSave(req) {
+      const { status, data } = await call('PUT', '/api/save', req);
+      return required(status, data, asSavePutResponse(data));
+    },
+    async sync() {
+      const { status, data } = await call('GET', '/api/sync');
+      return required(status, data, asSyncResponse(data));
+    },
+  };
+}
+
+/** PUT /api/save 返回 409 时，错误体里带着云端的 rev 和存档；不是这个形状返回 null。 */
+export function asConflictBody(body: unknown): SaveConflictBody | null {
+  if (!isRecord(body) || typeof body.rev !== 'number' || !('save' in body)) {
+    return null;
+  }
+  const error = errorBodyOf(body);
+  if (error === null) {
+    return null;
+  }
+  return { error, rev: body.rev, save: body.save };
+}
+
+function parseJson(text: string): unknown {
+  if (text === '') {
+    return undefined;
+  }
+  try {
+    const value: unknown = JSON.parse(text);
+    return value;
+  } catch {
+    return undefined;
+  }
+}
+
+function errorBodyOf(body: unknown): ApiErrorBody['error'] | null {
+  if (!isRecord(body) || !isRecord(body.error)) {
+    return null;
+  }
+  const { code, message } = body.error;
+  return typeof code === 'string' && typeof message === 'string' ? { code, message } : null;
+}
+
+function asUserInfo(value: unknown): UserInfo | null {
+  if (!isRecord(value) || typeof value.id !== 'number' || typeof value.name !== 'string') {
+    return null;
+  }
+  return { id: value.id, name: value.name };
+}
+
+function asAuthResponse(value: unknown): AuthResponse | null {
+  if (!isRecord(value) || typeof value.token !== 'string') {
+    return null;
+  }
+  const user = asUserInfo(value.user);
+  return user === null ? null : { token: value.token, user };
+}
+
+function asSaveGetResponse(value: unknown): SaveGetResponse | null {
+  if (!isRecord(value) || typeof value.rev !== 'number' || !('save' in value)) {
+    return null;
+  }
+  return { rev: value.rev, save: value.save };
+}
+
+function asSavePutResponse(value: unknown): SavePutResponse | null {
+  return isRecord(value) && typeof value.rev === 'number' ? { rev: value.rev } : null;
+}
+
+function asSyncResponse(value: unknown): SyncResponse | null {
+  if (
+    !isRecord(value) ||
+    typeof value.rev !== 'number' ||
+    typeof value.appVersion !== 'string' ||
+    typeof value.saveVersion !== 'number'
+  ) {
+    return null;
+  }
+  return { rev: value.rev, appVersion: value.appVersion, saveVersion: value.saveVersion };
+}

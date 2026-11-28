@@ -1,0 +1,50 @@
+import { useStore } from 'zustand';
+import { createStore, type StoreApi } from 'zustand/vanilla';
+import type { UserInfo } from '../shared/api';
+
+/** 顶栏的同步状态：idle 还没开始同步；outdated 前端版本过旧，要刷新。 */
+export type SyncStatus = 'idle' | 'syncing' | 'synced' | 'offline' | 'error' | 'outdated';
+
+/** 冲突弹窗上给玩家看的摘要。 */
+export interface SaveSummary {
+  /** 收藏里的精灵数。 */
+  collection: number;
+  /** 图鉴已捕获的种数。 */
+  caught: number;
+  /** 存档的最后更新时间（毫秒）。 */
+  updatedAt: number;
+}
+
+/** 两份进度对不上时，等玩家选「用云端的 / 用这台的」。 */
+export interface ConflictPrompt {
+  cloud: SaveSummary;
+  local: SaveSummary;
+  resolve(choice: 'cloud' | 'local'): void;
+}
+
+export interface SessionState {
+  /** 登录的用户；null 表示没登录，界面只显示登录页。 */
+  user: UserInfo | null;
+  status: SyncStatus;
+  /** 等玩家选的时候不为 null，界面据此弹窗。 */
+  conflict: ConflictPrompt | null;
+  /** 存档已经读好（或确认离线、先用本地的），游戏界面才显示。 */
+  ready: boolean;
+}
+
+export function createSessionStore(): StoreApi<SessionState> {
+  return createStore<SessionState>()(() => ({
+    user: null,
+    status: 'idle',
+    conflict: null,
+    ready: false,
+  }));
+}
+
+/** 应用里共用的登录和同步状态。 */
+export const sessionStore = createSessionStore();
+
+/** 界面里取登录和同步状态的 hook，selector 与 zustand 相同。 */
+export function useSession<T>(selector: (state: SessionState) => T): T {
+  return useStore(sessionStore, selector);
+}

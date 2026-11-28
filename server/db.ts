@@ -34,6 +34,29 @@ export const schemaMigrations: readonly Migration[] = [
       "INSERT INTO server_meta (key, value) VALUES ('created_at', @now)",
     ).run({ now: String(now) });
   },
+  // 版本 1 → 2（C2）：账号、登录令牌（数据库只存哈希）、云端存档（每人一份，rev 是版本号）。时间都是毫秒。
+  `
+  CREATE TABLE users (
+    id INTEGER PRIMARY KEY,
+    name TEXT NOT NULL,
+    name_key TEXT NOT NULL UNIQUE,
+    pass_hash TEXT NOT NULL,
+    pass_salt TEXT NOT NULL,
+    created_at INTEGER NOT NULL,
+    last_seen_at INTEGER NOT NULL
+  );
+  CREATE TABLE sessions (
+    token_hash TEXT PRIMARY KEY,
+    user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+    created_at INTEGER NOT NULL
+  );
+  CREATE TABLE saves (
+    user_id INTEGER PRIMARY KEY REFERENCES users(id) ON DELETE CASCADE,
+    rev INTEGER NOT NULL,
+    data TEXT NOT NULL,
+    updated_at INTEGER NOT NULL
+  );
+  `,
 ];
 
 /**

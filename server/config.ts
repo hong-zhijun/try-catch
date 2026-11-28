@@ -14,6 +14,10 @@ export const serverConfig = {
   backupKeep: 7,
   /** 请求体上限（字节），存档最大 2 MB（S15），留一点余量。 */
   maxBodyBytes: 2.5 * 1024 * 1024,
+  /** 存档上限（字节，S15）：存档 JSON 超过这个大小返回 413。 */
+  maxSaveBytes: 2 * 1024 * 1024,
+  /** 最后在线时间的写入间隔（毫秒）：距上次写入不到这么久就不写数据库（requireUser）。 */
+  lastSeenWriteMs: 10 * 60 * 1000,
 } as const;
 
 export interface ServerEnv {

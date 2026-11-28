@@ -1,8 +1,11 @@
 import { lazy, Suspense, useEffect } from 'react';
 import { findCreature } from '../core/spawn';
 import { locations } from '../data/locations';
+import { syncEngine } from '../net/services';
+import type { UserInfo } from '../shared/api';
 import { gameStore } from '../state/game-store';
 import { subscribeSaveError } from '../state/save-error';
+import { useSession } from '../state/session-store';
 import { AppShell, type ShellTab } from './layout/AppShell';
 import { BossKey } from './boss/BossKey';
 import { ToastProvider } from './components/toast/ToastProvider';
@@ -10,11 +13,14 @@ import { useToast } from './components/toast/useToast';
 import { DebugPanel } from './debug/DebugPanel';
 import { usePageVisibility } from './hooks/usePageVisibility';
 import { useTitleNotice } from './hooks/useTitleNotice';
+import { ConflictDialog } from './pages/ConflictDialog';
 import { DexPage } from './pages/DexPage';
 import { DetailPage } from './pages/DetailPage';
 import { FloorPage } from './pages/FloorPage';
+import { LoginPage } from './pages/LoginPage';
 import { TeamPage } from './pages/TeamPage';
 import { matchRoute, navigate, useHashRoute, type Route } from './router';
+import styles from './App.module.css';
 
 // 遭遇页和素材检查页才会用到 Phaser：动态 import，让 Phaser 不进首屏的 JS。
 const EncounterPage = lazy(() =>
@@ -27,7 +33,54 @@ const AssetsPage = lazy(() =>
 /** 界面驱动的计时：每秒推进一次世界。 */
 const TICK_MS = 1000;
 
+/** 没登录只显示登录页；登录后进游戏（C2 3.5、3.8）。 */
 export function App() {
+  const user = useSession((s) => s.user);
+  return user === null ? <LoginGate /> : <GameGate user={user} />;
+}
+
+/** 没登录：登录页，加老板键和 Toast。不启动计时和同步。 */
+function LoginGate() {
+  return (
+    <ToastProvider>
+      <BossKey />
+      <LoginPage />
+    </ToastProvider>
+  );
+}
+
+/**
+ * 登录后：开始同步（拉云端存档、按需上传、轮询）。存档读好之前不进游戏；
+ * 页面切到后台时立刻补传。退出登录时这个组件卸载，同步引擎随之停止（不清本地存档）。
+ */
+function GameGate({ user }: { user: UserInfo }) {
+  const ready = useSession((s) => s.ready);
+
+  useEffect(() => {
+    void syncEngine.start(user);
+    return () => syncEngine.stop();
+  }, [user]);
+
+  useEffect(() => {
+    const onVisibilityChange = () => {
+      if (document.hidden) {
+        void syncEngine.flush();
+      }
+    };
+    document.addEventListener('visibilitychange', onVisibilityChange);
+    return () => document.removeEventListener('visibilitychange', onVisibilityChange);
+  }, []);
+
+  return (
+    <ToastProvider>
+      <ConflictDialog />
+      {ready ? <GameRoot /> : <p className={styles.loading}>正在读取存档…</p>}
+    </ToastProvider>
+  );
+}
+
+/** 游戏本体：路由、每秒推进的计时、各种监听。 */
+function GameRoot() {
   const route = matchRoute(useHashRoute());
   const unknown = route === null;
 
@@ -50,13 +103,13 @@ export function App() {
   }, []);
 
   return (
-    <ToastProvider>
+    <>
       <SaveErrorWatcher />
       <VisibilityWatcher />
       <BossKey />
       <Suspense fallback={<RouteLoading />}>{renderRoute(route)}</Suspense>
       {import.meta.env.DEV ? <DebugPanel /> : null}
-    </ToastProvider>
+    </>
   );
 }
 

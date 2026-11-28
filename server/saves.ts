@@ -1,0 +1,148 @@
+/**
+ * 存档接口（C2）：GET /api/save、PUT /api/save、GET /api/sync。
+ * 服务器从不改存档内容（S16）：只检查、只保存（S2、S15）。
+ */
+import type Database from 'better-sqlite3';
+import type { Clock } from '../src/core/clock';
+import { parseSave, SAVE_VERSION, type SaveV4 } from '../src/core/save';
+import { battleConfig } from '../src/data/battle-config';
+import type {
+  SaveConflictBody,
+  SaveGetResponse,
+  SavePutResponse,
+  SyncResponse,
+} from '../src/shared/api';
+import { requireUser } from './auth';
+import { APP_VERSION, serverConfig } from './config';
+import { HttpError, type ApiResponse, type Router } from './http';
+
+export interface SaveDeps {
+  db: Database.Database;
+  clock: Clock;
+}
+
+/**
+ * 服务端的基本检查（S2）：parseSave 已经查过结构、精灵编号、队伍和图鉴，这里只补等级范围。
+ * 通过返回 null，否则返回中文原因。
+ */
+export function checkSave(save: SaveV4): string | null {
+  for (const item of save.collection) {
+    if (!Number.isInteger(item.level) || item.level < 1 || item.level > battleConfig.maxLevel) {
+      return `收藏里有精灵的等级不在 1 到 ${battleConfig.maxLevel} 之间`;
+    }
+  }
+  return null;
+}
+
+export function registerSaveRoutes(router: Router, deps: SaveDeps): void {
+  const { db, clock } = deps;
+
+  router.add('GET', '/api/save', (req) => {
+    const user = requireUser(req, db, clock.now());
+    const row = readSaveRow(db, user.id);
+    const body: SaveGetResponse =
+      row === undefined ? { rev: 0, save: null } : { rev: row.rev, save: parseStored(row.data) };
+    return { status: 200, body };
+  });
+
+  router.add('PUT', '/api/save', (req) => {
+    const now = clock.now();
+    const user = requireUser(req, db, now);
+    const { baseRev, save } = readPutBody(req.body);
+
+    const version = versionOf(save);
+    if (version === null) {
+      throw new HttpError(400, 'bad_save', '存档格式不对');
+    }
+    if (version < SAVE_VERSION) {
+      throw new HttpError(426, 'outdated', '游戏有新版本，请刷新页面');
+    }
+    if (version > SAVE_VERSION) {
+      throw new HttpError(400, 'server_outdated', '服务器还没更新，请联系管理员');
+    }
+    const parsed = parseSave(save, now);
+    if (parsed === null) {
+      throw new HttpError(400, 'bad_save', '存档结构不对');
+    }
+    const problem = checkSave(parsed);
+    if (problem !== null) {
+      throw new HttpError(400, 'bad_save', problem);
+    }
+
+    // 存原样的 JSON（不是 parseSave 处理过的），读出来时前端自己再解析
+    const data = JSON.stringify(save);
+    if (Buffer.byteLength(data) > serverConfig.maxSaveBytes) {
+      throw new HttpError(413, 'too_large', '存档太大，传不上去');
+    }
+
+    const response = db.transaction((): ApiResponse => {
+      const current = readSaveRow(db, user.id);
+      const currentRev = current?.rev ?? 0;
+      if (baseRev !== currentRev) {
+        const conflict: SaveConflictBody = {
+          error: { code: 'conflict', message: '存档已经在另一台设备更新过了，请重新载入' },
+          rev: currentRev,
+          save: current === undefined ? null : parseStored(current.data),
+        };
+        return { status: 409, body: conflict };
+      }
+      const rev = currentRev + 1;
+      db.prepare(
+        `INSERT INTO saves (user_id, rev, data, updated_at) VALUES (?, ?, ?, ?)
+         ON CONFLICT(user_id) DO UPDATE SET
+           rev = excluded.rev, data = excluded.data, updated_at = excluded.updated_at`,
+      ).run(user.id, rev, data, now);
+      const body: SavePutResponse = { rev };
+      return { status: 200, body };
+    })();
+    return response;
+  });
+
+  router.add('GET', '/api/sync', (req) => {
+    const user = requireUser(req, db, clock.now());
+    const body: SyncResponse = {
+      rev: readSaveRow(db, user.id)?.rev ?? 0,
+      appVersion: APP_VERSION,
+      saveVersion: SAVE_VERSION,
+    };
+    return { status: 200, body };
+  });
+}
+
+interface SaveRow {
+  rev: number;
+  data: string;
+}
+
+function readSaveRow(db: Database.Database, userId: number): SaveRow | undefined {
+  return db.prepare<[number], SaveRow>('SELECT rev, data FROM saves WHERE user_id = ?').get(userId);
+}
+
+/** 库里存的是客户端传上来的 JSON，读出来原样返回。 */
+function parseStored(data: string): unknown {
+  const value: unknown = JSON.parse(data);
+  return value;
+}
+
+/** PUT 的请求体：baseRev 必须是非负整数，save 的结构在别处检查。 */
+function readPutBody(body: unknown): { baseRev: number; save: unknown } {
+  if (
+    typeof body === 'object' &&
+    body !== null &&
+    'baseRev' in body &&
+    typeof body.baseRev === 'number' &&
+    Number.isInteger(body.baseRev) &&
+    body.baseRev >= 0
+  ) {
+    return { baseRev: body.baseRev, save: 'save' in body ? body.save : undefined };
+  }
+  throw new HttpError(400, 'bad_request', '请求格式不对');
+}
+
+/** 存档的 version：对象且 version 是数字才有；否则 null。 */
+function versionOf(save: unknown): number | null {
+  if (typeof save === 'object' && save !== null && 'version' in save) {
+    return typeof save.version === 'number' ? save.version : null;
+  }
+  return null;
+}

@@ -1,0 +1,98 @@
+/* 登录页（C2 3.5）：方格纸底上一张夹着回形针的白纸，标题「入职登记」，两个页签，表格式的填写横线。 */
+.gate {
+  min-height: 100vh;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: var(--sp-5);
+}
+.sheet {
+  position: relative;
+  width: 100%;
+  max-width: 420px;
+  padding: var(--sp-6) var(--sp-6) var(--sp-5);
+  background: var(--c-sheet);
+  box-shadow: var(--shadow-paper);
+}
+.clip {
+  top: calc(-1 * var(--sp-4));
+  left: var(--sp-6);
+}
+.title {
+  margin: 0;
+  padding-bottom: var(--sp-2);
+  border-bottom: 3px double var(--c-ink);
+  font-family: var(--font-title);
+  font-weight: 900;
+  font-size: var(--fs-xl);
+  letter-spacing: 0.2em;
+  text-indent: 0.2em;
+  text-align: center;
+}
+.motto {
+  margin: var(--sp-2) 0 var(--sp-4);
+  font-family: var(--font-hand);
+  font-size: var(--fs-md);
+  color: var(--c-pen);
+  text-align: center;
+}
+.tabs {
+  display: flex;
+  justify-content: center;
+  gap: var(--sp-5);
+  margin-bottom: var(--sp-4);
+}
+.tab {
+  min-width: var(--touch);
+  min-height: var(--touch);
+  padding: 0 var(--sp-2);
+  background: none;
+  border: 0;
+  border-bottom: 2px solid transparent;
+  font-family: var(--font-title);
+  font-weight: 900;
+  font-size: var(--fs-md);
+  letter-spacing: 0.15em;
+  color: var(--c-ink-2);
+  cursor: pointer;
+}
+.tab.on {
+  color: var(--c-ink);
+  border-bottom-color: var(--c-seal);
+}
+.form {
+  display: grid;
+  gap: var(--sp-3);
+}
+.hint {
+  margin: 0;
+  font-family: var(--font-hand);
+  font-size: var(--fs-sm);
+  color: var(--c-pen);
+}
+.error {
+  margin: 0;
+  font-size: var(--fs-sm);
+  color: var(--c-seal);
+}
+.foot {
+  display: flex;
+  justify-content: flex-end;
+  margin-top: var(--sp-2);
+}
+.foot button {
+  min-width: 140px;
+}
+
+@media (max-width: 768px) {
+  .gate {
+    align-items: flex-start;
+    padding: var(--sp-5) var(--sp-3);
+  }
+  .sheet {
+    padding: var(--sp-5) var(--sp-4) var(--sp-4);
+  }
+  .foot button {
+    width: 100%;
+  }
+}

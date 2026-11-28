@@ -65,6 +65,58 @@
   font-size: var(--fs-17);
   margin-left: 8px;
 }
+/* 账号和同步状态（C2 3.6）：同步状态的小圆点 + 文字，用户名，退出登录。颜色只用样式变量。 */
+.account {
+  display: flex;
+  align-items: center;
+  gap: var(--sp-3);
+  margin-left: var(--sp-3);
+  white-space: nowrap;
+}
+.sync {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--sp-1);
+  font-family: var(--font-hand);
+  font-size: var(--fs-sm);
+  color: var(--c-ink-2);
+}
+.dot {
+  display: inline-block;
+  width: var(--sp-2);
+  height: var(--sp-2);
+  border-radius: 50%;
+  background: var(--c-ink-3);
+}
+.sync[data-status='synced'] .dot {
+  background: var(--c-pen);
+}
+.sync[data-status='synced'] .syncText {
+  color: var(--c-pen);
+}
+.sync[data-status='outdated'] .dot {
+  background: var(--c-manila-d);
+}
+.sync[data-status='offline'] .dot,
+.sync[data-status='error'] .dot {
+  background: var(--c-seal);
+}
+.sync[data-status='offline'] .syncText,
+.sync[data-status='error'] .syncText {
+  color: var(--c-seal);
+}
+.who {
+  font-family: var(--font-title);
+  font-weight: 900;
+  font-size: var(--fs-sm);
+}
+.logout {
+  font-size: var(--fs-sm);
+}
+/* 电脑端只显示「退出登录」，手机端只显示用户名（按钮本身就是用户名） */
+.logoutName {
+  display: none;
+}
 .page {
   max-width: 1160px;
   margin: 0 auto;
@@ -89,6 +141,29 @@
   .slot {
     font-size: var(--fs-15);
     margin-left: 4px;
+  }
+
+  /* 手机端顶栏空间小：同步状态只留一个小圆点，用户名就是退出按钮（点击区域 44px） */
+  .account {
+    margin-left: 0;
+    gap: var(--sp-2);
+  }
+  .syncText,
+  .who,
+  .logoutText {
+    display: none;
+  }
+  .logoutName {
+    display: inline-block;
+    max-width: 80px;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    vertical-align: middle;
+    white-space: nowrap;
+  }
+  /* 手机端顶栏只保留 logo、时间、同步小圆点和用户名（风格规范 2.4）；时段文字不显示，否则超出 360px 的宽度 */
+  .slot {
+    display: none;
   }
 
   .tabbar {

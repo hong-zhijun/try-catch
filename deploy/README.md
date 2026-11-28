@@ -148,7 +148,19 @@ sudo -u trycatch npm run admin -- backup   # 立刻备份一次，打印备份�
 
 ### 用户管理（C2 起）
 
-C2 里程碑会在这里补充：列出用户、重置密码、删除用户。
+在 `/opt/try-catch` 里以 `trycatch` 用户执行：
+
+```bash
+cd /opt/try-catch
+sudo -u trycatch npm run admin -- list-users                       # 列出用户：编号、用户名、注册时间、最后在线、存档版本、收藏数量
+sudo -u trycatch npm run admin -- reset-password 用户名 新密码      # 重置密码（至少 6 位），这个人所有设备都要重新登录
+sudo -u trycatch npm run admin -- delete-user 用户名 --yes        # 删除用户和他的存档；不加 --yes 只提示，不删除
+```
+
+- 用户名不区分大小写，和注册时一样。
+- 命令行里的密码会留在 shell 历史里，用完可以执行 `history -c` 清掉当前会话的记录。
+- 玩家忘记密码，就用 `reset-password` 给他一个新密码，然后告诉他。
+- 删除用户不可恢复。想先留底，先执行 `npm run admin -- backup`。
 
 ## 8. 更新版本
 

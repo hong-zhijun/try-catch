@@ -1,0 +1,5 @@
+/* 应用入口的加载提示（读存档时）。 */
+.loading {
+  padding: var(--sp-5);
+  font-size: var(--fs-md);
+}

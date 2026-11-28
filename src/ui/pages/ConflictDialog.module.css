@@ -1,0 +1,33 @@
+/* 两份进度对不上的弹窗（C2 3.7）：左右两栏，手机端上下排。颜色、字号、间距只用样式变量。 */
+.compare {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  gap: var(--sp-3);
+  margin-top: var(--sp-3);
+}
+.side {
+  min-width: 0;
+  padding: var(--sp-3);
+  background: var(--c-sheet);
+  border: 1.5px solid var(--c-ink);
+}
+.sideTitle {
+  margin: 0 0 var(--sp-2);
+  font-family: var(--font-title);
+  font-weight: 900;
+  font-size: var(--fs-md);
+  letter-spacing: 0.15em;
+}
+.facts {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  font-size: var(--fs-sm);
+  line-height: 1.8;
+}
+
+@media (max-width: 768px) {
+  .compare {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}

@@ -7,6 +7,7 @@ import type { Encounter } from '../core/world';
 import { defaultLoadout, expGain, skillsKnownAt } from '../core/stats';
 import { teamMembers } from './team';
 import { createRng } from '../core/rng';
+import { newSave } from '../core/save';
 import { createWorld, LOCATION_IDS } from '../core/world';
 import { COLLECTION_KEY } from './collection';
 import { createGameStore } from './game-store';
@@ -941,5 +942,26 @@ describe('竞态双子（B8）', () => {
     const escaped = resolveTurn(last, { kind: 'capture', hit: false }, rng);
     store.getState().battleCapture('workspace', false, escaped.state);
     expect(store.getState().save.world.locations.workspace.encounter).toBeNull();
+  });
+});
+
+describe('loadSave（C2 3.4）', () => {
+  it('整份换掉存档，写进本地存储，清空已看遭遇和闪光', () => {
+    const { store, storage } = setup(WED_0930);
+    store.getState().debug.setNextShiny(true);
+    const cloud = newSave(WED_0930, createRng(21));
+    store.getState().loadSave(JSON.parse(JSON.stringify(cloud)));
+
+    expect(store.getState().save.playerId).toBe(cloud.playerId);
+    expect(store.getState().nextShiny).toBe(false);
+    expect(store.getState().viewedEncounterIds).toEqual([]);
+    expect(saved(storage).playerId).toBe(cloud.playerId);
+  });
+
+  it('坏的存档按 migrate 的规则返回新存档', () => {
+    const { store } = setup(WED_0930);
+    store.getState().loadSave('不是存档');
+    expect(store.getState().save.collection).toHaveLength(1);
+    expect(store.getState().save.collection[0].location).toBe('starter');
   });
 });

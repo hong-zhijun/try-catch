@@ -12,6 +12,7 @@ import {
   appendEvent,
   LOG_LIMIT,
   markSeen as markSeenInSave,
+  migrate,
   newSave,
   type LogEntry,
   type NewIndividual,
@@ -96,6 +97,11 @@ export interface GameState {
    * 捕捉机会不动（只有抓到时才重置）。
    */
   battleWildSwitch(location: LocationId, wild: WildSpec): void;
+  /**
+   * 整份换掉存档（云端拉下来的，C2 3.4）：用 migrate 解析（旧版本会升级，坏的返回新存档），写本地，
+   * 清空 viewedEncounterIds 和 nextShiny。不改其他动作的行为。
+   */
+  loadSave(raw: unknown): void;
   /** 放走这只精灵，结束遭遇。 */
   release(location: LocationId): void;
   /** 记录图鉴的「遇到」。已经记过时什么也不做。 */
@@ -483,6 +489,12 @@ export function createGameStore(deps: GameStoreDeps): StoreApi<GameState> {
           replaced.twins = { ...encounter.twins, left: 1 };
         }
         commit({ world: replaceEncounter(save.world, location, replaced) }, now);
+      },
+      loadSave(raw) {
+        const now = clock.now();
+        const save = migrate(raw, now, rng);
+        set({ now, save, viewedEncounterIds: [], nextShiny: false });
+        persist(save);
       },
       release(location) {
         const now = clock.now();
