@@ -1,0 +1,30 @@
+/* 结果章（C3）：方框加旋转，颜色只用样式变量。 */
+.stamp {
+  display: inline-grid;
+  place-items: center;
+  min-width: var(--sp-30);
+  padding: var(--sp-1) var(--sp-2);
+  border: 2px solid currentColor;
+  font-family: var(--font-title);
+  font-weight: 900;
+  font-size: var(--fs-22);
+  line-height: 1.1;
+  transform: rotate(-4deg);
+  opacity: 0.92;
+  background: var(--c-paper);
+}
+.big {
+  font-size: var(--fs-120);
+  border-width: 5px;
+  padding: var(--sp-2) var(--sp-6);
+  box-shadow: var(--shadow-paper);
+}
+.win {
+  color: var(--c-pen);
+}
+.lose {
+  color: var(--c-seal);
+}
+.draw {
+  color: var(--c-ink-2);
+}

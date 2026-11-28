@@ -37,6 +37,8 @@
   gap: 20px;
 }
 .nav a {
+  position: relative;
+  white-space: nowrap;
   font-family: var(--font-title);
   font-weight: 900;
   font-size: var(--fs-md);
@@ -49,6 +51,24 @@
 .nav a.on {
   color: var(--c-ink);
   border-color: var(--c-seal);
+}
+/* 收件箱的未读数：印章红小圆点加数字（C3，4.2） */
+.badge {
+  position: absolute;
+  top: -8px;
+  right: -14px;
+  min-width: 18px;
+  height: 18px;
+  padding: 0 4px;
+  border-radius: 9px;
+  background: var(--c-seal);
+  color: var(--c-paper);
+  font-family: var(--font-num);
+  font-size: var(--fs-11);
+  font-weight: 700;
+  line-height: 18px;
+  text-align: center;
+  letter-spacing: 0;
 }
 .now {
   margin-left: auto;
@@ -126,6 +146,19 @@
   display: none;
 }
 
+/* 五个页签的顶栏在 769–1100px 宽时放不下：小字副标题收起来，间距收紧（C3，4.2） */
+@media (min-width: 769px) and (max-width: 1100px) {
+  .inner {
+    gap: 16px;
+  }
+  .nav {
+    gap: 14px;
+  }
+  .brand small {
+    display: none;
+  }
+}
+
 @media (max-width: 768px) {
   .inner {
     padding: 10px 16px 8px;
@@ -177,17 +210,25 @@
     border-top: 3px double var(--c-ink);
     padding-bottom: env(safe-area-inset-bottom);
   }
+  /* 五个页签在 360px 宽时每个约 72px：字号和字距小一点，文字不换行（C3，4.2） */
   .tabbar a {
+    position: relative;
     flex: 1;
     min-height: var(--sz-row);
     display: grid;
     place-items: center;
     font-family: var(--font-title);
+    font-size: var(--fs-sm);
     font-weight: 900;
-    letter-spacing: 0.3em;
-    text-indent: 0.3em;
+    letter-spacing: 0.1em;
+    text-indent: 0.1em;
+    white-space: nowrap;
     color: var(--c-ink-2);
     text-decoration: none;
+  }
+  .tabbar .badge {
+    top: 6px;
+    right: 8px;
   }
   .tabbar a.on {
     color: var(--c-ink);

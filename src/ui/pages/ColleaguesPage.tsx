@@ -1,0 +1,170 @@
+import { useEffect, useState } from 'react';
+import { versionOf } from '../../core/individual';
+import { findCreature } from '../../core/spawn';
+import { creatures } from '../../data/creatures';
+import { isUnreachable } from '../../net/api';
+import { apiClient, syncEngine } from '../../net/services';
+import type { PlayerCard, PlayersResponse } from '../../shared/api';
+import { Button } from '../components/Button';
+import { Clip } from '../components/Clip';
+import { CreatureArt } from '../components/CreatureArt';
+import { useToast } from '../components/toast/useToast';
+import { cx } from '../cx';
+import { navigate } from '../router';
+import styles from './ColleaguesPage.module.css';
+
+/** 页面的数据状态：读取中、读到了、出错了。 */
+type LoadState =
+  | { status: 'loading' }
+  | { status: 'ready'; data: PlayersResponse }
+  | { status: 'error'; message: string; unreachable: boolean };
+
+/**
+ * 同事页（C3，4.3，档案室风格：每位同事一张卡片）：用户名、图鉴进度、防守队（立绘、版本号），以及「挑战」。
+ * 挑战前先把自己的存档传上去（让服务器用最新的出战队伍），然后跳到战报回放。C4 的「交换」按钮排在按钮区里。
+ */
+export function ColleaguesPage() {
+  const toast = useToast();
+  const [state, setState] = useState<LoadState>({ status: 'loading' });
+  /** 刷新按钮 +1，触发重新读取。 */
+  const [reloadKey, setReloadKey] = useState(0);
+  /** 正在挑战的那位同事的编号（按钮置灰，防止连点）。 */
+  const [busy, setBusy] = useState<number | null>(null);
+
+  useEffect(() => {
+    let cancelled = false;
+    apiClient.players().then(
+      (data) => {
+        if (!cancelled) setState({ status: 'ready', data });
+      },
+      (error: unknown) => {
+        if (!cancelled) {
+          setState({
+            status: 'error',
+            message: messageOf(error),
+            unreachable: isUnreachable(error),
+          });
+        }
+      },
+    );
+    return () => {
+      cancelled = true;
+    };
+  }, [reloadKey]);
+
+  const refresh = () => {
+    setState({ status: 'loading' });
+    setReloadKey((key) => key + 1);
+  };
+
+  const challenge = async (player: PlayerCard) => {
+    setBusy(player.id);
+    try {
+      // 先把自己最新的存档（出战队伍）传上去，服务器按它打
+      await syncEngine.flush();
+      const battle = await apiClient.challenge(player.id);
+      navigate(`/battle/${battle.id}`);
+    } catch (error) {
+      toast({ type: 'error', title: '挑战没有成功', text: messageOf(error) });
+    } finally {
+      setBusy(null);
+    }
+  };
+
+  return (
+    <section className={styles.page} aria-labelledby="colleagues-title">
+      <h2 id="colleagues-title" className={styles.title}>
+        同事
+      </h2>
+      {state.status === 'ready' && (
+        <p className={styles.lead}>今天还能发起 {state.data.challengesLeft} 次挑战</p>
+      )}
+      <div className={styles.toolbar}>
+        <Button size="sm" onClick={refresh} disabled={state.status === 'loading'}>
+          刷新
+        </Button>
+      </div>
+
+      {state.status === 'loading' && <p className={styles.notice}>正在读取同事…</p>}
+      {state.status === 'error' && (
+        <p className={styles.notice}>
+          {state.unreachable ? '连不上服务器，稍后再试' : state.message}
+        </p>
+      )}
+      {state.status === 'ready' && state.data.players.length === 0 && (
+        <p className={styles.notice}>还没有其他同事注册</p>
+      )}
+
+      {state.status === 'ready' && state.data.players.length > 0 && (
+        <ul className={styles.grid}>
+          {state.data.players.map((player) => {
+            const noDefense = player.defense.length === 0;
+            const noTimes = player.challengesLeftVs === 0;
+            const reason = noDefense
+              ? '他还没设防守队'
+              : noTimes
+                ? state.data.challengesLeft === 0
+                  ? '今天的挑战次数用完了'
+                  : '今天挑战他的次数用完了'
+                : undefined;
+            return (
+              <li key={player.id} className={styles.card}>
+                <Clip className={styles.clip} />
+                <div className={styles.head}>
+                  <h3 className={styles.nm}>{player.name}</h3>
+                  <span className={cx('num', styles.caught)}>
+                    图鉴 {player.caught} / {creatures.length}
+                  </span>
+                </div>
+
+                <div className={styles.defense}>
+                  {noDefense ? (
+                    <p className={styles.none}>还没设防守队</p>
+                  ) : (
+                    player.defense.map((view) => {
+                      const creature = findCreature(view.creatureId);
+                      return (
+                        <figure key={view.uid} className={styles.member}>
+                          <div className={styles.art}>
+                            <CreatureArt
+                              id={creature.id}
+                              size={creature.size}
+                              state="normal"
+                              shiny={view.shiny}
+                              stage={view.stage}
+                              scaleBySize={false}
+                            />
+                          </div>
+                          <figcaption className={cx('num', styles.ver)}>
+                            {creature.name} {versionOf(view.level, view.stage)}
+                          </figcaption>
+                        </figure>
+                      );
+                    })
+                  )}
+                </div>
+
+                {/* 按钮区横排：C4 的「交换」按钮排在「挑战」旁边 */}
+                <div className={styles.actions}>
+                  <Button
+                    variant="primary"
+                    disabled={noDefense || noTimes || busy !== null}
+                    title={reason}
+                    onClick={() => void challenge(player)}
+                  >
+                    挑战
+                  </Button>
+                </div>
+                <p className={styles.left}>今天还能挑战他 {player.challengesLeftVs} 次</p>
+              </li>
+            );
+          })}
+        </ul>
+      )}
+    </section>
+  );
+}
+
+function messageOf(error: unknown): string {
+  return error instanceof Error ? error.message : '出错了';
+}

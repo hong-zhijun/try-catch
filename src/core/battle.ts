@@ -50,12 +50,19 @@ export interface Fighter {
   delayed: DelayedSkill[];
 }
 
-/** 野生方的一只（B8）：开战参数。startBattle 的野生参数是 1–2 只，第一只先上场。 */
+/**
+ * 野生方的一只（B8）：开战参数。startBattle 的野生参数是 1–3 只，第一只先上场。
+ * C3（PvP）：stage 缺省 alpha；skills 缺省 defaultLoadout；uid 缺省 null（野生）。PvP 的防守方带 uid，
+ * 它的出招仍按野生方一侧结算（事件的 side 由 attack 按出招的一方决定，不看 uid）。
+ */
 export interface WildSpec {
   creatureId: string;
   level: number;
   traits: Traits;
   name?: string;
+  stage?: StageId;
+  skills?: string[];
+  uid?: string;
 }
 
 /**
@@ -527,19 +534,19 @@ function applySchedule(stats: BaseStats, traits: Traits, now: number): BaseStats
 /** 野生方的一只开战状态：属性按个体差异算，技能是默认出战技能（含编辑器技能，D18、D45），族群按配置或随机（B6b）。 */
 function wildFighter(spec: WildSpec, now: number, rng: Rng): Fighter {
   const stats = applySchedule(
-    calcStats(spec.creatureId, spec.level, 'alpha', spec.traits),
+    calcStats(spec.creatureId, spec.level, spec.stage ?? 'alpha', spec.traits),
     spec.traits,
     now,
   );
   return {
-    uid: null,
+    uid: spec.uid ?? null,
     creatureId: spec.creatureId,
     name: spec.name,
     level: spec.level,
     traits: spec.traits,
     stats,
     hp: stats.hp,
-    skills: defaultLoadout(spec.creatureId, spec.level, spec.traits),
+    skills: spec.skills !== undefined ? [...spec.skills] : defaultLoadout(spec.creatureId, spec.level, spec.traits),
     participated: false,
     statuses: [],
     family: familyForBattle(creatureDefOf(spec.creatureId), rng),
@@ -552,7 +559,7 @@ function wildFighter(spec: WildSpec, now: number, rng: Rng): Fighter {
 
 /**
  * 开始战斗：我方体力全满（D7），第一只在场并标记 participated；野生精灵带 defaultLoadout（D18）。
- * wild 是野生方 1–2 只（B8，竞态双子），第一只先上场，其余进替补席（wildBench）。
+ * wild 是野生方 1–3 只（B8 竞态双子是 1–2 只，C3 PvP 的防守队最多 3 只），第一只先上场，其余进替补席（wildBench）。
  * attemptsLeft 是整场战斗共享的捕捉机会（D4）。now 是开战时的游戏时间（B6a），按时段触发的效果都用它判断，
  * 作息（B8）也按它算四项属性。
  * rng 用来给 random-family 的精灵抽这一场的族群（B6b），抽的顺序是我方队伍按顺序，然后是野生（按列表顺序）。
@@ -566,8 +573,8 @@ export function startBattle(
   rng: Rng,
 ): BattleState {
   if (team.length === 0) throw new RangeError('队伍为空，不能开始战斗');
-  if (wild.length < 1 || wild.length > 2) {
-    throw new RangeError(`野生方需要 1–2 只，收到 ${wild.length} 只`);
+  if (wild.length < 1 || wild.length > 3) {
+    throw new RangeError(`野生方需要 1–3 只，收到 ${wild.length} 只`);
   }
   const player = team.map((member, index): Fighter => {
     checkSkills(member.creatureId, member.skills);
@@ -835,6 +842,7 @@ function attack(
   const outcome = useSkill(boosted, defender, skillId, rng, { noEffects: selfHit });
 
   let next = state;
+  // 事件的 side 按出招的一方（from）写。野生方的精灵可能带 uid（PvP 防守方），不能只看 uid
   if (selfHit) {
     next = withFighter(next, from, {
       ...attacker,
@@ -855,7 +863,7 @@ function attack(
       decoyHp: outcome.attacker.decoyHp,
     });
     next = withFighter(next, target, outcome.defender);
-    events.push(outcome.event);
+    events.push({ ...outcome.event, side: from });
   }
   if (outcome.defender.decoyHp !== defender.decoyHp) {
     say(

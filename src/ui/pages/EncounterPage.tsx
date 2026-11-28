@@ -50,15 +50,9 @@ import { cx } from '../cx';
 import { navigate } from '../router';
 import { familyColor } from '../theme';
 import { BattleControls } from './encounter/BattleControls';
-import { formatBattleEvent, formatGrowth, type BattleNames } from './encounter/battle-log';
-import {
-  canSwitch,
-  fieldTags,
-  hpAfterEvent,
-  hpViewOf,
-  statusTags,
-  type HpView,
-} from './encounter/battle-view';
+import { formatGrowth } from './encounter/battle-log';
+import { canSwitch, fieldTags, hpViewOf, statusTags, type HpView } from './encounter/battle-view';
+import { playBattleEvents } from './encounter/play-events';
 import { EvolutionDialog } from './encounter/EvolutionDialog';
 import { SwitchDialog, type SwitchMember } from './encounter/SwitchDialog';
 import styles from './EncounterPage.module.css';
@@ -618,103 +612,51 @@ export function EncounterPage({ location }: EncounterPageProps) {
     act({ kind: 'switch', to: index });
   };
 
-  /** 按顺序播出一个回合（或换人）的事件：每个事件演完再播下一个，同时写日志、逐步改显示的体力。 */
+  /**
+   * 按顺序播出一个回合（或换人、开战）的事件。演出和日志的顺序在 play-events.ts 里（遭遇页和战报回放共用），
+   * 这里只补遭遇页自己的部分：替补上场时遭遇换成它（store）、战况里的野生也换成它；播完后更新战斗状态，或者分出结果。
+   */
   const playEvents = async (
     before: BattleState,
     next: BattleState,
     events: BattleEvent[],
   ): Promise<void> => {
-    let shown = hpViewOf(before);
     /** 这一回合里野生方在场的那只：替补上场（wild-switch）之后就是替补，名字和立绘都按它。 */
     let wildNow: Fighter = before.wild;
-    for (const event of events) {
-      if (!aliveRef.current) {
-        return;
-      }
-      if (event.type === 'wild-switch') {
+    const outcome = await playBattleEvents(hpViewOf(before), events, {
+      alive: () => aliveRef.current,
+      perform: (run) => perform(run),
+      player: (index) => {
+        const member = next.player[index];
+        return {
+          name: findCreature(member.creatureId).name,
+          sprite: playerOf(member.uid, member.creatureId),
+        };
+      },
+      wildName: () => wildOf(wildNow.creatureId).name,
+      wildSwitch: () => {
         // 竞态双子（B8）：替补站到野生的位置。遭遇换成它（store 里只剩它一只），战况里的野生也换成它。
         wildNow = next.wild;
         battleWildSwitch(location, next.wild);
         updateBattle({ ...before, wild: next.wild });
-      }
-      const after =
-        event.type === 'wild-switch'
-          ? { ...hpAfterEvent(shown, event), wild: next.wild.hp }
-          : hpAfterEvent(shown, event);
-      shown = after;
-      const names: BattleNames = {
-        player: findCreature(next.player[after.active].creatureId).name,
-        wild: wildOf(wildNow.creatureId).name,
-      };
-      const line = formatBattleEvent(event, names);
-      // 出招的体力和日志在冲刺落地时才变（onImpact）；其他事件立刻生效
-      let revealed = false;
-      const reveal = () => {
-        if (revealed) {
-          return;
-        }
-        revealed = true;
-        setHpView(after);
+        const latest = gameStore.getState().save.world.locations[location].encounter;
+        return {
+          hp: next.wild.hp,
+          sprite: latest === null ? null : sceneDataOf(location, latest),
+        };
+      },
+      reveal: (view, line) => {
+        setHpView(view);
         if (line !== null) {
           setBattleLog((prev) => [...prev, line]);
         }
-      };
-      if (event.type !== 'move') {
-        reveal();
-      }
-      switch (event.type) {
-        case 'switch': {
-          const member = next.player[event.to];
-          await perform((scene) => scene.switchPlayer(playerOf(member.uid, member.creatureId)));
-          break;
-        }
-        case 'move':
-          await perform((scene) =>
-            scene.playMove(
-              event.side,
-              {
-                skill: event.skill,
-                hit: event.hit,
-                damage: event.damage,
-                crit: event.crit,
-                healed: event.healed,
-              },
-              reveal,
-            ),
-          );
-          // 没有场景（或演出出错）时也要把体力和日志补上
-          reveal();
-          break;
-        case 'faint':
-          await perform((scene) => scene.playFaint(event.side));
-          break;
-        case 'effect':
-          // 有数字的效果在该侧飘数字并闪白；只有文字的只写日志（reveal 已经写过）
-          if (event.damage !== undefined || event.healed !== undefined) {
-            await perform((scene) =>
-              scene.playEffect(event.side, { damage: event.damage, healed: event.healed }),
-            );
-          }
-          break;
-        case 'capture': {
-          const captured = names.wild;
-          await perform((scene) => scene.playCapture(event.hit, captured));
-          break;
-        }
-        case 'wild-switch': {
-          // 替补入场：store 已经换成它了（上面），画布里旧的淡出，新的入场
-          const latest = gameStore.getState().save.world.locations[location].encounter;
-          if (latest !== null) {
-            await perform((scene) => scene.switchWild(sceneDataOf(location, latest)));
-          }
-          break;
-        }
-        case 'end':
-          endBattle(next, event.result);
-          return;
-      }
+      },
+    });
+    if (outcome.kind === 'aborted') {
+      return;
     }
-    if (!aliveRef.current) {
+    if (outcome.kind === 'ended') {
+      endBattle(next, outcome.result);
       return;
     }
     updateBattle(next);

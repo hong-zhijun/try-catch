@@ -8,7 +8,7 @@ import { cx } from '../cx';
 import styles from './AppShell.module.css';
 
 /** 顶栏和底部导航里的页签。 */
-export type ShellTab = 'floor' | 'dex' | 'team';
+export type ShellTab = 'floor' | 'dex' | 'team' | 'colleagues' | 'inbox';
 
 /** 同步状态的文字（C2 3.6）。 */
 const SYNC_LABEL: Record<SyncStatus, string> = {
@@ -20,10 +20,13 @@ const SYNC_LABEL: Record<SyncStatus, string> = {
   outdated: '有新版本，请刷新',
 };
 
+/** 页签顺序：楼层、图鉴、队伍、同事、收件箱（C3，4.2）。 */
 const TABS: { id: ShellTab; label: string; href: string }[] = [
   { id: 'floor', label: '楼层', href: '#/' },
   { id: 'dex', label: '图鉴', href: '#/dex' },
   { id: 'team', label: '队伍', href: '#/team' },
+  { id: 'colleagues', label: '同事', href: '#/colleagues' },
+  { id: 'inbox', label: '收件箱', href: '#/inbox' },
 ];
 
 export interface AppShellProps {
@@ -41,7 +44,16 @@ export function AppShell({ active, children }: AppShellProps) {
   const slot = currentSlot(now);
   const user = useSession((s) => s.user);
   const status = useSession((s) => s.status);
+  const unread = useSession((s) => s.unreadBattles);
   const [leaving, setLeaving] = useState(false);
+
+  /** 收件箱有未读战报时，页签旁边一个印章红小圆点加数字。 */
+  const badgeOf = (id: ShellTab) =>
+    id === 'inbox' && unread > 0 ? (
+      <span className={styles.badge} title={`${unread} 场战报没看`}>
+        {unread}
+      </span>
+    ) : null;
 
   const logout = async () => {
     setLeaving(true);
@@ -69,6 +81,7 @@ export function AppShell({ active, children }: AppShellProps) {
                 aria-current={tab.id === active ? 'page' : undefined}
               >
                 {tab.label}
+                {badgeOf(tab.id)}
               </a>
             ))}
           </nav>
@@ -108,6 +121,7 @@ export function AppShell({ active, children }: AppShellProps) {
             aria-current={tab.id === active ? 'page' : undefined}
           >
             {tab.label}
+            {badgeOf(tab.id)}
           </a>
         ))}
       </nav>

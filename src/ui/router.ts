@@ -10,6 +10,9 @@ export type Route =
   | { name: 'floor' }
   | { name: 'dex' }
   | { name: 'team' }
+  | { name: 'colleagues' }
+  | { name: 'inbox' }
+  | { name: 'battle'; id: number }
   | { name: 'detail'; id: string }
   | { name: 'encounter'; location: LocationId }
   | { name: 'assets' };
@@ -33,12 +36,22 @@ export function matchRoute(path: string): Route | null {
   if (clean === '/team') {
     return { name: 'team' };
   }
+  if (clean === '/colleagues') {
+    return { name: 'colleagues' };
+  }
+  if (clean === '/inbox') {
+    return { name: 'inbox' };
+  }
   if (clean === ASSETS_ROUTE) {
     return { name: 'assets' };
   }
   const detail = /^\/dex\/([^/]+)$/.exec(clean);
   if (detail && creatures.some((creature) => creature.id === detail[1])) {
     return { name: 'detail', id: detail[1] };
+  }
+  const battle = /^\/battle\/(\d+)$/.exec(clean);
+  if (battle) {
+    return { name: 'battle', id: Number(battle[1]) };
   }
   const encounter = /^\/encounter\/([^/]+)$/.exec(clean);
   if (encounter && isLocationId(encounter[1])) {

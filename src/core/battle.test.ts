@@ -781,7 +781,7 @@ describe('startBattle', () => {
     expect(state.wild.stats).toEqual(calcStats('034', 60, 'alpha', TRAITS));
   });
 
-  it('队伍为空、野生方不是 1–2 只、出战技能数量不对、技能不存在时报错', () => {
+  it('队伍为空、野生方不是 1–3 只、出战技能数量不对、技能不存在时报错', () => {
     const member = (skills: string[]) => ({
       uid: 'a',
       creatureId: '001',
@@ -797,7 +797,7 @@ describe('startBattle', () => {
     expect(() =>
       startBattle(
         [member(['common-poke'])],
-        [...wildDef, wildDef[0], wildDef[0]],
+        [...wildDef, wildDef[0], wildDef[0], wildDef[0]],
         3,
         at(12),
         createRng(1),
@@ -1793,5 +1793,74 @@ describe('个体差异与竞态双子（B8）', () => {
       const { state: next } = resolveTurn(state, { kind: 'capture', hit: false }, createRng(1));
       expect(next.result).toBe('escaped');
     });
+  });
+});
+
+describe('C3：野生方带阶段、技能和 uid（PvP 防守方）', () => {
+  const member = (skills: string[]) => ({
+    uid: 'attacker-1',
+    creatureId: '001',
+    level: 5,
+    stage: 'alpha' as const,
+    traits: TRAITS,
+    skills,
+  });
+
+  it('野生方 3 只可以开战，第一只在场，另外两只进替补席', () => {
+    const wildDef = { creatureId: '001', level: 5, traits: TRAITS };
+    const state = startBattle(
+      [member(['common-poke'])],
+      [wildDef, wildDef, wildDef],
+      3,
+      at(12),
+      createRng(1),
+    );
+    expect(state.wildBench).toHaveLength(2);
+  });
+
+  it('WildSpec 带 stage 时按阶段算属性；不带时按 alpha（和原来一样）', () => {
+    const base = { creatureId: '001', level: 10, traits: TRAITS };
+    const alpha = startBattle([member(['common-poke'])], [base], 3, at(12), createRng(1));
+    const rc = startBattle(
+      [member(['common-poke'])],
+      [{ ...base, stage: 'rc' }],
+      3,
+      at(12),
+      createRng(1),
+    );
+    expect(alpha.wild.stats).toEqual(calcStats('001', 10, 'alpha', TRAITS));
+    expect(rc.wild.stats).toEqual(calcStats('001', 10, 'rc', TRAITS));
+    expect(rc.wild.stats.hp).toBeGreaterThan(alpha.wild.stats.hp);
+  });
+
+  it('WildSpec 带 skills 时用它们，不带时用 defaultLoadout', () => {
+    const base = { creatureId: '001', level: 10, traits: TRAITS };
+    const custom = startBattle(
+      [member(['common-poke'])],
+      [{ ...base, skills: ['common-poke'] }],
+      3,
+      at(12),
+      createRng(1),
+    );
+    const fallback = startBattle([member(['common-poke'])], [base], 3, at(12), createRng(1));
+    expect(custom.wild.skills).toEqual(['common-poke']);
+    expect(fallback.wild.skills).toEqual(defaultLoadout('001', 10, TRAITS));
+  });
+
+  it('WildSpec 带 uid 时 Fighter.uid 就是它；野生方出招的事件 side 仍是 wild', () => {
+    const base = { creatureId: '001', level: 5, traits: TRAITS, uid: 'defender-1' };
+    let state = startBattle([member(['common-poke'])], [base], 3, at(12), createRng(3));
+    expect(state.wild.uid).toBe('defender-1');
+    // 双方都出招若干回合，两方的 move 事件都要带对的 side（以前是按 uid 判断，带了 uid 的野生方会被标成 player）
+    const rng = createRng(3);
+    const sides = new Set<string>();
+    for (let turn = 0; turn < 6 && state.result === null && !state.needSwitch; turn++) {
+      const result = resolveTurn(state, { kind: 'skill', skill: 'common-poke' }, rng);
+      for (const event of result.events) {
+        if (event.type === 'move') sides.add(event.side);
+      }
+      state = result.state;
+    }
+    expect([...sides].sort()).toEqual(['player', 'wild']);
   });
 });

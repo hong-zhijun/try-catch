@@ -1,7 +1,10 @@
 /**
- * 前后端共用的接口类型和纯函数（C2）。只放类型和纯函数，不碰 DOM、不碰 node:*。
- * 规则见 docs/06-v0.3-decisions.md 的 S10、S11、S15、S16。
+ * 前后端共用的接口类型和纯函数（C2、C3）。只放类型和纯函数，不碰 DOM、不碰 node:*。
+ * 规则见 docs/06-v0.3-decisions.md 的 S10、S11、S15、S16、S20–S22。
  */
+import type { PvpFighterView, PvpRecord, PvpResult } from '../core/pvp';
+import { isRecord } from '../core/world';
+import { isStageId } from '../core/save';
 
 export interface UserInfo {
   id: number;
@@ -41,11 +44,99 @@ export interface SaveConflictBody {
   save: unknown;
 }
 
-/** GET /api/sync：轮询用。C3 起会加字段（收件箱未读等），加的字段都可选。 */
+/** GET /api/sync：轮询用。C3 起加 unreadBattles（服务端总是返回），之后的里程碑加的字段都可选。 */
 export interface SyncResponse {
   rev: number;
   appVersion: string;
   saveVersion: number;
+  /** 我还没看的战报数（C3，防守方的未读）。 */
+  unreadBattles?: number;
+}
+
+/** 同事页的一张卡片（C3，S22）：除自己以外的每位玩家。 */
+export interface PlayerCard {
+  id: number;
+  name: string;
+  /** 云端存档 dex.caught 的数量；没有存档为 0。 */
+  caught: number;
+  /** 防守队；没有存档或为空时 []。maxHp 只是按配置算的基础值，卡片上不显示。 */
+  defense: PvpFighterView[];
+  /** 今天还能挑战他几次（同时受每日总数限制，取两者较小，S20）。 */
+  challengesLeftVs: number;
+}
+
+/** GET /api/players。 */
+export interface PlayersResponse {
+  players: PlayerCard[];
+  /** 今天还能发起几次挑战（每日总数）。 */
+  challengesLeft: number;
+}
+
+/** 收件箱和战报的一行（C3，S21）。result 是挑战方视角的结果。 */
+export interface BattleSummary {
+  id: number;
+  /** 对战时间（毫秒）。 */
+  at: number;
+  attacker: { id: number; name: string };
+  defender: { id: number; name: string };
+  result: PvpResult;
+  /** 我是防守方且还没看过。 */
+  unread: boolean;
+}
+
+/** 战报详情：带回放记录。 */
+export interface BattleDetail extends BattleSummary {
+  record: PvpRecord;
+}
+
+/** GET /api/battles。 */
+export interface BattlesResponse {
+  battles: BattleSummary[];
+}
+
+/** GET /api/battles/:id 和 POST /api/challenges 的响应。 */
+export interface BattleResponse {
+  battle: BattleDetail;
+}
+
+/** POST /api/challenges 的请求体。 */
+export interface ChallengeRequest {
+  defenderId: number;
+}
+
+const PVP_RESULTS: readonly string[] = ['attacker', 'defender', 'draw'];
+
+/** 是不是 PvP 的结果（挑战方视角）。 */
+export function isPvpResult(value: unknown): value is PvpResult {
+  return typeof value === 'string' && PVP_RESULTS.includes(value);
+}
+
+/**
+ * 战报记录的结构检查（只查字段类型和数组，不逐项查）：我们自己写进去的，这里防止数据坏了、界面直接崩掉。
+ */
+export function isPvpRecord(value: unknown): value is PvpRecord {
+  return (
+    isRecord(value) &&
+    typeof value.startedAt === 'number' &&
+    typeof value.turns === 'number' &&
+    isPvpResult(value.result) &&
+    Array.isArray(value.attacker) &&
+    Array.isArray(value.defender) &&
+    Array.isArray(value.steps)
+  );
+}
+
+/** 一只回放用精灵的样子（PvpFighterView）是否完整。 */
+export function isPvpFighterView(value: unknown): value is PvpFighterView {
+  return (
+    isRecord(value) &&
+    typeof value.uid === 'string' &&
+    typeof value.creatureId === 'string' &&
+    typeof value.level === 'number' &&
+    isStageId(value.stage) &&
+    typeof value.shiny === 'boolean' &&
+    typeof value.maxHp === 'number'
+  );
 }
 
 export interface ApiErrorBody {

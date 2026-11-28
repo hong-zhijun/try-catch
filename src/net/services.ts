@@ -4,6 +4,7 @@ import { sessionStore } from '../state/session-store';
 import { localStorageAdapter } from '../state/storage';
 import { createAccount } from './account';
 import { createApiClient } from './api';
+import { createBattleNotice } from './battle-notice';
 import { readAuth } from './auth-storage';
 import { createSyncEngine } from './sync';
 
@@ -13,6 +14,12 @@ import { createSyncEngine } from './sync';
 export const apiClient = createApiClient({
   getToken: () => readAuth(localStorageAdapter)?.token ?? null,
   fetch: (input, init) => window.fetch(input, init),
+});
+
+/** 战报提示（C3，S21）：轮询拿到未读战报数后，有新的就弹 Toast。 */
+const battleNotice = createBattleNotice({
+  api: apiClient,
+  notify: (notice) => toast(notice),
 });
 
 export const syncEngine = createSyncEngine({
@@ -25,6 +32,7 @@ export const syncEngine = createSyncEngine({
   timers: { setTimeout, clearTimeout },
   isHidden: () => document.hidden,
   notify: (notice) => toast(notice),
+  onSynced: (info) => battleNotice.observe(info.unreadBattles ?? 0),
 });
 
 export const account = createAccount({

@@ -1,0 +1,118 @@
+/* 同事页（C3，4.3）：档案卡（白纸、回形针、表格线）。颜色、字号、间距只用样式变量。 */
+.page {
+  padding-top: var(--sp-6);
+}
+.title {
+  font-family: var(--font-title);
+  font-weight: 900;
+  font-size: var(--fs-26);
+  margin: 0 0 var(--sp-2);
+}
+.lead {
+  font-family: var(--font-hand);
+  font-size: var(--fs-17);
+  color: var(--c-pen);
+  margin: 0 0 var(--sp-3);
+}
+.toolbar {
+  display: flex;
+  justify-content: flex-end;
+  margin-bottom: var(--sp-3);
+}
+.notice {
+  font-family: var(--font-hand);
+  font-size: var(--fs-17);
+  color: var(--c-ink-2);
+  padding: var(--sp-6) 0;
+  text-align: center;
+}
+.grid {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(280px, 1fr));
+  gap: var(--sp-5);
+}
+.card {
+  position: relative;
+  background: var(--c-sheet);
+  box-shadow: var(--shadow-file);
+  padding: var(--sp-4) var(--sp-4) var(--sp-3);
+  display: grid;
+  gap: var(--sp-3);
+  align-content: start;
+}
+/* 回形针夹在卡片顶边正中，不压住右上角的图鉴进度 */
+.clip {
+  position: absolute;
+  top: -6px;
+  left: 50%;
+  right: auto;
+  transform: translateX(-50%);
+}
+.head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: var(--sp-2);
+  border-bottom: 1px solid var(--c-line);
+  padding-bottom: var(--sp-2);
+}
+.nm {
+  margin: 0;
+  font-family: var(--font-title);
+  font-weight: 900;
+  font-size: var(--fs-18);
+  overflow-wrap: anywhere;
+}
+.caught {
+  font-size: var(--fs-13);
+  color: var(--c-ink-2);
+  white-space: nowrap;
+}
+.defense {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: var(--sp-2);
+  align-items: end;
+  min-height: 110px;
+}
+.none {
+  grid-column: 1 / -1;
+  font-family: var(--font-hand);
+  color: var(--c-ink-3);
+  margin: 0;
+}
+.member {
+  margin: 0;
+  display: grid;
+  justify-items: center;
+  gap: var(--sp-1);
+  min-width: 0;
+}
+.art {
+  width: 100%;
+  max-width: 96px;
+}
+.ver {
+  font-size: var(--fs-11);
+  color: var(--c-ink-2);
+  text-align: center;
+  overflow-wrap: anywhere;
+}
+.actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--sp-2);
+}
+.actions button {
+  min-width: var(--touch);
+  min-height: var(--touch);
+}
+.left {
+  margin: 0;
+  font-family: var(--font-hand);
+  font-size: var(--fs-13);
+  color: var(--c-ink-2);
+}

@@ -1,0 +1,82 @@
+/* 收件箱（C3，4.4）：战报列表，每行一个可以点的按钮（高度至少 44px）。颜色、字号、间距只用样式变量。 */
+.page {
+  padding-top: var(--sp-6);
+}
+.title {
+  font-family: var(--font-title);
+  font-weight: 900;
+  font-size: var(--fs-26);
+  margin: 0 0 var(--sp-4);
+}
+.cap {
+  font-family: var(--font-title);
+  font-weight: 900;
+  font-size: var(--fs-17);
+  letter-spacing: 0.1em;
+  border-bottom: 1px solid var(--c-ink);
+  padding-bottom: var(--sp-1);
+  margin: 0 0 var(--sp-2);
+}
+.notice {
+  font-family: var(--font-hand);
+  font-size: var(--fs-17);
+  color: var(--c-ink-2);
+  padding: var(--sp-5) 0;
+  text-align: center;
+}
+.list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  background: var(--c-sheet);
+  box-shadow: var(--shadow-file);
+}
+.list li + li {
+  border-top: 1px dashed var(--c-line);
+}
+.row {
+  width: 100%;
+  min-height: var(--touch);
+  display: flex;
+  align-items: center;
+  gap: var(--sp-3);
+  padding: var(--sp-3) var(--sp-4);
+  background: transparent;
+  border: 0;
+  font: inherit;
+  color: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+.row:hover {
+  background: var(--c-sheet-hover);
+}
+.dot {
+  width: var(--sp-3);
+  flex: none;
+  display: grid;
+  place-items: center;
+}
+.unread {
+  display: block;
+  width: var(--sp-2);
+  height: var(--sp-2);
+  border-radius: 50%;
+  background: var(--c-seal);
+}
+.body {
+  flex: 1;
+  min-width: 0;
+  display: grid;
+  gap: var(--sp-1);
+}
+.text {
+  font-family: var(--font-title);
+  font-weight: 900;
+  font-size: var(--fs-sm);
+  overflow-wrap: anywhere;
+}
+.when {
+  font-size: var(--fs-11);
+  color: var(--c-ink-2);
+}

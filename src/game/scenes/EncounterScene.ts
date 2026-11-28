@@ -29,6 +29,11 @@ export interface EncounterSceneData {
   hidden: boolean;
   /** 空指针抓到之前显示为虚线圆加 null，不加载立绘。 */
   unknown: boolean;
+  /**
+   * 野生方（C3：PvP 的防守方）的发布阶段，立绘按阶段挑（artCandidates）；不给按 alpha。
+   * 遭遇页的野生精灵不给。阶段特效（描边、光晕）野生方暂时不加。TODO(规则待定): 防守方的阶段特效。
+   */
+  stage?: StageId;
 }
 
 /** 战斗里的一方：我方或野生方。 */
@@ -213,7 +218,10 @@ export class EncounterScene extends Phaser.Scene {
     if (data.unknown) {
       return;
     }
-    this.load.image(`creature-${data.creatureId}`, `/assets/creatures/${data.creatureId}.webp`);
+    // 野生方的立绘按阶段挑（C3）：候选都加载，create 时用第一个加载成功的（alpha 只有基础立绘）
+    for (const url of artCandidates(data.creatureId, data.stage ?? 'alpha')) {
+      this.load.image(artTextureKey(url), url);
+    }
 
     // 滴答姆在页面停留期间会变成溢出姆，先把溢出姆的图也载入，换图时不用再等加载。
     const creature = findCreature(data.creatureId);
@@ -302,6 +310,10 @@ export class EncounterScene extends Phaser.Scene {
    * next 是新精灵的画布数据，之后 applyEncounter 就按它比较。战斗里用，页面不在战斗中时不调用。
    */
   async switchWild(next: EncounterSceneData): Promise<void> {
+    // 替补的立绘（C3，按阶段）可能还没加载：先加载，再淡出旧的
+    if (!next.unknown && !next.hidden) {
+      await this.ensureArt(next.creatureId, next.stage ?? 'alpha');
+    }
     await this.animating(async () => {
       const old = this.creature;
       if (old !== null) {
@@ -491,10 +503,29 @@ export class EncounterScene extends Phaser.Scene {
     return this.scale.height * CREATURE_HEIGHT_RATIO * sizeScale[creature.size] * data.displayScale;
   }
 
-  /** 立绘的贴图键，闪光时用色相旋转后的版本。 */
+  /** 立绘的贴图键：按阶段挑第一个已经加载的（C3），闪光时用色相旋转后的版本。 */
   private textureKey(data: EncounterSceneData): string {
-    const base = `creature-${data.creatureId}`;
+    const base = this.artKeyOf(data.creatureId, data.stage ?? 'alpha');
     return data.shiny ? this.hueRotatedTexture(base) : base;
+  }
+
+  /** 按阶段的立绘候选里第一个已经加载的贴图键；都没有时用第一个（Phaser 会显示缺图占位）。 */
+  private artKeyOf(creatureId: string, stage: StageId): string {
+    const keys = artCandidates(creatureId, stage).map(artTextureKey);
+    return keys.find((key) => this.textures.exists(key)) ?? keys[0];
+  }
+
+  /** 按阶段加载野生方的立绘：依次试候选，第一个加载成功的为止（和 ensureTexture 的做法一样）。 */
+  private async ensureArt(creatureId: string, stage: StageId): Promise<void> {
+    for (const url of artCandidates(creatureId, stage)) {
+      const key = artTextureKey(url);
+      if (!this.textures.exists(key)) {
+        await this.loadImage(key, url);
+      }
+      if (this.textures.exists(key)) {
+        return;
+      }
+    }
   }
 
   /**

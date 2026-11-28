@@ -2,6 +2,8 @@ import type Database from 'better-sqlite3';
 import type { Clock } from '../src/core/clock';
 import type { Rng } from '../src/core/rng';
 import { registerAccountRoutes } from './accounts';
+import { registerPlayerRoutes } from './players';
+import { registerPvpRoutes } from './pvp';
 import { registerHealthRoutes } from './health';
 import { createRouter, type ApiRequest, type ApiResponse } from './http';
 import { registerSaveRoutes } from './saves';
@@ -25,6 +27,8 @@ export function createApp(deps: AppDeps): App {
   registerHealthRoutes(router, deps);
   registerAccountRoutes(router, deps);
   registerSaveRoutes(router, deps);
+  registerPlayerRoutes(router, deps);
+  registerPvpRoutes(router, deps);
   return {
     handle: (req) => router.handle(req),
   };

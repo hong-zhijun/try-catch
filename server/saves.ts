@@ -1,10 +1,11 @@
 /**
- * 存档接口（C2）：GET /api/save、PUT /api/save、GET /api/sync。
+ * 存档接口（C2）：GET /api/save、PUT /api/save、GET /api/sync（C3 起带未读战报数）。
  * 服务器从不改存档内容（S16）：只检查、只保存（S2、S15）。
+ * GET /api/save 和 409 的响应都原样返回存档 JSON（不经过 parseSave），因为旧版本的存档要让前端 migrate 升级。
  */
 import type Database from 'better-sqlite3';
 import type { Clock } from '../src/core/clock';
-import { parseSave, SAVE_VERSION, type SaveV4 } from '../src/core/save';
+import { parseSave, SAVE_VERSION, type SaveV5 } from '../src/core/save';
 import { battleConfig } from '../src/data/battle-config';
 import type {
   SaveConflictBody,
@@ -15,6 +16,8 @@ import type {
 import { requireUser } from './auth';
 import { APP_VERSION, serverConfig } from './config';
 import { HttpError, type ApiResponse, type Router } from './http';
+import { unreadBattleCount } from './pvp';
+import { readSaveRow } from './save-store';
 
 export interface SaveDeps {
   db: Database.Database;
@@ -25,7 +28,7 @@ export interface SaveDeps {
  * 服务端的基本检查（S2）：parseSave 已经查过结构、精灵编号、队伍和图鉴，这里只补等级范围。
  * 通过返回 null，否则返回中文原因。
  */
-export function checkSave(save: SaveV4): string | null {
+export function checkSave(save: SaveV5): string | null {
   for (const item of save.collection) {
     if (!Number.isInteger(item.level) || item.level < 1 || item.level > battleConfig.maxLevel) {
       return `收藏里有精灵的等级不在 1 到 ${battleConfig.maxLevel} 之间`;
@@ -104,18 +107,10 @@ export function registerSaveRoutes(router: Router, deps: SaveDeps): void {
       rev: readSaveRow(db, user.id)?.rev ?? 0,
       appVersion: APP_VERSION,
       saveVersion: SAVE_VERSION,
+      unreadBattles: unreadBattleCount(db, user.id),
     };
     return { status: 200, body };
   });
-}
-
-interface SaveRow {
-  rev: number;
-  data: string;
-}
-
-function readSaveRow(db: Database.Database, userId: number): SaveRow | undefined {
-  return db.prepare<[number], SaveRow>('SELECT rev, data FROM saves WHERE user_id = ?').get(userId);
 }
 
 /** 库里存的是客户端传上来的 JSON，读出来原样返回。 */

@@ -13,10 +13,12 @@ import { useToast } from './components/toast/useToast';
 import { DebugPanel } from './debug/DebugPanel';
 import { usePageVisibility } from './hooks/usePageVisibility';
 import { useTitleNotice } from './hooks/useTitleNotice';
+import { ColleaguesPage } from './pages/ColleaguesPage';
 import { ConflictDialog } from './pages/ConflictDialog';
 import { DexPage } from './pages/DexPage';
 import { DetailPage } from './pages/DetailPage';
 import { FloorPage } from './pages/FloorPage';
+import { InboxPage } from './pages/InboxPage';
 import { LoginPage } from './pages/LoginPage';
 import { TeamPage } from './pages/TeamPage';
 import { matchRoute, navigate, useHashRoute, type Route } from './router';
@@ -28,6 +30,10 @@ const EncounterPage = lazy(() =>
 );
 const AssetsPage = lazy(() =>
   import('./pages/dev/AssetsPage').then((module) => ({ default: module.AssetsPage })),
+);
+// 战报回放也用到 Phaser（C3）
+const ReplayPage = lazy(() =>
+  import('./pages/ReplayPage').then((module) => ({ default: module.ReplayPage })),
 );
 
 /** 界面驱动的计时：每秒推进一次世界。 */
@@ -184,6 +190,11 @@ function baseOf(route: Route): ShellTab {
       return 'dex';
     case 'team':
       return 'team';
+    case 'colleagues':
+      return 'colleagues';
+    case 'inbox':
+    case 'battle':
+      return 'inbox';
     default:
       return 'floor';
   }
@@ -195,6 +206,10 @@ function pageOf(base: ShellTab) {
       return <DexPage />;
     case 'team':
       return <TeamPage />;
+    case 'colleagues':
+      return <ColleaguesPage />;
+    case 'inbox':
+      return <InboxPage />;
     case 'floor':
       return <FloorPage />;
   }
@@ -210,6 +225,13 @@ function overlayOf(route: Route) {
       return (
         <Suspense fallback={null}>
           <EncounterPage location={route.location} />
+        </Suspense>
+      );
+    case 'battle':
+      // 战报回放盖在收件箱上（C3）；换了战报就整个换掉，画布和状态从头来
+      return (
+        <Suspense fallback={null}>
+          <ReplayPage key={route.id} id={route.id} />
         </Suspense>
       );
     default:

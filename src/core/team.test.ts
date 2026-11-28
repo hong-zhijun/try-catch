@@ -1,8 +1,16 @@
 import { describe, expect, it } from 'vitest';
 import { createRng } from './rng';
-import { newSave, type Individual, type SaveV4 } from './save';
+import { newSave, type Individual, type SaveV5 } from './save';
 import { defaultLoadout, skillsKnownAt } from './stats';
-import { defaultTeam, isValidLoadout, TEAM_SIZE, withLoadout, withTeam } from './team';
+import {
+  defaultTeam,
+  isValidLoadout,
+  membersOf,
+  TEAM_SIZE,
+  withDefense,
+  withLoadout,
+  withTeam,
+} from './team';
 
 const NOW = 1_000;
 
@@ -24,7 +32,7 @@ function individual(uid: string, creatureId: string, level: number, caughtAt = N
 }
 
 /** 收藏换成给定的个体，队伍是前三只。 */
-function saveOf(...collection: Individual[]): SaveV4 {
+function saveOf(...collection: Individual[]): SaveV5 {
   return {
     ...newSave(0, createRng(1)),
     collection,
@@ -110,5 +118,42 @@ describe('withLoadout 换技能（D17）', () => {
       ]),
     ).toBeNull();
     expect(withLoadout(save, 'zzz', ['common-poke'])).toBeNull();
+  });
+});
+
+describe('withDefense 防守队（C3，S17）', () => {
+  const save = saveOf(
+    individual('aaaaaaaaaaaa', '001', 5),
+    individual('bbbbbbbbbbbb', '002', 6),
+    individual('cccccccccccc', '003', 7),
+    individual('dddddddddddd', '004', 8),
+  );
+
+  it('整份替换，顺序即防守的顺序；不改出战队伍', () => {
+    const next = withDefense(save, ['cccccccccccc', 'aaaaaaaaaaaa']);
+    expect(next?.defense).toEqual(['cccccccccccc', 'aaaaaaaaaaaa']);
+    expect(next?.team).toEqual(save.team);
+  });
+
+  it('可以为空；超过 TEAM_SIZE、重复、不在收藏里都返回 null', () => {
+    expect(withDefense(save, [])?.defense).toEqual([]);
+    expect(withDefense(save, ['aaaaaaaaaaaa', 'bbbbbbbbbbbb', 'cccccccccccc', 'dddddddddddd'])).toBeNull();
+    expect(withDefense(save, ['aaaaaaaaaaaa', 'aaaaaaaaaaaa'])).toBeNull();
+    expect(withDefense(save, ['zzzzzzzzzzzz'])).toBeNull();
+    expect(TEAM_SIZE).toBe(3);
+  });
+});
+
+describe('membersOf（C3，原来的 teamMembers）', () => {
+  it('按 uids 的顺序取队员，技能用个体自己的出战技能，收藏里找不到的跳过', () => {
+    const save = saveOf(
+      individual('aaaaaaaaaaaa', '001', 5),
+      individual('bbbbbbbbbbbb', '002', 6),
+    );
+    const members = membersOf(save, ['bbbbbbbbbbbb', 'zzzzzzzzzzzz', 'aaaaaaaaaaaa']);
+    expect(members.map((m) => m.uid)).toEqual(['bbbbbbbbbbbb', 'aaaaaaaaaaaa']);
+    expect(members[0]).toMatchObject({ creatureId: '002', level: 6, stage: 'alpha' });
+    expect(members[0].skills).toEqual(save.collection[1].loadout);
+    expect(membersOf(save, [])).toEqual([]);
   });
 });

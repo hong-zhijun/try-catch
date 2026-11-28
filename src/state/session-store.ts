@@ -30,6 +30,8 @@ export interface SessionState {
   conflict: ConflictPrompt | null;
   /** 存档已经读好（或确认离线、先用本地的），游戏界面才显示。 */
   ready: boolean;
+  /** 我还没看的战报数（C3，防守方）。轮询时更新；收件箱红点和标签页标题用它。 */
+  unreadBattles: number;
 }
 
 export function createSessionStore(): StoreApi<SessionState> {
@@ -38,6 +40,7 @@ export function createSessionStore(): StoreApi<SessionState> {
     status: 'idle',
     conflict: null,
     ready: false,
+    unreadBattles: 0,
   }));
 }
 

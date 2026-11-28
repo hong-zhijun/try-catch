@@ -1,9 +1,10 @@
 import { battleConfig } from '../data/battle-config';
-import type { Individual, SaveV4 } from './save';
+import type { TeamMember } from './battle';
+import type { Individual, SaveV5 } from './save';
 
 /**
  * 队伍最多几只（D25）。放在这里而不是 battle-config，是为了不动 src/data 里已经定好的数值；
- * 要做成配置时挪到 src/data/battle-config.ts。
+ * 要做成配置时挪到 src/data/battle-config.ts。防守队（C3）的上限也是它。
  */
 export const TEAM_SIZE = 3;
 
@@ -28,25 +29,65 @@ export function defaultTeam(
     .map((item) => item.uid);
 }
 
+/** 一串 uid 能不能当队伍 / 防守队：0 到 TEAM_SIZE 个、不重复、都在收藏里。 */
+function validUids(save: SaveV5, uids: readonly string[]): boolean {
+  if (uids.length > TEAM_SIZE || new Set(uids).size !== uids.length) {
+    return false;
+  }
+  return uids.every((uid) => save.collection.some((item) => item.uid === uid));
+}
+
 /**
  * 整队替换（D25）：uid 0 到 TEAM_SIZE 个、不重复、都在收藏里，顺序即上场顺序。
  * 不合法返回 null，调用方忽略这次操作。
  */
-export function withTeam(save: SaveV4, uids: readonly string[]): SaveV4 | null {
-  if (uids.length > TEAM_SIZE || new Set(uids).size !== uids.length) {
-    return null;
-  }
-  if (!uids.every((uid) => save.collection.some((item) => item.uid === uid))) {
+export function withTeam(save: SaveV5, uids: readonly string[]): SaveV5 | null {
+  if (!validUids(save, uids)) {
     return null;
   }
   return { ...save, team: [...uids] };
 }
 
 /**
+ * 整份防守队替换（C3，S17）：规则和 withTeam 一样（0 到 TEAM_SIZE 个、不重复、都在收藏里，有顺序）。
+ * 不合法返回 null，调用方忽略这次操作。
+ */
+export function withDefense(save: SaveV5, uids: readonly string[]): SaveV5 | null {
+  if (!validUids(save, uids)) {
+    return null;
+  }
+  return { ...save, defense: [...uids] };
+}
+
+/**
+ * 按 uid 顺序取出队员（C3，原来在 state/team.ts 的 teamMembers）：技能用每只个体自己的出战技能（loadout，D17），
+ * 阶段决定属性倍率（B5），个体差异（B8）影响属性。收藏里找不到的 uid 跳过（parseSave 已经保证不会有）。不修改存档。
+ * 出战队伍用 membersOf(save, save.team)，防守队用 membersOf(save, save.defense)。
+ */
+export function membersOf(save: SaveV5, uids: readonly string[]): TeamMember[] {
+  return uids.flatMap((uid) => {
+    const item = save.collection.find((ind) => ind.uid === uid);
+    if (item === undefined) {
+      return [];
+    }
+    return [
+      {
+        uid: item.uid,
+        creatureId: item.creatureId,
+        level: item.level,
+        stage: item.stage,
+        traits: item.traits,
+        skills: [...item.loadout],
+      },
+    ];
+  });
+}
+
+/**
  * 换技能（D17）：个体必须存在，skills 合法（见 isValidLoadout）。
  * 不合法返回 null，调用方忽略这次操作。
  */
-export function withLoadout(save: SaveV4, uid: string, skills: readonly string[]): SaveV4 | null {
+export function withLoadout(save: SaveV5, uid: string, skills: readonly string[]): SaveV5 | null {
   const target = save.collection.find((item) => item.uid === uid);
   if (target === undefined || !isValidLoadout(target.learned, skills)) {
     return null;

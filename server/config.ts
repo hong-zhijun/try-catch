@@ -18,6 +18,12 @@ export const serverConfig = {
   maxSaveBytes: 2 * 1024 * 1024,
   /** 最后在线时间的写入间隔（毫秒）：距上次写入不到这么久就不写数据库（requireUser）。 */
   lastSeenWriteMs: 10 * 60 * 1000,
+  /** 异步 PvP（C3，S20）：每人每天最多发起几次挑战；同一个对手每天最多几次；收件箱最多列出最近几场。 */
+  pvp: {
+    dailyChallenges: 10,
+    dailyPerOpponent: 3,
+    listLimit: 30,
+  },
 } as const;
 
 export interface ServerEnv {

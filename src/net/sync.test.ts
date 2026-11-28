@@ -2,7 +2,7 @@ import type { StoreApi } from 'zustand/vanilla';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { createGameClock, createManualClock, type ManualClock } from '../core/clock';
 import { createRng } from '../core/rng';
-import { newSave, type SaveV4 } from '../core/save';
+import { newSave, SAVE_VERSION, type SaveV5 } from '../core/save';
 import { creatures } from '../data/creatures';
 import { syncConfig } from '../data/sync-config';
 import {
@@ -21,7 +21,7 @@ import { createSyncEngine, readSyncMeta, SYNC_KEY, type SyncEngine, type SyncNot
 
 const NOW = 1_764_300_000_000;
 const USER: UserInfo = { id: 1, name: '甲' };
-const SAVE_VERSION_NOW = 4;
+const SAVE_VERSION_NOW = SAVE_VERSION;
 
 function memoryStorage(): KeyValueStorage & { data: Map<string, string> } {
   const data = new Map<string, string>();
@@ -43,7 +43,7 @@ function syncMeta(ownerId: number | null, rev: number, dirty: boolean): string {
 }
 
 /** 按 JSON 往返一次：和云端存进去、读出来的样子一致。 */
-function asCloud(save: SaveV4): unknown {
+function asCloud(save: SaveV5): unknown {
   const value: unknown = JSON.parse(JSON.stringify(save));
   return value;
 }
@@ -63,6 +63,11 @@ function fakeApi() {
     getSave,
     putSave,
     sync,
+    players: vi.fn<ApiClient['players']>(),
+    challenge: vi.fn<ApiClient['challenge']>(),
+    battles: vi.fn<ApiClient['battles']>(async () => []),
+    battle: vi.fn<ApiClient['battle']>(),
+    markBattleSeen: vi.fn<ApiClient['markBattleSeen']>(async () => undefined),
   };
   return { api, sync, getSave, putSave };
 }

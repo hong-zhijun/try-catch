@@ -74,7 +74,7 @@ describe('统一存档', () => {
 
     store.getState().tick();
     const raw = saved(storage);
-    expect(raw).toMatchObject({ version: 4, playerId: expect.any(String), updatedAt: WED_0930 });
+    expect(raw).toMatchObject({ version: 5, playerId: expect.any(String), updatedAt: WED_0930 });
     expect(raw.collection).toHaveLength(1);
   });
 
@@ -767,6 +767,23 @@ describe('战斗状态（B3）与成长（B4）', () => {
     const before = store.getState().save;
     store.getState().setTeam(['zzzzzzzzzzzz']);
     store.getState().setTeam([starter.uid, starter.uid]);
+    expect(store.getState().save).toBe(before);
+  });
+
+  it('setDefense（C3，S17）：整份换防守队并存档，不改出战队伍；不合法的忽略', () => {
+    const { store, storage } = withWarning();
+    store.getState().attempt('workspace', true);
+    const [starter, caught] = store.getState().save.collection;
+    expect(store.getState().save.defense).toEqual([starter.uid]);
+
+    store.getState().setDefense([caught.uid]);
+    expect(store.getState().save.defense).toEqual([caught.uid]);
+    expect(store.getState().save.team).toEqual([starter.uid, caught.uid]);
+    expect(saved(storage).defense).toEqual([caught.uid]);
+
+    const before = store.getState().save;
+    store.getState().setDefense(['zzzzzzzzzzzz']);
+    store.getState().setDefense([starter.uid, starter.uid]);
     expect(store.getState().save).toBe(before);
   });
 

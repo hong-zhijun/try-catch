@@ -1,15 +1,24 @@
 import { isRecord } from '../core/world';
 import { syncConfig } from '../data/sync-config';
-import type {
-  ApiErrorBody,
-  AuthRequest,
-  AuthResponse,
-  SaveConflictBody,
-  SaveGetResponse,
-  SavePutRequest,
-  SavePutResponse,
-  SyncResponse,
-  UserInfo,
+import {
+  isPvpFighterView,
+  isPvpRecord,
+  isPvpResult,
+  type ApiErrorBody,
+  type AuthRequest,
+  type AuthResponse,
+  type BattleDetail,
+  type BattleSummary,
+  type BattlesResponse,
+  type ChallengeRequest,
+  type PlayerCard,
+  type PlayersResponse,
+  type SaveConflictBody,
+  type SaveGetResponse,
+  type SavePutRequest,
+  type SavePutResponse,
+  type SyncResponse,
+  type UserInfo,
 } from '../shared/api';
 
 /** 服务器返回了非 2xx，或者 2xx 但内容不对。code、message 来自服务器的错误体。 */
@@ -59,6 +68,16 @@ export interface ApiClient {
   getSave(): Promise<SaveGetResponse>;
   putSave(req: SavePutRequest): Promise<SavePutResponse>;
   sync(): Promise<SyncResponse>;
+  /** 同事列表（C3）。 */
+  players(): Promise<PlayersResponse>;
+  /** 挑战一位同事：服务器立刻打完一场，返回战报（带回放记录）。 */
+  challenge(defenderId: number): Promise<BattleDetail>;
+  /** 收件箱：自己参与的战报，新的在前。 */
+  battles(): Promise<BattleSummary[]>;
+  /** 一场战报的详情（只有双方能看）。 */
+  battle(id: number): Promise<BattleDetail>;
+  /** 防守方看过了这场战报。 */
+  markBattleSeen(id: number): Promise<void>;
 }
 
 /** 和 fetch 同形的函数，测试里传假的。 */
@@ -154,6 +173,26 @@ export function createApiClient(deps: ApiClientDeps): ApiClient {
       const { status, data } = await call('GET', '/api/sync');
       return required(status, data, asSyncResponse(data));
     },
+    async players() {
+      const { status, data } = await call('GET', '/api/players');
+      return required(status, data, asPlayersResponse(data));
+    },
+    async challenge(defenderId) {
+      const req: ChallengeRequest = { defenderId };
+      const { status, data } = await call('POST', '/api/challenges', req);
+      return required(status, data, asBattleDetailOf(data));
+    },
+    async battles() {
+      const { status, data } = await call('GET', '/api/battles');
+      return required(status, data, asBattlesResponse(data)).battles;
+    },
+    async battle(id) {
+      const { status, data } = await call('GET', `/api/battles/${id}`);
+      return required(status, data, asBattleDetailOf(data));
+    },
+    async markBattleSeen(id) {
+      await call('POST', `/api/battles/${id}/seen`);
+    },
   };
 }
 
@@ -224,5 +263,105 @@ function asSyncResponse(value: unknown): SyncResponse | null {
   ) {
     return null;
   }
-  return { rev: value.rev, appVersion: value.appVersion, saveVersion: value.saveVersion };
+  // unreadBattles 是 C3 加的可选字段（没有就是 undefined，用的地方按 0 算）
+  const unreadBattles = typeof value.unreadBattles === 'number' ? value.unreadBattles : undefined;
+  return {
+    rev: value.rev,
+    appVersion: value.appVersion,
+    saveVersion: value.saveVersion,
+    unreadBattles,
+  };
+}
+
+function asNamed(value: unknown): { id: number; name: string } | null {
+  if (!isRecord(value) || typeof value.id !== 'number' || typeof value.name !== 'string') {
+    return null;
+  }
+  return { id: value.id, name: value.name };
+}
+
+function asPlayerCard(value: unknown): PlayerCard | null {
+  if (
+    !isRecord(value) ||
+    typeof value.id !== 'number' ||
+    typeof value.name !== 'string' ||
+    typeof value.caught !== 'number' ||
+    typeof value.challengesLeftVs !== 'number' ||
+    !Array.isArray(value.defense)
+  ) {
+    return null;
+  }
+  const defense = value.defense.filter(isPvpFighterView);
+  if (defense.length !== value.defense.length) {
+    return null;
+  }
+  return {
+    id: value.id,
+    name: value.name,
+    caught: value.caught,
+    defense,
+    challengesLeftVs: value.challengesLeftVs,
+  };
+}
+
+function asPlayersResponse(value: unknown): PlayersResponse | null {
+  if (!isRecord(value) || typeof value.challengesLeft !== 'number' || !Array.isArray(value.players)) {
+    return null;
+  }
+  const players = value.players.map(asPlayerCard);
+  if (players.some((player) => player === null)) {
+    return null;
+  }
+  return {
+    players: players.filter((player): player is PlayerCard => player !== null),
+    challengesLeft: value.challengesLeft,
+  };
+}
+
+function asBattleSummary(value: unknown): BattleSummary | null {
+  if (
+    !isRecord(value) ||
+    typeof value.id !== 'number' ||
+    typeof value.at !== 'number' ||
+    !isPvpResult(value.result) ||
+    typeof value.unread !== 'boolean'
+  ) {
+    return null;
+  }
+  const attacker = asNamed(value.attacker);
+  const defender = asNamed(value.defender);
+  if (attacker === null || defender === null) {
+    return null;
+  }
+  return {
+    id: value.id,
+    at: value.at,
+    attacker,
+    defender,
+    result: value.result,
+    unread: value.unread,
+  };
+}
+
+function asBattlesResponse(value: unknown): BattlesResponse | null {
+  if (!isRecord(value) || !Array.isArray(value.battles)) {
+    return null;
+  }
+  const battles = value.battles.map(asBattleSummary);
+  if (battles.some((battle) => battle === null)) {
+    return null;
+  }
+  return { battles: battles.filter((battle): battle is BattleSummary => battle !== null) };
+}
+
+/** POST /api/challenges 和 GET /api/battles/:id 的响应里 battle 字段是一场战报的详情。 */
+function asBattleDetailOf(value: unknown): BattleDetail | null {
+  if (!isRecord(value)) {
+    return null;
+  }
+  const summary = asBattleSummary(value.battle);
+  if (summary === null || !isRecord(value.battle) || !isPvpRecord(value.battle.record)) {
+    return null;
+  }
+  return { ...summary, record: value.battle.record };
 }

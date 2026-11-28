@@ -174,6 +174,9 @@ export function DetailPage({ id }: DetailPageProps) {
                   const cost = mergeCostOf(individual);
                   const missing =
                     cost === null ? 0 : Math.max(0, cost - mergeCandidates(save, individual.uid).length);
+                  // C3：在防守队里的，合并按钮不可用（原因写「在防守队里」）
+                  // TODO(规则待定): 文档只写了防守队里的不可合并，出战队伍里的照旧可以合并，两者不一致，待定。
+                  const inDefense = save.defense.includes(individual.uid);
                   return (
                     <tr key={individual.uid}>
                       <td className={styles.thumbCell}>
@@ -210,8 +213,14 @@ export function DetailPage({ id }: DetailPageProps) {
                         {cost !== null && (
                           <Button
                             size="sm"
-                            disabled={missing > 0}
-                            title={missing > 0 ? `还需要 ${missing} 只同种个体` : undefined}
+                            disabled={missing > 0 || inDefense}
+                            title={
+                              inDefense
+                                ? '在防守队里'
+                                : missing > 0
+                                  ? `还需要 ${missing} 只同种个体`
+                                  : undefined
+                            }
                             onClick={() => setMergingUid(individual.uid)}
                           >
                             合并分支

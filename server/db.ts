@@ -57,6 +57,20 @@ export const schemaMigrations: readonly Migration[] = [
     updated_at INTEGER NOT NULL
   );
   `,
+  // 版本 2 → 3（C3）：异步 PvP 的对战记录。record 是 PvpRecord 的 JSON；defender_seen 为 1 表示防守方已经看过（未读红点）。
+  `
+  CREATE TABLE battles (
+    id INTEGER PRIMARY KEY,
+    attacker_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+    defender_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+    created_at INTEGER NOT NULL,
+    result TEXT NOT NULL,
+    record TEXT NOT NULL,
+    defender_seen INTEGER NOT NULL DEFAULT 0
+  );
+  CREATE INDEX battles_attacker ON battles(attacker_id, created_at);
+  CREATE INDEX battles_defender ON battles(defender_id, created_at);
+  `,
 ];
 
 /**

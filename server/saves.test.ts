@@ -2,7 +2,7 @@ import type Database from 'better-sqlite3';
 import { afterEach, describe, expect, it } from 'vitest';
 import { createManualClock } from '../src/core/clock';
 import { createRng } from '../src/core/rng';
-import { newSave, SAVE_VERSION, type SaveV4 } from '../src/core/save';
+import { newSave, SAVE_VERSION, type SaveV5 } from '../src/core/save';
 import { CLIENT_VERSION } from '../src/shared/api';
 import { createApp, type App } from './app';
 import { APP_VERSION, serverConfig } from './config';
@@ -66,7 +66,7 @@ async function account(app: App, name: string): Promise<string> {
   return tokenOf(res);
 }
 
-function freshSave(): SaveV4 {
+function freshSave(): SaveV5 {
   return newSave(NOW, createRng(1));
 }
 
@@ -224,7 +224,7 @@ describe('GET /api/sync', () => {
 
     expect(await sync()).toEqual({
       status: 200,
-      body: { rev: 0, appVersion: APP_VERSION, saveVersion: SAVE_VERSION },
+      body: { rev: 0, appVersion: APP_VERSION, saveVersion: SAVE_VERSION, unreadBattles: 0 },
     });
     await put(app, token, 0, freshSave());
     expect(await sync()).toMatchObject({ body: { rev: 1 } });

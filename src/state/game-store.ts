@@ -17,13 +17,13 @@ import {
   type LogEntry,
   type NewIndividual,
   type SaveEvent,
-  type SaveV4,
+  type SaveV5,
 } from '../core/save';
 import { displayInfo, onPageHidden, onPageVisible } from '../core/specials';
 import { applyBattleGrowth, learnForLevels, type GrowthReport } from '../core/growth';
 import { mergeBranch as mergeBranchInSave } from '../core/stage';
 import { findCreature } from '../core/spawn';
-import { withLoadout, withTeam } from '../core/team';
+import { withDefense, withLoadout, withTeam } from '../core/team';
 import {
   LOCATION_IDS,
   endEncounter as endInWorld,
@@ -59,7 +59,7 @@ export interface GameState {
   /** 游戏时间，每次 tick 更新。 */
   now: number;
   /** 统一存档：世界、日志、收集、图鉴、事件流水、队伍都在这里。 */
-  save: SaveV4;
+  save: SaveV5;
   /** 调试用：下一次生成的遭遇为闪光，用掉后自动关闭。 */
   nextShiny: boolean;
   /** 已经看过的遭遇编号。只存在内存里，不写进存档。 */
@@ -96,7 +96,7 @@ export interface GameState {
    * 战斗中野生方换上替补（B8，竞态双子：在场的那只倒下）：遭遇换成替补的精灵，遭遇里只剩它一只。
    * 捕捉机会不动（只有抓到时才重置）。
    */
-  battleWildSwitch(location: LocationId, wild: WildSpec): void;
+  battleWildSwitch(location: LocationId, wild: Pick<WildSpec, 'creatureId' | 'level' | 'traits'>): void;
   /**
    * 整份换掉存档（云端拉下来的，C2 3.4）：用 migrate 解析（旧版本会升级，坏的返回新存档），写本地，
    * 清空 viewedEncounterIds 和 nextShiny。不改其他动作的行为。
@@ -108,6 +108,8 @@ export interface GameState {
   markSeen(creatureId: string): void;
   /** 整队替换（顺序即上场顺序）。不合法（超过 3 只、重复、不在收藏里）时忽略。 */
   setTeam(uids: string[]): void;
+  /** 整份换掉防守队（C3，S17）：0 到 3 只、有顺序、不重复、都在收藏里；不合法时忽略。 */
+  setDefense(uids: string[]): void;
   /** 换这只个体的出战技能。不合法（不在学会的技能里、数量不对）时忽略。 */
   setLoadout(uid: string, skills: string[]): void;
   /**
@@ -159,7 +161,7 @@ export function createGameStore(deps: GameStoreDeps): StoreApi<GameState> {
   const loaded = loadSave(storage, clock.now(), rng, () => reportSaveError(clock.now()));
 
   return createStore<GameState>()((set, get) => {
-    const persist = (save: SaveV4): void => {
+    const persist = (save: SaveV5): void => {
       try {
         writeSave(storage, save);
       } catch (error) {
@@ -169,7 +171,7 @@ export function createGameStore(deps: GameStoreDeps): StoreApi<GameState> {
     };
 
     /** 用一个新存档替换当前存档，更新 updatedAt 并写入。 */
-    const replaceSave = (next: SaveV4, now: number): void => {
+    const replaceSave = (next: SaveV5, now: number): void => {
       const save = { ...next, updatedAt: now };
       set({ now, save });
       persist(save);
@@ -177,7 +179,7 @@ export function createGameStore(deps: GameStoreDeps): StoreApi<GameState> {
 
     /** 合并一处改动，日志按「本次新增在前」排列，并写入。 */
     const commit = (
-      patch: Partial<Pick<SaveV4, 'world' | 'collection' | 'dex' | 'events' | 'team'>>,
+      patch: Partial<Pick<SaveV5, 'world' | 'collection' | 'dex' | 'events' | 'team' | 'defense'>>,
       now: number,
       extraLog: LogEntry[] = [],
     ): void => {
@@ -526,6 +528,12 @@ export function createGameStore(deps: GameStoreDeps): StoreApi<GameState> {
         const next = withTeam(get().save, uids);
         if (next !== null) {
           commit({ team: next.team }, clock.now());
+        }
+      },
+      setDefense(uids) {
+        const next = withDefense(get().save, uids);
+        if (next !== null) {
+          commit({ defense: next.defense }, clock.now());
         }
       },
       setLoadout(uid, skills) {

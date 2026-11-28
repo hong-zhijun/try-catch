@@ -1,7 +1,7 @@
 import type { StoreApi } from 'zustand/vanilla';
 import type { Clock } from '../core/clock';
 import { isRecord } from '../core/world';
-import { migrate, newSave, SAVE_VERSION, type SaveV4 } from '../core/save';
+import { migrate, newSave, SAVE_VERSION, type SaveV5 } from '../core/save';
 import type { Rng } from '../core/rng';
 import { syncConfig } from '../data/sync-config';
 import {
@@ -61,6 +61,8 @@ export interface SyncEngineDeps {
   isHidden(): boolean;
   /** 提醒玩家的事（可选）。 */
   notify?(notice: SyncNotice): void;
+  /** 每次轮询拿到服务器的回复后调用（可选）：C3 用它提示新的战报。 */
+  onSynced?(info: SyncResponse): void;
 }
 
 /** 读本机同步状态；没有或损坏时当作无主存档。 */
@@ -99,7 +101,7 @@ type TimerName = 'debounce' | 'max' | 'world' | 'retry' | 'poll';
  * 每次 start、stop 把 run 加一，异步操作回来时编号对不上，说明已经换了一轮，结果丢弃。
  */
 export function createSyncEngine(deps: SyncEngineDeps): SyncEngine {
-  const { api, game, session, storage, clock, rng, isHidden, notify } = deps;
+  const { api, game, session, storage, clock, rng, isHidden, notify, onSynced } = deps;
   // 定时器函数单独取出来调用，不写成 timers.setTimeout(...)：那样 this 是 timers 对象，
   // 浏览器里的 setTimeout 会报 Illegal invocation（单元测试里的假定时器不挑 this，所以测不出来）。
   const startTimer = deps.timers.setTimeout;
@@ -250,7 +252,7 @@ export function createSyncEngine(deps: SyncEngineDeps): SyncEngine {
   /** 弹出冲突弹窗，等玩家选（S14）。已经在问时不重复弹。 */
   const askConflict = (rev: number, save: unknown): void => {
     if (session.getState().conflict !== null) return;
-    const cloudSave: SaveV4 = migrate(save, clock.now(), rng);
+    const cloudSave: SaveV5 = migrate(save, clock.now(), rng);
     const prompt: ConflictPrompt = {
       cloud: summarize(cloudSave),
       local: summarize(game.getState().save),
@@ -296,7 +298,7 @@ export function createSyncEngine(deps: SyncEngineDeps): SyncEngine {
   const loseLogin = (): void => {
     stopRun();
     clearAuth(storage);
-    session.setState({ user: null, status: 'idle', conflict: null, ready: false });
+    session.setState({ user: null, status: 'idle', conflict: null, ready: false, unreadBattles: 0 });
     notify?.({ type: 'warn', title: '登录已失效', text: '请重新登录。' });
   };
 
@@ -468,6 +470,9 @@ export function createSyncEngine(deps: SyncEngineDeps): SyncEngine {
       haltOutdated();
       return;
     }
+    // 未读战报数（C3，S21）：界面的收件箱红点和标签页标题用它
+    session.setState({ unreadBattles: info.unreadBattles ?? 0 });
+    onSynced?.(info);
     if (session.getState().status === 'offline') {
       setStatus('synced');
     }

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { addCaught, newSave, type Individual, type SaveV4 } from '../core/save';
+import { addCaught, newSave, type Individual, type SaveV5 } from '../core/save';
 import { createRng } from '../core/rng';
 import { defaultLoadout } from '../core/stats';
 import { teamMembers } from './team';
@@ -24,7 +24,7 @@ function individual(uid: string, creatureId: string, level: number, loadout: str
 }
 
 /** 只替换收藏和队伍的存档（其余部分是新存档）。 */
-function saveWith(collection: Individual[], team: string[]): SaveV4 {
+function saveWith(collection: Individual[], team: string[]): SaveV5 {
   return { ...newSave(0, createRng(1)), collection, team };
 }
 

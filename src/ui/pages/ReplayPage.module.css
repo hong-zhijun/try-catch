@@ -1,0 +1,90 @@
+/* 战报回放（C3，4.5）：照片画框 + 画布 + 双方工牌 + 日志。颜色、字号、间距只用样式变量。 */
+.notice {
+  font-family: var(--font-hand);
+  font-size: var(--fs-17);
+  color: var(--c-ink-2);
+  text-align: center;
+  padding: var(--sp-6) 0;
+}
+
+/* 照片画框：和遭遇页一样，白边、阴影，16:9 */
+.frame {
+  position: relative;
+  aspect-ratio: 16 / 9;
+  background: var(--c-sheet);
+  padding: 10px;
+  box-shadow: var(--shadow-paper);
+  max-width: calc((100dvh - var(--sz-encounter-chrome)) * 16 / 9);
+  margin-inline: auto;
+}
+.scene {
+  position: relative;
+  width: 100%;
+  height: 100%;
+  overflow: hidden;
+  background: linear-gradient(180deg, var(--c-scene-sky) 0 62%, var(--c-scene-floor) 62%);
+}
+/* 结果章盖在画面正中，不挡住点击 */
+.stamp {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  pointer-events: none;
+}
+
+/* 双方工牌：电脑端左右排，手机端上下排 */
+.sides {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: var(--sp-4);
+  margin-top: var(--sp-4);
+  max-width: calc((100dvh - var(--sz-encounter-chrome)) * 16 / 9);
+  margin-inline: auto;
+}
+.side {
+  background: var(--c-sheet);
+  box-shadow: var(--shadow-file);
+  padding: var(--sp-3) var(--sp-4);
+  display: grid;
+  gap: var(--sp-2);
+  min-width: 0;
+}
+.nm {
+  font-family: var(--font-title);
+  font-weight: 900;
+  font-size: var(--fs-17);
+  overflow-wrap: anywhere;
+}
+.no {
+  font-family: var(--font-num);
+  font-weight: 400;
+  font-size: var(--fs-13);
+  color: var(--c-ink-2);
+  margin-left: var(--sp-2);
+}
+
+/* 战斗日志：等宽，每行以 > 开头，最新的在最下面 */
+.log {
+  margin: var(--sp-4) auto 0;
+  max-width: calc((100dvh - var(--sz-encounter-chrome)) * 16 / 9);
+  font-family: var(--font-num);
+  font-size: var(--fs-13);
+  line-height: 1.8;
+  color: var(--c-ink-2);
+  border-top: 1px dashed var(--c-ink-3);
+  padding-top: var(--sp-2);
+  max-height: calc(var(--fs-13) * 1.8 * 8);
+  overflow-y: auto;
+}
+
+@media (max-width: 768px) {
+  .sides {
+    grid-template-columns: 1fr;
+    max-width: none;
+  }
+  .frame,
+  .log {
+    max-width: none;
+  }
+}

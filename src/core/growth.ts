@@ -12,7 +12,7 @@ import {
   markCaught,
   recordBestStage,
   type Individual,
-  type SaveV4,
+  type SaveV5,
 } from './save';
 import { findCreature } from './spawn';
 import { levelCapOf } from './stage';
@@ -103,11 +103,11 @@ export function evolve(ind: Individual, targetId: string): Individual {
  * 进化后图鉴记为已捕获、追加 evolved 事件和日志。rewards 为空时原样返回 save。
  */
 export function applyBattleGrowth(
-  save: SaveV4,
+  save: SaveV5,
   rewards: { uid: string; exp: number }[],
   won: boolean,
   now: number,
-): { save: SaveV4; reports: GrowthReport[] } {
+): { save: SaveV5; reports: GrowthReport[] } {
   if (rewards.length === 0) {
     return { save, reports: [] };
   }
@@ -191,12 +191,12 @@ function absorbedExp(
 
 /** 进化的图鉴、事件流水和日志（D22）。进化后的编号记入 bestStage（D38），阶段保留（D37）。 */
 function appendEvolution(
-  save: SaveV4,
+  save: SaveV5,
   ind: Individual,
   fromId: string,
   toId: string,
   now: number,
-): SaveV4 {
+): SaveV5 {
   const withDex = recordBestStage(markCaught(save, toId), toId, ind.stage);
   const withEvent = appendEvent(withDex, {
     at: now,

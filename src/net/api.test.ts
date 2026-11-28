@@ -147,3 +147,92 @@ describe('isUnreachable', () => {
     expect(isUnreachable(new Error('其他'))).toBe(false);
   });
 });
+
+describe('createApiClient：C3 的同事、战报接口', () => {
+  const record = { startedAt: 1, turns: 1, result: 'attacker', attacker: [], defender: [], steps: [] };
+  const summary = {
+    id: 5,
+    at: 100,
+    attacker: { id: 2, name: '乙' },
+    defender: { id: 1, name: '甲' },
+    result: 'draw',
+    unread: true,
+  };
+  const fighter = {
+    uid: 'aaaaaaaaaaaa',
+    creatureId: '001',
+    level: 5,
+    stage: 'alpha',
+    shiny: false,
+    maxHp: 20,
+  };
+
+  it('players()：解析同事列表，防守队的每只都要完整', async () => {
+    const body = {
+      players: [{ id: 2, name: '乙', caught: 3, defense: [fighter], challengesLeftVs: 3 }],
+      challengesLeft: 10,
+    };
+    const api = createApiClient({ getToken: () => 't', fetch: vi.fn<FetchLike>(async () => jsonResponse(200, body)) });
+    expect(await api.players()).toEqual(body);
+
+    const broken = { ...body, players: [{ ...body.players[0], defense: [{ uid: 'x' }] }] };
+    const bad = createApiClient({ getToken: () => 't', fetch: vi.fn<FetchLike>(async () => jsonResponse(200, broken)) });
+    await expect(bad.players()).rejects.toMatchObject({ code: 'bad_response' });
+  });
+
+  it('challenge()：201 返回战报详情；次数用完时抛 429 的 ApiError', async () => {
+    const detail = { battle: { ...summary, record } };
+    const fetch = vi.fn<FetchLike>(async () => jsonResponse(201, detail));
+    const api = createApiClient({ getToken: () => 't', fetch });
+    expect(await api.challenge(2)).toEqual({ ...summary, record });
+    const [url, init] = fetch.mock.calls[0];
+    expect(url).toBe('/api/challenges');
+    expect(init?.body).toBe(JSON.stringify({ defenderId: 2 }));
+
+    const limited = createApiClient({
+      getToken: () => 't',
+      fetch: vi.fn<FetchLike>(async () =>
+        jsonResponse(429, { error: { code: 'daily_limit', message: '今天的挑战次数用完了' } }),
+      ),
+    });
+    await expect(limited.challenge(2)).rejects.toMatchObject({
+      status: 429,
+      code: 'daily_limit',
+      message: '今天的挑战次数用完了',
+    });
+  });
+
+  it('battles() 返回列表；battle(id) 走 /api/battles/:id；markBattleSeen 走 POST', async () => {
+    const fetch = vi.fn<FetchLike>(async (input) =>
+      input.endsWith('/seen')
+        ? jsonResponse(200, { ok: true })
+        : input === '/api/battles'
+          ? jsonResponse(200, { battles: [summary] })
+          : jsonResponse(200, { battle: { ...summary, record } }),
+    );
+    const api = createApiClient({ getToken: () => 't', fetch });
+    expect(await api.battles()).toEqual([summary]);
+    expect(await api.battle(5)).toEqual({ ...summary, record });
+    await api.markBattleSeen(5);
+    expect(fetch.mock.calls.map((call) => [call[0], call[1]?.method])).toEqual([
+      ['/api/battles', 'GET'],
+      ['/api/battles/5', 'GET'],
+      ['/api/battles/5/seen', 'POST'],
+    ]);
+  });
+
+  it('sync() 的 unreadBattles：有就带上，老服务端没有就是 undefined', async () => {
+    const withField = createApiClient({
+      getToken: () => 't',
+      fetch: vi.fn<FetchLike>(async () =>
+        jsonResponse(200, { rev: 1, appVersion: '0.3.0', saveVersion: 5, unreadBattles: 2 }),
+      ),
+    });
+    expect((await withField.sync()).unreadBattles).toBe(2);
+    const without = createApiClient({
+      getToken: () => 't',
+      fetch: vi.fn<FetchLike>(async () => jsonResponse(200, { rev: 1, appVersion: '0.3.0', saveVersion: 5 })),
+    });
+    expect((await without.sync()).unreadBattles).toBeUndefined();
+  });
+});
