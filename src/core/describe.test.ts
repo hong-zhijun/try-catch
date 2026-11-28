@@ -58,6 +58,11 @@ describe('formatEvolutionCondition', () => {
     expect(formatEvolutionCondition(creature('007'))).toBe('滴答姆遭遇放置超过 30 分钟');
   });
 
+  it('Code Review 条件写「Code Review」（C4，4.5）', () => {
+    expect(formatEvolutionCondition(creature('012'))).toBe('Lv.30 + Code Review');
+    expect(formatEvolutionCondition(creature('014'))).toBe('Lv.40 + Code Review');
+  });
+
   it('没有进化时是空字符串', () => {
     expect(formatEvolutionCondition(creature('001'))).toBe('');
   });

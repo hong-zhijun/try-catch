@@ -2,7 +2,7 @@ import type Database from 'better-sqlite3';
 import { afterEach, describe, expect, it } from 'vitest';
 import { createManualClock } from '../src/core/clock';
 import { createRng } from '../src/core/rng';
-import { newSave, SAVE_VERSION, type SaveV5 } from '../src/core/save';
+import { newSave, SAVE_VERSION, type SaveV6 } from '../src/core/save';
 import { CLIENT_VERSION } from '../src/shared/api';
 import { createApp, type App } from './app';
 import { APP_VERSION, serverConfig } from './config';
@@ -66,7 +66,7 @@ async function account(app: App, name: string): Promise<string> {
   return tokenOf(res);
 }
 
-function freshSave(): SaveV5 {
+function freshSave(): SaveV6 {
   return newSave(NOW, createRng(1));
 }
 
@@ -222,9 +222,18 @@ describe('GET /api/sync', () => {
     const token = await account(app, '甲');
     const sync = (): Promise<ApiResponse> => app.handle(request('GET', '/api/sync', { token }));
 
+    // C4 起 sync 多了交换相关的字段（pendingTrades、deliveries、locked），这里一并核对
     expect(await sync()).toEqual({
       status: 200,
-      body: { rev: 0, appVersion: APP_VERSION, saveVersion: SAVE_VERSION, unreadBattles: 0 },
+      body: {
+        rev: 0,
+        appVersion: APP_VERSION,
+        saveVersion: SAVE_VERSION,
+        unreadBattles: 0,
+        pendingTrades: 0,
+        deliveries: 0,
+        locked: [],
+      },
     });
     await put(app, token, 0, freshSave());
     expect(await sync()).toMatchObject({ body: { rev: 1 } });

@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { createRng } from './rng';
-import { newSave, type Individual, type SaveV5 } from './save';
+import { newSave, type Individual, type SaveV6 } from './save';
 import { defaultLoadout, skillsKnownAt } from './stats';
 import {
   defaultTeam,
@@ -26,13 +26,14 @@ function individual(uid: string, creatureId: string, level: number, caughtAt = N
     shiny: false,
     caughtAt,
     location: 'workspace',
+    reviewed: false,
     learned: skillsKnownAt(creatureId, level),
     loadout: defaultLoadout(creatureId, level),
   };
 }
 
 /** 收藏换成给定的个体，队伍是前三只。 */
-function saveOf(...collection: Individual[]): SaveV5 {
+function saveOf(...collection: Individual[]): SaveV6 {
   return {
     ...newSave(0, createRng(1)),
     collection,

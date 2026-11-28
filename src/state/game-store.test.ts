@@ -74,7 +74,7 @@ describe('统一存档', () => {
 
     store.getState().tick();
     const raw = saved(storage);
-    expect(raw).toMatchObject({ version: 5, playerId: expect.any(String), updatedAt: WED_0930 });
+    expect(raw).toMatchObject({ version: 6, playerId: expect.any(String), updatedAt: WED_0930 });
     expect(raw.collection).toHaveLength(1);
   });
 
@@ -980,5 +980,39 @@ describe('loadSave（C2 3.4）', () => {
     store.getState().loadSave('不是存档');
     expect(store.getState().save.collection).toHaveLength(1);
     expect(store.getState().save.collection[0].location).toBe('starter');
+  });
+});
+
+describe('applyDeliveries（C4，S16）', () => {
+  it('照单应用：拿走开局的蛋、得到一只警告虫，存档一次写入；同一张单再来不再应用', () => {
+    const { store, storage } = setup(WED_0930);
+    const starter = store.getState().save.collection[0];
+    const incoming = {
+      uid: 'gggggggggggg',
+      creatureId: '001',
+      level: 9,
+      exp: 0,
+      stage: 'alpha' as const,
+      traits: { indent: 'tab' as const, schedule: 'night' as const, editor: 'Emacs' },
+      shiny: false,
+      caughtAt: WED_0930,
+      location: 'pantry' as const,
+      reviewed: false,
+      learned: skillsKnownAt('001', 9),
+      loadout: defaultLoadout('001', 9),
+    };
+    const delivery = { id: 'd-1', kind: 'trade' as const, at: WED_0930, remove: starter.uid, add: incoming, from: '乙' };
+
+    const first = store.getState().applyDeliveries([delivery]);
+    expect(first.map((outcome) => outcome.applied)).toEqual([true]);
+    const save = store.getState().save;
+    expect(save.collection.map((item) => item.uid)).toEqual(['gggggggggggg']);
+    expect(save.collection[0].received).toEqual({ from: '乙', at: WED_0930 });
+    expect(save.appliedDeliveries).toEqual(['d-1']);
+    expect(saved(storage)).toMatchObject({ appliedDeliveries: ['d-1'] });
+
+    const again = store.getState().applyDeliveries([delivery]);
+    expect(again.map((outcome) => outcome.applied)).toEqual([false]);
+    expect(store.getState().save).toBe(save);
   });
 });

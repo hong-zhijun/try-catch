@@ -1,9 +1,15 @@
+import type { TradeDelivery } from '../core/delivery';
 import { isRecord } from '../core/world';
 import { syncConfig } from '../data/sync-config';
 import {
+  isPublicIndividual,
   isPvpFighterView,
   isPvpRecord,
   isPvpResult,
+  isTradeDelivery,
+  isTradeView,
+  type AcceptTradeResponse,
+  type AckRequest,
   type ApiErrorBody,
   type AuthRequest,
   type AuthResponse,
@@ -11,6 +17,10 @@ import {
   type BattleSummary,
   type BattlesResponse,
   type ChallengeRequest,
+  type CollectionResponse,
+  type CreateTradeRequest,
+  type InboxResponse,
+  type PublicIndividual,
   type PlayerCard,
   type PlayersResponse,
   type SaveConflictBody,
@@ -18,6 +28,8 @@ import {
   type SavePutRequest,
   type SavePutResponse,
   type SyncResponse,
+  type TradesResponse,
+  type TradeView,
   type UserInfo,
 } from '../shared/api';
 
@@ -78,6 +90,22 @@ export interface ApiClient {
   battle(id: number): Promise<BattleDetail>;
   /** 防守方看过了这场战报。 */
   markBattleSeen(id: number): Promise<void>;
+  /** 某位同事的收藏（C4，交换时选对方的精灵）。 */
+  collection(playerId: number): Promise<PublicIndividual[]>;
+  /** 发出交换请求（C4，S23）：返回这条请求。 */
+  createTrade(req: CreateTradeRequest): Promise<TradeView>;
+  /** 交换请求：发给我的（incoming）和我发出的（outgoing），都包括还没结束的和最近结束的。 */
+  trades(): Promise<TradesResponse>;
+  /** 同意（C4，S24）：返回这条请求和同意方自己的交付单。 */
+  acceptTrade(id: number): Promise<AcceptTradeResponse>;
+  /** 拒绝（只有对方能拒绝）。 */
+  declineTrade(id: number): Promise<void>;
+  /** 撤回（只有发起方能撤回）。 */
+  cancelTrade(id: number): Promise<void>;
+  /** 我还没确认应用的交付单（C4，S16）。 */
+  inbox(): Promise<TradeDelivery[]>;
+  /** 确认已经应用的交付单（C4，S16）。 */
+  ackDeliveries(ids: string[]): Promise<void>;
 }
 
 /** 和 fetch 同形的函数，测试里传假的。 */
@@ -193,6 +221,37 @@ export function createApiClient(deps: ApiClientDeps): ApiClient {
     async markBattleSeen(id) {
       await call('POST', `/api/battles/${id}/seen`);
     },
+    async collection(playerId) {
+      const { status, data } = await call('GET', `/api/players/${playerId}/collection`);
+      return required(status, data, asCollectionResponse(data)).individuals;
+    },
+    async createTrade(req) {
+      const { status, data } = await call('POST', '/api/trades', req);
+      const trade = isRecord(data) ? asTradeView(data.trade) : null;
+      return required(status, data, trade);
+    },
+    async trades() {
+      const { status, data } = await call('GET', '/api/trades');
+      return required(status, data, asTradesResponse(data));
+    },
+    async acceptTrade(id) {
+      const { status, data } = await call('POST', `/api/trades/${id}/accept`);
+      return required(status, data, asAcceptTradeResponse(data));
+    },
+    async declineTrade(id) {
+      await call('POST', `/api/trades/${id}/decline`);
+    },
+    async cancelTrade(id) {
+      await call('POST', `/api/trades/${id}/cancel`);
+    },
+    async inbox() {
+      const { status, data } = await call('GET', '/api/inbox');
+      return required(status, data, asInboxResponse(data)).deliveries;
+    },
+    async ackDeliveries(ids) {
+      const body: AckRequest = { ids };
+      await call('POST', '/api/inbox/ack', body);
+    },
   };
 }
 
@@ -263,14 +322,76 @@ function asSyncResponse(value: unknown): SyncResponse | null {
   ) {
     return null;
   }
-  // unreadBattles 是 C3 加的可选字段（没有就是 undefined，用的地方按 0 算）
-  const unreadBattles = typeof value.unreadBattles === 'number' ? value.unreadBattles : undefined;
+  // 之后的里程碑加的字段都是可选的（没有就是 undefined，用的地方按 0 或空算）
   return {
     rev: value.rev,
     appVersion: value.appVersion,
     saveVersion: value.saveVersion,
-    unreadBattles,
+    unreadBattles: optionalNumber(value.unreadBattles),
+    pendingTrades: optionalNumber(value.pendingTrades),
+    deliveries: optionalNumber(value.deliveries),
+    locked: optionalStrings(value.locked),
   };
+}
+
+function optionalNumber(value: unknown): number | undefined {
+  return typeof value === 'number' ? value : undefined;
+}
+
+/** 字符串数组；有一项不是字符串就整个当没有（undefined）。 */
+function optionalStrings(value: unknown): string[] | undefined {
+  if (!Array.isArray(value)) {
+    return undefined;
+  }
+  const items = value.filter((item): item is string => typeof item === 'string');
+  return items.length === value.length ? items : undefined;
+}
+
+function asCollectionResponse(value: unknown): CollectionResponse | null {
+  if (!isRecord(value) || !Array.isArray(value.individuals)) {
+    return null;
+  }
+  const individuals = value.individuals.filter(isPublicIndividual);
+  return individuals.length === value.individuals.length ? { individuals } : null;
+}
+
+function asTradeView(value: unknown): TradeView | null {
+  return isTradeView(value) ? value : null;
+}
+
+function asTradeViews(value: unknown): TradeView[] | null {
+  if (!Array.isArray(value)) {
+    return null;
+  }
+  const views = value.filter(isTradeView);
+  return views.length === value.length ? views : null;
+}
+
+function asTradesResponse(value: unknown): TradesResponse | null {
+  if (!isRecord(value)) {
+    return null;
+  }
+  const incoming = asTradeViews(value.incoming);
+  const outgoing = asTradeViews(value.outgoing);
+  return incoming === null || outgoing === null ? null : { incoming, outgoing };
+}
+
+function asAcceptTradeResponse(value: unknown): AcceptTradeResponse | null {
+  if (!isRecord(value)) {
+    return null;
+  }
+  const trade = asTradeView(value.trade);
+  return trade === null || !isTradeDelivery(value.delivery)
+    ? null
+    : { trade, delivery: value.delivery };
+}
+
+function asInboxResponse(value: unknown): InboxResponse | null {
+  if (!isRecord(value) || !Array.isArray(value.deliveries)) {
+    return null;
+  }
+  const deliveries = value.deliveries.filter(isTradeDelivery);
+  return deliveries.length === value.deliveries.length ? { deliveries } : null;
 }
 
 function asNamed(value: unknown): { id: number; name: string } | null {

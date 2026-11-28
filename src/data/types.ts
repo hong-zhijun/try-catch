@@ -33,6 +33,8 @@ export interface Evolution {
   note?: string; // 附加条件的文字说明，履历表照常显示
   /** 附加条件：需要在这个时间窗口内赢一场战斗（D23、D24）。 */
   winWindow?: TimeWindow;
+  /** 附加条件：被交换过至少一次（C4，S5、S27，Code Review）。除等级外还要满足。 */
+  review?: boolean;
 }
 
 export interface CreatureDef {

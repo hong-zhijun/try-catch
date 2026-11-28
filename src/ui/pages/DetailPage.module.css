@@ -188,3 +188,17 @@
     grid-column: 2 / -1;
   }
 }
+/* 交换（C4，4.5）：「交换中」小标签，「从 X 换来」小字。颜色、字号、间距只用样式变量。 */
+.locked {
+  font-family: var(--font-hand);
+  font-size: var(--fs-xs);
+  color: var(--c-ink-2);
+  border: 1px dashed var(--c-ink-2);
+  padding: 0 var(--sp-1);
+  transform: rotate(-2deg);
+}
+.received {
+  display: block;
+  font-size: var(--fs-11);
+  color: var(--c-pen);
+}

@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { createRng } from './rng';
-import { newSave, type Individual, type SaveV5 } from './save';
+import { newSave, type Individual, type SaveV6 } from './save';
 import { skillFieldsOf } from './stats';
 import {
   levelCapOf,
@@ -25,13 +25,14 @@ function ind(overrides: Partial<Individual> & Pick<Individual, 'uid'>): Individu
     shiny: false,
     caughtAt: NOW,
     location: 'workspace',
+    reviewed: false,
     ...skillFieldsOf(creatureId, level),
     ...overrides,
   };
 }
 
 /** 只替换收藏和队伍的存档（其余是新存档，图鉴里有开局的蛋）。 */
-function saveWith(collection: Individual[], team: string[]): SaveV5 {
+function saveWith(collection: Individual[], team: string[]): SaveV6 {
   return { ...newSave(NOW, createRng(3)), collection, team };
 }
 
@@ -147,7 +148,7 @@ describe('mergeBranch 合并分支（D33、D36）', () => {
 
   it('更新 bestStage：只升不降（图鉴里已经记过更高的阶段，升阶时不会被降回去）', () => {
     const base = saveWith([target, material], ['tttttttttttt']);
-    const withRecord: SaveV5 = {
+    const withRecord: SaveV6 = {
       ...base,
       dex: { ...base.dex, bestStage: { '001': 'rc' } },
     };
@@ -178,5 +179,24 @@ describe('mergeBranch 合并分支（D33、D36）', () => {
     expect(save.dex.bestStage['001']).toBe('lts');
     expect(mergeCandidates(save, 'tttttttttttt')).toEqual([]);
     expect(() => mergeBranch(save, 'tttttttttttt', [], NOW)).toThrow();
+  });
+});
+
+describe('mergeCandidates 的 excluded（C4，4.4：交换中的个体不能当目标也不能当材料）', () => {
+  it('交换中的个体不能当材料', () => {
+    const target = ind({ uid: 'tttttttttttt', creatureId: '001' });
+    const locked = ind({ uid: 'llllllllllll', creatureId: '001', level: 3 });
+    const free = ind({ uid: 'ffffffffffff', creatureId: '001', level: 4 });
+    const save = saveWith([target, locked, free], ['tttttttttttt']);
+    expect(
+      mergeCandidates(save, 'tttttttttttt', ['llllllllllll']).map((item) => item.uid),
+    ).toEqual(['ffffffffffff']);
+  });
+
+  it('目标本身在 excluded 里（交换中）时没有候选', () => {
+    const target = ind({ uid: 'tttttttttttt', creatureId: '001' });
+    const other = ind({ uid: 'ffffffffffff', creatureId: '001' });
+    const save = saveWith([target, other], ['tttttttttttt']);
+    expect(mergeCandidates(save, 'tttttttttttt', ['tttttttttttt'])).toEqual([]);
   });
 });

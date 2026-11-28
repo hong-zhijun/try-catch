@@ -26,7 +26,15 @@ export function createAccount(deps: AccountDeps): AccountService {
   /** 记住登录状态；界面据此进入游戏，游戏界面挂载时由同步引擎 start。 */
   const enter = (token: string, user: UserInfo): void => {
     writeAuth(storage, { token, user });
-    session.setState({ user, status: 'idle', conflict: null, ready: false, unreadBattles: 0 });
+    session.setState({
+      user,
+      status: 'idle',
+      conflict: null,
+      ready: false,
+      unreadBattles: 0,
+      pendingTrades: 0,
+      locked: [],
+    });
   };
 
   return {
@@ -48,7 +56,15 @@ export function createAccount(deps: AccountDeps): AccountService {
       }
       clearAuth(storage);
       sync.stop();
-      session.setState({ user: null, status: 'idle', conflict: null, ready: false, unreadBattles: 0 });
+      session.setState({
+        user: null,
+        status: 'idle',
+        conflict: null,
+        ready: false,
+        unreadBattles: 0,
+        pendingTrades: 0,
+        locked: [],
+      });
     },
   };
 }

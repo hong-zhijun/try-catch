@@ -115,6 +115,12 @@ export function formatCountdown(msLeft: number): string {
   return `${hours}:${pad2(minutes)}:${pad2(seconds)}`;
 }
 
+/** 本地时间的 'MM-DD'，例如交换记录「从 X 换来 · 11-28」（C4，4.5）。 */
+export function formatMonthDay(ms: number): string {
+  const d = new Date(ms);
+  return `${pad2(d.getMonth() + 1)}-${pad2(d.getDate())}`;
+}
+
 /** 本地时间的 'MM-DD HH:MM'，用于履历表的捕获时间。 */
 export function formatMonthDayTime(ms: number): string {
   const d = new Date(ms);

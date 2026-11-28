@@ -6,6 +6,7 @@ import {
   formatClock,
   formatClockSec,
   formatCountdown,
+  formatMonthDay,
   formatMonthDayTime,
   isHabitatActiveAt,
   isWindowActive,
@@ -182,5 +183,12 @@ describe('格式化', () => {
     expect(parseLocalDateTime('2026-11-27T17:00')).toBe(at(11, 27, 17, 0));
     expect(parseLocalDateTime('')).toBeNull();
     expect(parseLocalDateTime('2026/11/27 17:00')).toBeNull();
+  });
+});
+
+describe('formatMonthDay（C4，4.5）', () => {
+  it('输出 MM-DD（本地时间）', () => {
+    expect(formatMonthDay(at(...THU, 23, 59))).toBe('11-26');
+    expect(formatMonthDay(at(12, 3, 0, 5))).toBe('12-03');
   });
 });

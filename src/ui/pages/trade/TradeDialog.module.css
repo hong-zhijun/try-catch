@@ -1,0 +1,95 @@
+/* 交换弹窗（C4，4.2）：两步，电脑端左右排，手机端上下排；网格每行 3 个（手机）。颜色、字号、间距只用样式变量。 */
+.steps {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  gap: var(--sp-5);
+}
+.step {
+  min-width: 0;
+}
+.cap {
+  font-family: var(--font-title);
+  font-weight: 900;
+  font-size: var(--fs-17);
+  border-bottom: 1px solid var(--c-ink);
+  padding-bottom: var(--sp-1);
+  margin: 0 0 var(--sp-2);
+}
+.notice {
+  font-family: var(--font-hand);
+  color: var(--c-ink-2);
+  text-align: center;
+  padding: var(--sp-3) 0;
+  margin: 0;
+}
+.grid {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(104px, 1fr));
+  gap: var(--sp-2);
+  max-height: var(--sz-merge-list);
+  overflow: auto;
+}
+.pick {
+  width: 100%;
+  min-height: var(--touch);
+  height: 100%;
+  display: grid;
+  justify-items: center;
+  align-content: start;
+  gap: var(--sp-1);
+  padding: var(--sp-2);
+  background: var(--c-sheet);
+  border: 1px solid var(--c-line);
+  font: inherit;
+  color: inherit;
+  cursor: pointer;
+}
+.pick:hover {
+  background: var(--c-sheet-hover);
+}
+.pick:disabled {
+  cursor: not-allowed;
+  opacity: 0.55;
+}
+.on {
+  border: 2px solid var(--c-pen);
+  box-shadow: var(--shadow-file);
+}
+.art {
+  width: 100%;
+  max-width: 88px;
+}
+.ver {
+  font-size: var(--fs-11);
+  color: var(--c-ink-2);
+  text-align: center;
+  overflow-wrap: anywhere;
+}
+.note {
+  font-family: var(--font-hand);
+  font-size: var(--fs-11);
+  color: var(--c-seal);
+}
+.confirm {
+  margin: var(--sp-4) 0 0;
+  font-family: var(--font-hand);
+  color: var(--c-pen);
+}
+.hint {
+  margin: var(--sp-1) 0 0;
+  font-size: var(--fs-13);
+  color: var(--c-ink-2);
+}
+@media (max-width: 768px) {
+  .steps {
+    grid-template-columns: minmax(0, 1fr);
+    gap: var(--sp-4);
+  }
+  .grid {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    max-height: var(--sz-merge-list-sm);
+  }
+}

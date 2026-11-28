@@ -2,7 +2,7 @@ import type Database from 'better-sqlite3';
 import { afterEach, describe, expect, it } from 'vitest';
 import { createManualClock, type ManualClock } from '../src/core/clock';
 import { createRng } from '../src/core/rng';
-import { newSave, type SaveV5 } from '../src/core/save';
+import { newSave, type SaveV6 } from '../src/core/save';
 import { createApp, type App } from './app';
 import { serverConfig } from './config';
 import { migrateDb, openDb, schemaMigrations } from './db';
@@ -57,7 +57,7 @@ async function account(app: App, name: string): Promise<Account> {
 }
 
 /** 上传一份存档（baseRev 0，第一次）。 */
-async function upload(app: App, token: string, save: SaveV5): Promise<void> {
+async function upload(app: App, token: string, save: SaveV6): Promise<void> {
   const res = await app.handle(
     request('PUT', '/api/save', {
       token,
@@ -67,7 +67,7 @@ async function upload(app: App, token: string, save: SaveV5): Promise<void> {
   expect(res.status).toBe(200);
 }
 
-function freshSave(): SaveV5 {
+function freshSave(): SaveV6 {
   return newSave(NOW, createRng(1));
 }
 

@@ -45,13 +45,16 @@ export function AppShell({ active, children }: AppShellProps) {
   const user = useSession((s) => s.user);
   const status = useSession((s) => s.status);
   const unread = useSession((s) => s.unreadBattles);
+  const pendingTrades = useSession((s) => s.pendingTrades);
   const [leaving, setLeaving] = useState(false);
 
-  /** 收件箱有未读战报时，页签旁边一个印章红小圆点加数字。 */
+  /** 收件箱的红点数字（C4，4.1）：未读战报 + 发给我的、还在等回应的交换请求。 */
+  const inboxCount = unread + pendingTrades;
+  /** 收件箱有没处理的东西时，页签旁边一个印章红小圆点加数字。 */
   const badgeOf = (id: ShellTab) =>
-    id === 'inbox' && unread > 0 ? (
-      <span className={styles.badge} title={`${unread} 场战报没看`}>
-        {unread}
+    id === 'inbox' && inboxCount > 0 ? (
+      <span className={styles.badge} title={`${inboxCount} 件没处理（战报、交换请求）`}>
+        {inboxCount}
       </span>
     ) : null;
 

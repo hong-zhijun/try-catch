@@ -12,7 +12,7 @@ import {
   markCaught,
   recordBestStage,
   type Individual,
-  type SaveV5,
+  type SaveV6,
 } from './save';
 import { findCreature } from './spawn';
 import { levelCapOf } from './stage';
@@ -66,7 +66,8 @@ export function learnForLevels(
 
 /**
  * 这只个体现在能进化成谁：找 evolution.from 等于它的编号、且有 evolution.level 的精灵。
- * 等级够、并且（没有 winWindow，或 wonAt 不为 null 且 wonAt 落在 winWindow 里）时返回目标编号，否则 null。
+ * 等级够、并且（没有 winWindow，或 wonAt 不为 null 且 wonAt 落在 winWindow 里）、并且（没有 review，或 ind.reviewed 为 true）时返回目标编号，否则 null。
+ * review 是 Code Review 条件（C4，S27）：被交换过至少一次才满足。
  * 溢出姆这种没有 level 的进化不在这里处理（只看有等级的进化）。
  */
 export function evolutionTarget(ind: Individual, wonAt: number | null): string | null {
@@ -76,7 +77,8 @@ export function evolutionTarget(ind: Individual, wonAt: number | null): string |
       evolution === undefined ||
       evolution.from !== ind.creatureId ||
       evolution.level === undefined ||
-      ind.level < evolution.level
+      ind.level < evolution.level ||
+      (evolution.review === true && !ind.reviewed)
     ) {
       continue;
     }
@@ -103,11 +105,11 @@ export function evolve(ind: Individual, targetId: string): Individual {
  * 进化后图鉴记为已捕获、追加 evolved 事件和日志。rewards 为空时原样返回 save。
  */
 export function applyBattleGrowth(
-  save: SaveV5,
+  save: SaveV6,
   rewards: { uid: string; exp: number }[],
   won: boolean,
   now: number,
-): { save: SaveV5; reports: GrowthReport[] } {
+): { save: SaveV6; reports: GrowthReport[] } {
   if (rewards.length === 0) {
     return { save, reports: [] };
   }
@@ -189,14 +191,17 @@ function absorbedExp(
   return progress(after) - progress(before);
 }
 
-/** 进化的图鉴、事件流水和日志（D22）。进化后的编号记入 bestStage（D38），阶段保留（D37）。 */
-function appendEvolution(
-  save: SaveV5,
+/**
+ * 进化的图鉴、事件流水和日志（D22）。进化后的编号记入 bestStage（D38），阶段保留（D37）。
+ * 导出给交付单用（C4，换到手的个体当场进化，写法和战斗进化一样）。
+ */
+export function appendEvolution(
+  save: SaveV6,
   ind: Individual,
   fromId: string,
   toId: string,
   now: number,
-): SaveV5 {
+): SaveV6 {
   const withDex = recordBestStage(markCaught(save, toId), toId, ind.stage);
   const withEvent = appendEvent(withDex, {
     at: now,

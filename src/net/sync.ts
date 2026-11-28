@@ -1,7 +1,8 @@
 import type { StoreApi } from 'zustand/vanilla';
 import type { Clock } from '../core/clock';
 import { isRecord } from '../core/world';
-import { migrate, newSave, SAVE_VERSION, type SaveV5 } from '../core/save';
+import type { DeliveryOutcome, TradeDelivery } from '../core/delivery';
+import { migrate, newSave, SAVE_VERSION, type SaveV6 } from '../core/save';
 import type { Rng } from '../core/rng';
 import { syncConfig } from '../data/sync-config';
 import {
@@ -41,6 +42,11 @@ export interface SyncEngine {
   stop(): void;
   /** 立刻上传（有没传的改动时）。页面切到后台时调用。 */
   flush(): Promise<void>;
+  /**
+   * 照单应用交付单（C4，S16、S24）：应用 → 提示 → 立刻上传 → 上传成功后确认。
+   * 交换同意时用（同意方拿到的那张单）；轮询发现收件箱有单时也走同一条路。
+   */
+  applyDeliveries(list: TradeDelivery[]): Promise<void>;
 }
 
 /** 定时器：界面里是全局的 setTimeout / clearTimeout，测试里是包了一层的假定时器。 */
@@ -63,6 +69,8 @@ export interface SyncEngineDeps {
   notify?(notice: SyncNotice): void;
   /** 每次轮询拿到服务器的回复后调用（可选）：C3 用它提示新的战报。 */
   onSynced?(info: SyncResponse): void;
+  /** 交付单应用之后调用（可选）：C4 用它弹「交换完成」的提示和进化演出。 */
+  onDelivered?(outcomes: readonly DeliveryOutcome[]): void;
 }
 
 /** 读本机同步状态；没有或损坏时当作无主存档。 */
@@ -101,7 +109,7 @@ type TimerName = 'debounce' | 'max' | 'world' | 'retry' | 'poll';
  * 每次 start、stop 把 run 加一，异步操作回来时编号对不上，说明已经换了一轮，结果丢弃。
  */
 export function createSyncEngine(deps: SyncEngineDeps): SyncEngine {
-  const { api, game, session, storage, clock, rng, isHidden, notify, onSynced } = deps;
+  const { api, game, session, storage, clock, rng, isHidden, notify, onSynced, onDelivered } = deps;
   // 定时器函数单独取出来调用，不写成 timers.setTimeout(...)：那样 this 是 timers 对象，
   // 浏览器里的 setTimeout 会报 Illegal invocation（单元测试里的假定时器不挑 this，所以测不出来）。
   const startTimer = deps.timers.setTimeout;
@@ -252,7 +260,7 @@ export function createSyncEngine(deps: SyncEngineDeps): SyncEngine {
   /** 弹出冲突弹窗，等玩家选（S14）。已经在问时不重复弹。 */
   const askConflict = (rev: number, save: unknown): void => {
     if (session.getState().conflict !== null) return;
-    const cloudSave: SaveV5 = migrate(save, clock.now(), rng);
+    const cloudSave: SaveV6 = migrate(save, clock.now(), rng);
     const prompt: ConflictPrompt = {
       cloud: summarize(cloudSave),
       local: summarize(game.getState().save),
@@ -298,7 +306,15 @@ export function createSyncEngine(deps: SyncEngineDeps): SyncEngine {
   const loseLogin = (): void => {
     stopRun();
     clearAuth(storage);
-    session.setState({ user: null, status: 'idle', conflict: null, ready: false, unreadBattles: 0 });
+    session.setState({
+      user: null,
+      status: 'idle',
+      conflict: null,
+      ready: false,
+      unreadBattles: 0,
+      pendingTrades: 0,
+      locked: [],
+    });
     notify?.({ type: 'warn', title: '登录已失效', text: '请重新登录。' });
   };
 
@@ -342,11 +358,15 @@ export function createSyncEngine(deps: SyncEngineDeps): SyncEngine {
     setStatus('error');
   };
 
-  const uploadNow = async (my: number): Promise<void> => {
+  /**
+   * 上传当前存档。返回是否「已经和云端一致」：没有要传的也算一致（true）；传上去了 true；
+   * 冲突、网络不通、别的错误都是 false（交付单据此决定要不要确认）。
+   */
+  const uploadNow = async (my: number): Promise<boolean> => {
     const owner = user;
-    if (my !== run || !active || owner === null || !initialized || halted) return;
-    if (session.getState().conflict !== null || deferred !== null) return;
-    if (!pending && !meta.dirty) return;
+    if (my !== run || !active || owner === null || !initialized || halted) return false;
+    if (session.getState().conflict !== null || deferred !== null) return false;
+    if (!pending && !meta.dirty) return true;
 
     clearTimer('debounce');
     clearTimer('max');
@@ -358,7 +378,7 @@ export function createSyncEngine(deps: SyncEngineDeps): SyncEngine {
     setStatus('syncing');
     try {
       const res = await api.putSave({ baseRev, save });
-      if (my !== run) return;
+      if (my !== run) return false;
       setMeta({ ownerId: owner.id, rev: res.rev, dirty: significantChanges !== sentSignificant });
       pending = anyChanges !== sentAny;
       clearTimer('retry');
@@ -370,14 +390,52 @@ export function createSyncEngine(deps: SyncEngineDeps): SyncEngine {
           scheduleWorldUpload();
         }
       }
+      return true;
     } catch (error) {
-      if (my !== run) return;
+      if (my !== run) return false;
       if (error instanceof ApiError && error.code === 'conflict') {
         handleConflict(error.body);
-        return;
+        return false;
       }
       handleFailure(error);
+      return false;
     }
+  };
+
+  /**
+   * 照单应用交付单（C4，S16）：应用（game store 一次写入）→ 通知 → 上传 → 上传成功才确认。
+   * 没上传成功就不确认，下次轮询还会拿到；appliedDeliveries 保证同一张单不会应用两次。
+   * 调用方已经在队列里（轮询的任务里，或 applyDeliveries 包了一层），这里不再排队。
+   */
+  const applyNow = async (my: number, list: TradeDelivery[]): Promise<void> => {
+    const owner = user;
+    if (my !== run || !active || owner === null || !initialized || halted) return;
+    if (session.getState().conflict !== null || deferred !== null) return;
+    if (list.length === 0) return;
+
+    const outcomes = game.getState().applyDeliveries(list);
+    onDelivered?.(outcomes);
+    const uploaded = await uploadNow(my);
+    if (!uploaded || my !== run) return;
+    try {
+      await api.ackDeliveries(list.map((delivery) => delivery.id));
+    } catch (error) {
+      // 没确认成功不要紧：下次轮询会再取到，已经应用过的不会再应用
+      logError(error);
+    }
+  };
+
+  /** 轮询发现收件箱有单：去取来，照单应用。取不到按网络失败处理。 */
+  const applyFromInbox = async (my: number): Promise<void> => {
+    let list: TradeDelivery[];
+    try {
+      list = await api.inbox();
+    } catch (error) {
+      if (my === run) handleFailure(error);
+      return;
+    }
+    if (my !== run) return;
+    await applyNow(my, list);
   };
 
   /** 上传时发现云端更新过：没有没传的重要改动就静默换成云端的（S14），有就问。 */
@@ -470,8 +528,12 @@ export function createSyncEngine(deps: SyncEngineDeps): SyncEngine {
       haltOutdated();
       return;
     }
-    // 未读战报数（C3，S21）：界面的收件箱红点和标签页标题用它
-    session.setState({ unreadBattles: info.unreadBattles ?? 0 });
+    // 未读战报数（C3，S21）、交换请求数和锁定（C4，S4、S23）：界面的红点、标签页标题、履历表用它
+    session.setState({
+      unreadBattles: info.unreadBattles ?? 0,
+      pendingTrades: info.pendingTrades ?? 0,
+      locked: info.locked ?? [],
+    });
     onSynced?.(info);
     if (session.getState().status === 'offline') {
       setStatus('synced');
@@ -480,21 +542,26 @@ export function createSyncEngine(deps: SyncEngineDeps): SyncEngine {
     const plan = planPoll(meta, info.rev);
     if (plan === 'none') {
       if (meta.dirty) requestUpload();
-      return;
+    } else {
+      let cloud: SaveGetResponse;
+      try {
+        cloud = await api.getSave();
+      } catch (error) {
+        if (my === run) handleFailure(error);
+        return;
+      }
+      if (my !== run) return;
+      const again = planPoll(meta, cloud.rev);
+      if (again === 'ask') {
+        askConflict(cloud.rev, cloud.save);
+      } else if (again === 'pull') {
+        adoptCloud(cloud.rev, cloud.save);
+      }
     }
-    let cloud: SaveGetResponse;
-    try {
-      cloud = await api.getSave();
-    } catch (error) {
-      if (my === run) handleFailure(error);
-      return;
-    }
-    if (my !== run) return;
-    const again = planPoll(meta, cloud.rev);
-    if (again === 'ask') {
-      askConflict(cloud.rev, cloud.save);
-    } else if (again === 'pull') {
-      adoptCloud(cloud.rev, cloud.save);
+
+    // 收件箱有没确认的交付单（C4，S16）：去取来照单应用；正在问冲突或在战斗中时等下一次
+    if ((info.deliveries ?? 0) > 0 && deferred === null && session.getState().conflict === null) {
+      await applyFromInbox(my);
     }
   };
 
@@ -566,8 +633,15 @@ export function createSyncEngine(deps: SyncEngineDeps): SyncEngine {
     clearTimer('debounce');
     clearTimer('max');
     clearTimer('world');
-    await enqueue(() => uploadNow(my)).catch(logError);
+    await enqueue(async () => {
+      await uploadNow(my);
+    }).catch(logError);
   };
 
-  return { start, stop, flush };
+  const applyDeliveries = async (list: TradeDelivery[]): Promise<void> => {
+    const my = run;
+    await enqueue(() => applyNow(my, list)).catch(logError);
+  };
+
+  return { start, stop, flush, applyDeliveries };
 }

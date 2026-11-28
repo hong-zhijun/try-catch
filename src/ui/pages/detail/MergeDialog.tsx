@@ -7,6 +7,7 @@ import { mergeCandidates, mergeCostOf, nextStage } from '../../../core/stage';
 import { stageConfig, stageNames } from '../../../data/stage-config';
 import { indentLabels, scheduleLabels } from '../../../data/traits';
 import { useGame } from '../../../state/game-store';
+import { useSession } from '../../../state/session-store';
 import { Button } from '../../components/Button';
 import { Check } from '../../components/Check';
 import { CreatureArt } from '../../components/CreatureArt';
@@ -30,6 +31,7 @@ export function MergeDialog({ individual, onClose }: MergeDialogProps) {
   const save = useGame((s) => s.save);
   const now = useGame((s) => s.now);
   const mergeBranch = useGame((s) => s.mergeBranch);
+  const locked = useSession((s) => s.locked);
   const toast = useToast();
   const [picked, setPicked] = useState<string[]>([]);
   const [noticeOpen, setNoticeOpen] = useState(false);
@@ -41,7 +43,8 @@ export function MergeDialog({ individual, onClose }: MergeDialogProps) {
     // LTS 没有下一阶，履历表里不显示入口，这里只是兜底
     return null;
   }
-  const candidates = mergeCandidates(save, individual.uid);
+  // C4：交换中的个体不能当材料（界面传 locked，S23）
+  const candidates = mergeCandidates(save, individual.uid, locked);
   // 候选变了（比如材料已经不在收藏里）就只算还在的那些
   const chosen = picked.filter((uid) => candidates.some((item) => item.uid === uid));
 

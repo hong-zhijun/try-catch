@@ -17,10 +17,11 @@ import {
   type LogEntry,
   type NewIndividual,
   type SaveEvent,
-  type SaveV5,
+  type SaveV6,
 } from '../core/save';
 import { displayInfo, onPageHidden, onPageVisible } from '../core/specials';
 import { applyBattleGrowth, learnForLevels, type GrowthReport } from '../core/growth';
+import { applyDelivery, type DeliveryOutcome, type TradeDelivery } from '../core/delivery';
 import { mergeBranch as mergeBranchInSave } from '../core/stage';
 import { findCreature } from '../core/spawn';
 import { withDefense, withLoadout, withTeam } from '../core/team';
@@ -59,7 +60,7 @@ export interface GameState {
   /** 游戏时间，每次 tick 更新。 */
   now: number;
   /** 统一存档：世界、日志、收集、图鉴、事件流水、队伍都在这里。 */
-  save: SaveV5;
+  save: SaveV6;
   /** 调试用：下一次生成的遭遇为闪光，用掉后自动关闭。 */
   nextShiny: boolean;
   /** 已经看过的遭遇编号。只存在内存里，不写进存档。 */
@@ -110,6 +111,11 @@ export interface GameState {
   setTeam(uids: string[]): void;
   /** 整份换掉防守队（C3，S17）：0 到 3 只、有顺序、不重复、都在收藏里；不合法时忽略。 */
   setDefense(uids: string[]): void;
+  /**
+   * 照单应用收件箱里的交付单（C4，S16）：依次应用，一次写入存档。已经应用过的单原样跳过（applied: false）。
+   * 规则在 core/delivery.ts。返回每张单的结果，界面用它写 Toast 和进化演出。
+   */
+  applyDeliveries(list: TradeDelivery[]): DeliveryOutcome[];
   /** 换这只个体的出战技能。不合法（不在学会的技能里、数量不对）时忽略。 */
   setLoadout(uid: string, skills: string[]): void;
   /**
@@ -161,7 +167,7 @@ export function createGameStore(deps: GameStoreDeps): StoreApi<GameState> {
   const loaded = loadSave(storage, clock.now(), rng, () => reportSaveError(clock.now()));
 
   return createStore<GameState>()((set, get) => {
-    const persist = (save: SaveV5): void => {
+    const persist = (save: SaveV6): void => {
       try {
         writeSave(storage, save);
       } catch (error) {
@@ -171,7 +177,7 @@ export function createGameStore(deps: GameStoreDeps): StoreApi<GameState> {
     };
 
     /** 用一个新存档替换当前存档，更新 updatedAt 并写入。 */
-    const replaceSave = (next: SaveV5, now: number): void => {
+    const replaceSave = (next: SaveV6, now: number): void => {
       const save = { ...next, updatedAt: now };
       set({ now, save });
       persist(save);
@@ -179,7 +185,7 @@ export function createGameStore(deps: GameStoreDeps): StoreApi<GameState> {
 
     /** 合并一处改动，日志按「本次新增在前」排列，并写入。 */
     const commit = (
-      patch: Partial<Pick<SaveV5, 'world' | 'collection' | 'dex' | 'events' | 'team' | 'defense'>>,
+      patch: Partial<Pick<SaveV6, 'world' | 'collection' | 'dex' | 'events' | 'team' | 'defense'>>,
       now: number,
       extraLog: LogEntry[] = [],
     ): void => {
@@ -327,6 +333,7 @@ export function createGameStore(deps: GameStoreDeps): StoreApi<GameState> {
             shiny: encounter.shiny,
             caughtAt: now,
             location,
+            reviewed: false,
           };
           const withCaught = addCaught(save, individual);
           const event: SaveEvent = {
@@ -413,6 +420,7 @@ export function createGameStore(deps: GameStoreDeps): StoreApi<GameState> {
             shiny: encounter.shiny,
             caughtAt: now,
             location,
+            reviewed: false,
           };
           const withCaught = addCaught(save, individual);
           const event: SaveEvent = {
@@ -536,6 +544,20 @@ export function createGameStore(deps: GameStoreDeps): StoreApi<GameState> {
           commit({ defense: next.defense }, clock.now());
         }
       },
+      applyDeliveries(list) {
+        const now = clock.now();
+        let save = get().save;
+        const outcomes: DeliveryOutcome[] = [];
+        for (const delivery of list) {
+          const outcome = applyDelivery(save, delivery, now, rng);
+          save = outcome.save;
+          outcomes.push(outcome);
+        }
+        if (save !== get().save) {
+          replaceSave(save, now);
+        }
+        return outcomes;
+      },
       setLoadout(uid, skills) {
         const next = withLoadout(get().save, uid, skills);
         if (next !== null) {
@@ -650,6 +672,7 @@ export function createGameStore(deps: GameStoreDeps): StoreApi<GameState> {
               shiny: false,
               caughtAt: now,
               location: 'starter',
+              reviewed: false,
             });
           }
           commit({ collection: next.collection, dex: next.dex }, now);

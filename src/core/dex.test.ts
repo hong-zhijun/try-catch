@@ -2,11 +2,11 @@ import { describe, expect, it } from 'vitest';
 import { creatures } from '../data/creatures';
 import { dexStatus, evolutionChains, hasShiny, ltsCollected } from './dex';
 import { createRng } from './rng';
-import { newSave, type SaveV5 } from './save';
+import { newSave, type SaveV6 } from './save';
 
 const NOW = new Date(2026, 10, 26, 11, 20).getTime();
 
-function withDex(seen: string[], caught: string[]): SaveV5 {
+function withDex(seen: string[], caught: string[]): SaveV6 {
   return { ...newSave(NOW, createRng(1)), dex: { seen, caught, bestStage: {} } };
 }
 
@@ -22,7 +22,7 @@ describe('dexStatus', () => {
 describe('ltsCollected（B5：图鉴的 LTS 收集数）', () => {
   it('只数最高阶段是 LTS 的种数，其他阶段不算', () => {
     const save = withDex(['001', '002', '003'], ['001', '002', '003']);
-    const withStages: SaveV5 = {
+    const withStages: SaveV6 = {
       ...save,
       dex: {
         ...save.dex,
@@ -38,7 +38,7 @@ describe('hasShiny', () => {
   it('只要有闪光个体就为真', () => {
     const save = newSave(NOW, createRng(2));
     expect(hasShiny(save, '001')).toBe(false);
-    const withShiny: SaveV5 = {
+    const withShiny: SaveV6 = {
       ...save,
       collection: [
         ...save.collection,
@@ -52,6 +52,7 @@ describe('hasShiny', () => {
           shiny: true,
           caughtAt: NOW,
           location: 'workspace',
+          reviewed: false,
           learned: ['common-poke'],
           loadout: ['common-poke'],
         },

@@ -4,13 +4,14 @@ import { formatEvolutionCondition, habitatText } from '../../core/describe';
 import { versionOf } from '../../core/individual';
 import { mergeCandidates, mergeCostOf } from '../../core/stage';
 import { findCreature } from '../../core/spawn';
-import { formatMonthDayTime } from '../../core/time';
+import { formatMonthDay, formatMonthDayTime } from '../../core/time';
 import { creatures } from '../../data/creatures';
 import { locations } from '../../data/locations';
 import { sizeLabels } from '../../data/sizes';
 import { indentLabels, scheduleLabels } from '../../data/traits';
-import type { CreatureDef } from '../../data/types';
+import type { CreatureDef, Evolution } from '../../data/types';
 import { useGame } from '../../state/game-store';
+import { useSession } from '../../state/session-store';
 import type { Individual } from '../../core/save';
 import { Button } from '../components/Button';
 import { CreatureArt } from '../components/CreatureArt';
@@ -18,6 +19,7 @@ import { Clip } from '../components/Clip';
 import { FamilyLabel } from '../components/FamilyLabel';
 import { Modal } from '../components/Modal';
 import { RarityStamp } from '../components/RarityStamp';
+import { ReviewStamp } from '../components/ReviewStamp';
 import { StageStamp } from '../components/StageStamp';
 import { cx } from '../cx';
 import { navigate } from '../router';
@@ -34,6 +36,8 @@ export interface DetailPageProps {
  */
 export function DetailPage({ id }: DetailPageProps) {
   const save = useGame((s) => s.save);
+  /** 交换中（锁定）的个体 uid（C4，S23）：履历表标「交换中」，合并时不能当目标也不能当材料。 */
+  const locked = useSession((s) => s.locked);
   /** 正在合并分支的个体 uid；null 表示没有打开合并弹窗。 */
   const [mergingUid, setMergingUid] = useState<string | null>(null);
   const creature = creatures.find((item) => item.id === id);
@@ -173,10 +177,19 @@ export function DetailPage({ id }: DetailPageProps) {
                   // 合并分支（B5）：LTS 没有下一阶，不显示；候选不够时按钮不可用，写出还差几只
                   const cost = mergeCostOf(individual);
                   const missing =
-                    cost === null ? 0 : Math.max(0, cost - mergeCandidates(save, individual.uid).length);
+                    cost === null
+                      ? 0
+                      : Math.max(0, cost - mergeCandidates(save, individual.uid, locked).length);
                   // C3：在防守队里的，合并按钮不可用（原因写「在防守队里」）
                   // TODO(规则待定): 文档只写了防守队里的不可合并，出战队伍里的照旧可以合并，两者不一致，待定。
                   const inDefense = save.defense.includes(individual.uid);
+                  // C4：交换中的不能当目标（原因写「交换中」）
+                  const isLocked = locked.includes(individual.uid);
+                  const reviewState = reviewStateOf(
+                    individual,
+                    reviewEvolutionOf(creature.id),
+                    isReviewResult(creature.id),
+                  );
                   return (
                     <tr key={individual.uid}>
                       <td className={styles.thumbCell}>
@@ -196,6 +209,8 @@ export function DetailPage({ id }: DetailPageProps) {
                         <span className={styles.ver}>
                           {versionOf(individual.level, individual.stage)}
                           <StageStamp stage={individual.stage} />
+                          {reviewState !== null && <ReviewStamp state={reviewState} />}
+                          {isLocked && <span className={styles.locked}>交换中</span>}
                         </span>
                       </td>
                       <td className={cx('hand', styles.trait)}>
@@ -208,18 +223,25 @@ export function DetailPage({ id }: DetailPageProps) {
                       <td>{individual.shiny ? '✦' : ''}</td>
                       <td className={cx('num', 'muted', styles.when)}>
                         {caughtText(individual)}
+                        {individual.received !== undefined && (
+                          <span className={cx('hand', styles.received)}>
+                            从 {individual.received.from} 换来 · {formatMonthDay(individual.received.at)}
+                          </span>
+                        )}
                       </td>
                       <td className={styles.merge}>
                         {cost !== null && (
                           <Button
                             size="sm"
-                            disabled={missing > 0 || inDefense}
+                            disabled={missing > 0 || inDefense || isLocked}
                             title={
                               inDefense
                                 ? '在防守队里'
-                                : missing > 0
-                                  ? `还需要 ${missing} 只同种个体`
-                                  : undefined
+                                : isLocked
+                                  ? '交换中'
+                                  : missing > 0
+                                    ? `还需要 ${missing} 只同种个体`
+                                    : undefined
                             }
                             onClick={() => setMergingUid(individual.uid)}
                           >
@@ -268,6 +290,45 @@ function Habitat({
       ))}
     </>
   );
+}
+
+/**
+ * 这种精灵的 Code Review 进化（C4，S27）：它是某个 review: true 进化的 from 时返回那条进化，否则 null。
+ * 一只精灵最多一条（锈甲蟹、缩进蛇）。
+ */
+function reviewEvolutionOf(creatureId: string): Evolution | null {
+  const found = creatures.find(
+    (creature) => creature.evolution?.review === true && creature.evolution.from === creatureId,
+  );
+  return found?.evolution ?? null;
+}
+
+/**
+ * 这种精灵是不是某个 review 进化的产物（它是 to）：借用检查蟹这样的。C4 的本地验证要求这种精灵换到手的个体盖「已 Review」。
+ * TODO(规则待定): 任务说明 4.5 只写了 from 的精灵才显示章，验证步骤又要求 to 的精灵（借用检查蟹）盖「已 Review」，这里两者都照做。
+ */
+function isReviewResult(creatureId: string): boolean {
+  return creatures.some(
+    (creature) => creature.evolution?.review === true && creature.id === creatureId,
+  );
+}
+
+/**
+ * 在职记录的 Code Review 章（C4，4.5）：已经交换过盖「已 Review」（只对 Code Review 链上的精灵，即 from 或 to）；
+ * 否则等级够了盖「待 Review」（只对 from）；其他不盖章。
+ */
+function reviewStateOf(
+  individual: Individual,
+  evolution: Evolution | null,
+  isResult: boolean,
+): 'reviewed' | 'pending' | null {
+  if (individual.reviewed && (evolution !== null || isResult)) {
+    return 'reviewed';
+  }
+  if (evolution === null) {
+    return null;
+  }
+  return evolution.level !== undefined && individual.level >= evolution.level ? 'pending' : null;
 }
 
 /** 在职记录的「捕获于」：开局赠送写「入职礼物」。 */

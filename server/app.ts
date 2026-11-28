@@ -7,6 +7,7 @@ import { registerPvpRoutes } from './pvp';
 import { registerHealthRoutes } from './health';
 import { createRouter, type ApiRequest, type ApiResponse } from './http';
 import { registerSaveRoutes } from './saves';
+import { registerTradeRoutes } from './trades';
 
 export interface AppDeps {
   db: Database.Database; // better-sqlite3
@@ -29,6 +30,7 @@ export function createApp(deps: AppDeps): App {
   registerSaveRoutes(router, deps);
   registerPlayerRoutes(router, deps);
   registerPvpRoutes(router, deps);
+  registerTradeRoutes(router, deps);
   return {
     handle: (req) => router.handle(req),
   };

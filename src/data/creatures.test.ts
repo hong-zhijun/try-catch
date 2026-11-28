@@ -94,4 +94,13 @@ describe('精灵配置一致性', () => {
       '030': 'starter',
     });
   });
+
+  it('review 只出现在有 level 的进化上（C4，S27）', () => {
+    for (const c of creatures) {
+      if (c.evolution?.review !== undefined) {
+        expect(c.evolution.level, `${c.id} 的 review 需要 level`).toBeDefined();
+        expect(c.evolution.review, `${c.id} 的 review`).toBe(true);
+      }
+    }
+  });
 });

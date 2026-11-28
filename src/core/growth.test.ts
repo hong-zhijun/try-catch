@@ -3,7 +3,7 @@ import { creatures } from '../data/creatures';
 import { learnsetOf } from '../data/learnsets';
 import { createRng } from './rng';
 import { applyBattleGrowth, evolutionTarget, evolve, learnForLevels } from './growth';
-import { newSave, type Individual, type SaveV5 } from './save';
+import { newSave, type Individual, type SaveV6 } from './save';
 import { defaultLoadout, expToNext, skillsKnownAt } from './stats';
 
 /** 本地时间。2026-11-27 是周五，2026-11-26 是周四。 */
@@ -29,6 +29,7 @@ function individual(overrides: Partial<Individual> = {}): Individual {
     shiny: false,
     caughtAt: 0,
     location: 'workspace',
+    reviewed: false,
     learned: skillsKnownAt(creatureId, level),
     loadout: defaultLoadout(creatureId, level),
     ...overrides,
@@ -36,7 +37,7 @@ function individual(overrides: Partial<Individual> = {}): Individual {
 }
 
 /** 收藏里放这些个体的存档（其余是新存档）。 */
-function saveOf(...collection: Individual[]): SaveV5 {
+function saveOf(...collection: Individual[]): SaveV6 {
   return {
     ...newSave(0, createRng(1)),
     collection,
@@ -412,5 +413,44 @@ describe('个体差异的成长（B8）', () => {
     expect(byUid('aaaaaaaaaaaa')?.exp).toBe(12);
     expect(byUid('bbbbbbbbbbbb')?.exp).toBe(8);
     expect(byUid('cccccccccccc')?.exp).toBe(10);
+  });
+});
+
+describe('Code Review 进化（C4，S5、S27）', () => {
+  it('锈甲蟹 Lv.40 没被交换过：不进化；交换过：进化成借用检查蟹', () => {
+    expect(evolutionTarget(individual({ creatureId: '013', level: 40, reviewed: false }), null)).toBeNull();
+    expect(evolutionTarget(individual({ creatureId: '013', level: 40, reviewed: true }), null)).toBe(
+      '014',
+    );
+  });
+
+  it('等级不够，即使被交换过也不进化', () => {
+    expect(evolutionTarget(individual({ creatureId: '013', level: 39, reviewed: true }), null)).toBeNull();
+  });
+
+  it('缩进蛇 Lv.30：没交换过不进化，交换过进化成缩进巨蟒', () => {
+    expect(evolutionTarget(individual({ creatureId: '011', level: 30, reviewed: false }), null)).toBeNull();
+    expect(evolutionTarget(individual({ creatureId: '011', level: 30, reviewed: true }), null)).toBe(
+      '012',
+    );
+  });
+
+  it('没有 review 的进化不受影响：警告虫 Lv.16 没被交换过照样进化成缺陷甲', () => {
+    expect(evolutionTarget(individual({ creatureId: '001', level: 16, reviewed: false }), null)).toBe(
+      '002',
+    );
+  });
+
+  it('战斗结算：Lv.40 锈甲蟹没交换过不进化，交换过则进化并记事件', () => {
+    const now = at(11, 26, 12);
+    const before = saveOf(individual({ uid: 'rrrrrrrrrrrr', creatureId: '013', level: 40, reviewed: false }));
+    const kept = applyBattleGrowth(before, [{ uid: 'rrrrrrrrrrrr', exp: 0 }], true, now);
+    expect(kept.reports[0].evolvedTo).toBeNull();
+    expect(kept.save.collection[0].creatureId).toBe('013');
+
+    const reviewed = saveOf(individual({ uid: 'rrrrrrrrrrrr', creatureId: '013', level: 40, reviewed: true }));
+    const done = applyBattleGrowth(reviewed, [{ uid: 'rrrrrrrrrrrr', exp: 0 }], true, now);
+    expect(done.reports[0].evolvedTo).toBe('014');
+    expect(done.save.collection[0].creatureId).toBe('014');
   });
 });

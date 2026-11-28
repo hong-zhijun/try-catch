@@ -1,4 +1,5 @@
 import { describe, expect, it, vi } from 'vitest';
+import { defaultLoadout, skillsKnownAt } from '../core/stats';
 import {
   ApiError,
   asConflictBody,
@@ -234,5 +235,129 @@ describe('createApiClient：C3 的同事、战报接口', () => {
       fetch: vi.fn<FetchLike>(async () => jsonResponse(200, { rev: 1, appVersion: '0.3.0', saveVersion: 5 })),
     });
     expect((await without.sync()).unreadBattles).toBeUndefined();
+  });
+});
+
+describe('createApiClient：C4 的交换、收件箱接口', () => {
+  const individual = {
+    uid: 'aaaaaaaaaaaa',
+    creatureId: '013',
+    level: 40,
+    stage: 'alpha',
+    shiny: false,
+    traits: { indent: 'space', schedule: 'early', editor: 'Vim' },
+  };
+  const view = {
+    id: 3,
+    from: { id: 1, name: '甲' },
+    to: { id: 2, name: '乙' },
+    give: individual,
+    want: null,
+    status: 'pending',
+    createdAt: 100,
+    expiresAt: 100 + 86_400_000,
+    resolvedAt: null,
+  };
+  const delivery = {
+    id: 'd1',
+    kind: 'trade',
+    at: 100,
+    remove: 'bbbbbbbbbbbb',
+    add: {
+      uid: 'aaaaaaaaaaaa',
+      creatureId: '013',
+      level: 40,
+      exp: 0,
+      stage: 'alpha',
+      traits: { indent: 'space', schedule: 'early', editor: 'Vim' },
+      shiny: false,
+      caughtAt: 1,
+      location: 'workspace',
+      reviewed: false,
+      learned: skillsKnownAt('013', 40),
+      loadout: defaultLoadout('013', 40),
+    },
+    from: '甲',
+  };
+
+  it('sync() 带上 pendingTrades、deliveries、locked，老服务端没有就是 undefined', async () => {
+    const api = createApiClient({
+      getToken: () => 't',
+      fetch: vi.fn<FetchLike>(async () =>
+        jsonResponse(200, {
+          rev: 1,
+          appVersion: '0.3.0',
+          saveVersion: 6,
+          pendingTrades: 1,
+          deliveries: 2,
+          locked: ['aaaaaaaaaaaa'],
+        }),
+      ),
+    });
+    expect(await api.sync()).toMatchObject({ pendingTrades: 1, deliveries: 2, locked: ['aaaaaaaaaaaa'] });
+  });
+
+  it('collection()：列出对方的精灵，格式不对抛 bad_response', async () => {
+    const ok = createApiClient({
+      getToken: () => 't',
+      fetch: vi.fn<FetchLike>(async () => jsonResponse(200, { individuals: [individual] })),
+    });
+    expect(await ok.collection(2)).toEqual([individual]);
+    const bad = createApiClient({
+      getToken: () => 't',
+      fetch: vi.fn<FetchLike>(async () => jsonResponse(200, { individuals: [{ uid: 1 }] })),
+    });
+    await expect(bad.collection(2)).rejects.toMatchObject({ code: 'bad_response' });
+  });
+
+  it('createTrade() 发 POST 带 JSON，返回 201 里的请求', async () => {
+    const fetch = vi.fn<FetchLike>(async () => jsonResponse(201, { trade: view }));
+    const api = createApiClient({ getToken: () => 't', fetch });
+    const created = await api.createTrade({ toId: 2, giveUid: 'aaaaaaaaaaaa', wantUid: 'bbbbbbbbbbbb' });
+    expect(created).toEqual(view);
+    const [url, init] = fetch.mock.calls[0];
+    expect(url).toBe('/api/trades');
+    expect(init?.method).toBe('POST');
+    expect(init?.body).toBe(JSON.stringify({ toId: 2, giveUid: 'aaaaaaaaaaaa', wantUid: 'bbbbbbbbbbbb' }));
+  });
+
+  it('acceptTrade() 返回请求和交付单，交付单的结构不对抛 bad_response', async () => {
+    const ok = createApiClient({
+      getToken: () => 't',
+      fetch: vi.fn<FetchLike>(async () => jsonResponse(200, { trade: view, delivery })),
+    });
+    expect(await ok.acceptTrade(3)).toEqual({ trade: view, delivery });
+    const bad = createApiClient({
+      getToken: () => 't',
+      fetch: vi.fn<FetchLike>(async () => jsonResponse(200, { trade: view, delivery: { id: 1 } })),
+    });
+    await expect(bad.acceptTrade(3)).rejects.toMatchObject({ code: 'bad_response' });
+  });
+
+  it('trades() 分开给 incoming 和 outgoing；inbox() 给交付单列表；ackDeliveries 发 ids', async () => {
+    const api = createApiClient({
+      getToken: () => 't',
+      fetch: vi.fn<FetchLike>(async (url) =>
+        url === '/api/trades'
+          ? jsonResponse(200, { incoming: [view], outgoing: [] })
+          : url === '/api/inbox'
+            ? jsonResponse(200, { deliveries: [delivery] })
+            : jsonResponse(200, { ok: true }),
+      ),
+    });
+    expect(await api.trades()).toEqual({ incoming: [view], outgoing: [] });
+    expect(await api.inbox()).toEqual([delivery]);
+    await expect(api.ackDeliveries(['d1'])).resolves.toBeUndefined();
+  });
+
+  it('declineTrade / cancelTrade 走各自的路径', async () => {
+    const fetch = vi.fn<FetchLike>(async () => jsonResponse(200, { trade: view }));
+    const api = createApiClient({ getToken: () => 't', fetch });
+    await api.declineTrade(3);
+    await api.cancelTrade(3);
+    expect(fetch.mock.calls.map((call) => call[0])).toEqual([
+      '/api/trades/3/decline',
+      '/api/trades/3/cancel',
+    ]);
   });
 });

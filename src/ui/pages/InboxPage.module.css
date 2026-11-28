@@ -80,3 +80,93 @@
   font-size: var(--fs-11);
   color: var(--c-ink-2);
 }
+
+/* 交换请求小节（C4，4.3）：每条请求一张小卡片，两只精灵左右并排，中间一个箭头。颜色、字号、间距只用样式变量。 */
+.sub {
+  font-family: var(--font-title);
+  font-weight: 900;
+  font-size: var(--fs-sm);
+  color: var(--c-ink-2);
+  margin: var(--sp-3) 0 var(--sp-2);
+}
+.trade {
+  display: grid;
+  gap: var(--sp-2);
+  padding: var(--sp-3) var(--sp-4);
+  background: var(--c-sheet);
+  box-shadow: var(--shadow-file);
+  margin-bottom: var(--sp-3);
+}
+.pair {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: var(--sp-3);
+}
+.arrow {
+  font-family: var(--font-title);
+  font-size: var(--fs-22);
+  color: var(--c-pen);
+}
+.piece {
+  display: grid;
+  justify-items: center;
+  gap: var(--sp-1);
+  min-width: 0;
+}
+.thumb {
+  display: block;
+  width: var(--sz-thumb);
+}
+.ver {
+  font-size: var(--fs-11);
+  color: var(--c-ink-2);
+}
+.gone {
+  color: var(--c-ink-3);
+}
+.actions {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: var(--sp-2);
+}
+.actions button {
+  min-width: var(--touch);
+  min-height: var(--touch);
+}
+.toggle {
+  display: block;
+  min-height: var(--touch);
+  margin: var(--sp-2) 0;
+  padding: 0 var(--sp-2);
+  background: transparent;
+  border: 0;
+  font-family: var(--font-hand);
+  font-size: var(--fs-sm);
+  color: var(--c-pen);
+  text-decoration: underline;
+  cursor: pointer;
+}
+.ended {
+  list-style: none;
+  margin: 0 0 var(--sp-3);
+  padding: 0;
+  background: var(--c-sheet);
+  box-shadow: var(--shadow-file);
+}
+.endedRow {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--sp-3);
+  min-height: var(--touch);
+  padding: var(--sp-2) var(--sp-4);
+}
+.endedRow + .endedRow {
+  border-top: 1px dashed var(--c-line);
+}
+.result {
+  flex: none;
+  color: var(--c-ink-2);
+}

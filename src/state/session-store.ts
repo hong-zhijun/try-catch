@@ -32,6 +32,10 @@ export interface SessionState {
   ready: boolean;
   /** 我还没看的战报数（C3，防守方）。轮询时更新；收件箱红点和标签页标题用它。 */
   unreadBattles: number;
+  /** 发给我的、还在等我回应的交换请求数（C4）。轮询时更新；收件箱红点和标签页标题用它。 */
+  pendingTrades: number;
+  /** 我挂着的发出请求里已经锁定（交换中）的个体 uid（C4，S23）。轮询时更新；履历表和合并用它。 */
+  locked: string[];
 }
 
 export function createSessionStore(): StoreApi<SessionState> {
@@ -41,6 +45,8 @@ export function createSessionStore(): StoreApi<SessionState> {
     conflict: null,
     ready: false,
     unreadBattles: 0,
+    pendingTrades: 0,
+    locked: [],
   }));
 }
 

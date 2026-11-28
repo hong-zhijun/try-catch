@@ -3,6 +3,7 @@ import { findCreature } from '../core/spawn';
 import { locations } from '../data/locations';
 import { syncEngine } from '../net/services';
 import type { UserInfo } from '../shared/api';
+import { evolutionQueue, useEvolutionQueue } from '../state/evolution-queue';
 import { gameStore } from '../state/game-store';
 import { subscribeSaveError } from '../state/save-error';
 import { useSession } from '../state/session-store';
@@ -17,6 +18,7 @@ import { ColleaguesPage } from './pages/ColleaguesPage';
 import { ConflictDialog } from './pages/ConflictDialog';
 import { DexPage } from './pages/DexPage';
 import { DetailPage } from './pages/DetailPage';
+import { EvolutionDialog } from './pages/encounter/EvolutionDialog';
 import { FloorPage } from './pages/FloorPage';
 import { InboxPage } from './pages/InboxPage';
 import { LoginPage } from './pages/LoginPage';
@@ -112,10 +114,33 @@ function GameRoot() {
     <>
       <SaveErrorWatcher />
       <VisibilityWatcher />
+      <TradeEvolutions />
       <BossKey />
       <Suspense fallback={<RouteLoading />}>{renderRoute(route)}</Suspense>
       {import.meta.env.DEV ? <DebugPanel /> : null}
     </>
+  );
+}
+
+/**
+ * 交换换到手的个体当场进化时的进化演出（C4，4.1、S27）：队列里的依次弹，关掉一个再弹下一个。
+ * key 带上队列长度，连续两个一样的也会重新挂载。
+ */
+function TradeEvolutions() {
+  const current = useEvolutionQueue((s) => s.items[0]);
+  const total = useEvolutionQueue((s) => s.items.length);
+  if (current === undefined) {
+    return null;
+  }
+  return (
+    <EvolutionDialog
+      key={`${total}-${current.from}-${current.to}`}
+      from={current.from}
+      to={current.to}
+      shiny={current.shiny}
+      stage={current.stage}
+      onClose={() => evolutionQueue.getState().shift()}
+    />
   );
 }
 

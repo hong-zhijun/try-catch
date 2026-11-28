@@ -1,8 +1,10 @@
 import type { StoreApi } from 'zustand/vanilla';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { createGameClock, createManualClock, type ManualClock } from '../core/clock';
+import type { TradeDelivery } from '../core/delivery';
 import { createRng } from '../core/rng';
-import { newSave, SAVE_VERSION, type SaveV5 } from '../core/save';
+import { newSave, SAVE_VERSION, type Individual, type SaveV6 } from '../core/save';
+import { defaultLoadout, skillsKnownAt } from '../core/stats';
 import { creatures } from '../data/creatures';
 import { syncConfig } from '../data/sync-config';
 import {
@@ -43,12 +45,14 @@ function syncMeta(ownerId: number | null, rev: number, dirty: boolean): string {
 }
 
 /** 按 JSON 往返一次：和云端存进去、读出来的样子一致。 */
-function asCloud(save: SaveV5): unknown {
+function asCloud(save: SaveV6): unknown {
   const value: unknown = JSON.parse(JSON.stringify(save));
   return value;
 }
 
 function fakeApi() {
+  const inbox = vi.fn<ApiClient['inbox']>(async () => []);
+  const ackDeliveries = vi.fn<ApiClient['ackDeliveries']>(async () => undefined);
   const sync = vi.fn<ApiClient['sync']>();
   sync.mockResolvedValue({ rev: 0, appVersion: CLIENT_VERSION, saveVersion: SAVE_VERSION_NOW });
   const getSave = vi.fn<ApiClient['getSave']>();
@@ -68,8 +72,16 @@ function fakeApi() {
     battles: vi.fn<ApiClient['battles']>(async () => []),
     battle: vi.fn<ApiClient['battle']>(),
     markBattleSeen: vi.fn<ApiClient['markBattleSeen']>(async () => undefined),
+    collection: vi.fn<ApiClient['collection']>(async () => []),
+    createTrade: vi.fn<ApiClient['createTrade']>(),
+    trades: vi.fn<ApiClient['trades']>(async () => ({ incoming: [], outgoing: [] })),
+    acceptTrade: vi.fn<ApiClient['acceptTrade']>(),
+    declineTrade: vi.fn<ApiClient['declineTrade']>(async () => undefined),
+    cancelTrade: vi.fn<ApiClient['cancelTrade']>(async () => undefined),
+    inbox,
+    ackDeliveries,
   };
-  return { api, sync, getSave, putSave };
+  return { api, sync, getSave, putSave, inbox, ackDeliveries };
 }
 
 /**
@@ -520,5 +532,97 @@ describe('连不上后端', () => {
     await pass(syncConfig.retryMs);
     expect(h.api.putSave).toHaveBeenCalledTimes(2);
     expect(h.session.getState().status).toBe('synced');
+  });
+});
+
+/** 一张交付单：拿走当前收藏里第一只（开局那只蛋），得到一只 Lv.9 的警告虫。 */
+function deliveryOf(h: Harness, id: string): TradeDelivery {
+  const removed = h.game.getState().save.collection[0];
+  const added: Individual = {
+    uid: 'gggggggggggg',
+    creatureId: '001',
+    level: 9,
+    exp: 0,
+    stage: 'alpha',
+    traits: { indent: 'tab', schedule: 'night', editor: 'Emacs' },
+    shiny: false,
+    caughtAt: NOW,
+    location: 'pantry',
+    reviewed: false,
+    learned: skillsKnownAt('001', 9),
+    loadout: defaultLoadout('001', 9),
+  };
+  return { id, kind: 'trade', at: NOW, remove: removed.uid, add: added, from: '乙' };
+}
+
+describe('交付单（C4，S16）', () => {
+  it('轮询发现收件箱有单：取来、应用、立刻上传，上传成功后确认', async () => {
+    const h = syncedHarness();
+    await h.engine.start(USER);
+    const delivery = deliveryOf(h, 'delivery-1');
+    h.api.sync.mockResolvedValue({
+      rev: 1,
+      appVersion: CLIENT_VERSION,
+      saveVersion: SAVE_VERSION_NOW,
+      deliveries: 1,
+    } satisfies SyncResponse);
+    h.api.inbox.mockResolvedValue([delivery]);
+
+    await pass(syncConfig.pollVisibleMs + 1);
+    expect(h.api.inbox).toHaveBeenCalledTimes(1);
+    expect(h.game.getState().save.collection.map((item) => item.uid)).toContain('gggggggggggg');
+    expect(h.game.getState().save.collection.map((item) => item.uid)).not.toContain(
+      delivery.remove,
+    );
+    expect(h.api.putSave).toHaveBeenCalledTimes(1);
+    expect(h.api.ackDeliveries).toHaveBeenCalledWith(['delivery-1']);
+  });
+
+  it('上传失败时不确认；下次轮询再取到，应用过的不会再应用，上传成功后才确认', async () => {
+    const h = syncedHarness();
+    await h.engine.start(USER);
+    h.api.sync.mockResolvedValue({
+      rev: 1,
+      appVersion: CLIENT_VERSION,
+      saveVersion: SAVE_VERSION_NOW,
+      deliveries: 1,
+    } satisfies SyncResponse);
+    h.api.inbox.mockResolvedValue([deliveryOf(h, 'delivery-1')]);
+    h.api.putSave.mockRejectedValueOnce(new NetworkError());
+
+    await pass(syncConfig.pollVisibleMs + 1);
+    expect(h.api.ackDeliveries).not.toHaveBeenCalled();
+
+    await pass(syncConfig.pollVisibleMs + 1);
+    expect(h.api.ackDeliveries).toHaveBeenCalledWith(['delivery-1']);
+    const count = h.game.getState().save.collection.filter((item) => item.uid === 'gggggggggggg');
+    expect(count).toHaveLength(1);
+  });
+
+  it('applyDeliveries（同意交换后）：照单应用、上传、确认', async () => {
+    const h = syncedHarness();
+    await h.engine.start(USER);
+    const delivery = deliveryOf(h, 'delivery-2');
+
+    await h.engine.applyDeliveries([delivery]);
+    expect(h.game.getState().save.collection.map((item) => item.uid)).toContain('gggggggggggg');
+    expect(h.api.putSave).toHaveBeenCalledTimes(1);
+    expect(h.api.ackDeliveries).toHaveBeenCalledWith(['delivery-2']);
+  });
+
+  it('轮询同时更新待处理的交换请求数和锁定的个体', async () => {
+    const h = syncedHarness();
+    await h.engine.start(USER);
+    h.api.sync.mockResolvedValue({
+      rev: 1,
+      appVersion: CLIENT_VERSION,
+      saveVersion: SAVE_VERSION_NOW,
+      pendingTrades: 2,
+      locked: ['aaaaaaaaaaaa'],
+    } satisfies SyncResponse);
+
+    await pass(syncConfig.pollVisibleMs + 1);
+    expect(h.session.getState()).toMatchObject({ pendingTrades: 2, locked: ['aaaaaaaaaaaa'] });
+    expect(h.api.inbox).not.toHaveBeenCalled();
   });
 });

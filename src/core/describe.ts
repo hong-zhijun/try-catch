@@ -44,7 +44,11 @@ export function habitatText(creature: CreatureDef): HabitatText[] | null {
   }));
 }
 
-/** 进化条件：有等级写「Lv.16」，有附加条件再加「 + …」；只有附加条件时直接写它。 */
+/**
+ * 进化条件：有等级写「Lv.16」，有附加条件再加「 + …」；只有附加条件时直接写它。
+ * Code Review 条件（C4，review: true）写「Code Review」（任务说明 4.5），不写 note 的长说明。
+ */
+// TODO(规则待定): 4.5 写的进化链文字是「Lv.40 + Code Review」，而 note 写的是「需要交换给同事一次（Code Review）」，两处文字不一致，这里按 4.5 显示，note 留在数据里。
 export function formatEvolutionCondition(creature: CreatureDef): string {
   const evolution = creature.evolution;
   if (evolution === undefined) {
@@ -54,7 +58,9 @@ export function formatEvolutionCondition(creature: CreatureDef): string {
   if (evolution.level !== undefined) {
     parts.push(`Lv.${evolution.level}`);
   }
-  if (evolution.note !== undefined) {
+  if (evolution.review === true) {
+    parts.push('Code Review');
+  } else if (evolution.note !== undefined) {
     parts.push(evolution.note);
   }
   return parts.join(' + ');

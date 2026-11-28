@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { addCaught, newSave, type Individual, type SaveV5 } from '../core/save';
+import { addCaught, newSave, type Individual, type SaveV6 } from '../core/save';
 import { createRng } from '../core/rng';
 import { defaultLoadout } from '../core/stats';
 import { teamMembers } from './team';
@@ -18,13 +18,14 @@ function individual(uid: string, creatureId: string, level: number, loadout: str
     shiny: false,
     caughtAt: NOW,
     location: 'workspace',
+    reviewed: false,
     learned: [...loadout, 'common-spare'],
     loadout,
   };
 }
 
 /** 只替换收藏和队伍的存档（其余部分是新存档）。 */
-function saveWith(collection: Individual[], team: string[]): SaveV5 {
+function saveWith(collection: Individual[], team: string[]): SaveV6 {
   return { ...newSave(0, createRng(1)), collection, team };
 }
 
@@ -86,6 +87,7 @@ describe('teamMembers 队伍成员', () => {
       shiny: false,
       caughtAt: NOW,
       location: 'workspace',
+      reviewed: false,
     });
     const members = teamMembers(save);
     expect(members.map((m) => m.uid)).toEqual([save.collection[0].uid, 'eeeeeeeeeeee']);

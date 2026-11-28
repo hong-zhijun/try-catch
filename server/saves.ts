@@ -5,7 +5,7 @@
  */
 import type Database from 'better-sqlite3';
 import type { Clock } from '../src/core/clock';
-import { parseSave, SAVE_VERSION, type SaveV5 } from '../src/core/save';
+import { parseSave, SAVE_VERSION, type SaveV6 } from '../src/core/save';
 import { battleConfig } from '../src/data/battle-config';
 import type {
   SaveConflictBody,
@@ -18,6 +18,12 @@ import { APP_VERSION, serverConfig } from './config';
 import { HttpError, type ApiResponse, type Router } from './http';
 import { unreadBattleCount } from './pvp';
 import { readSaveRow } from './save-store';
+import {
+  expireTrades,
+  lockedUids,
+  pendingIncomingCount,
+  unackedDeliveryCount,
+} from './trades';
 
 export interface SaveDeps {
   db: Database.Database;
@@ -28,7 +34,7 @@ export interface SaveDeps {
  * 服务端的基本检查（S2）：parseSave 已经查过结构、精灵编号、队伍和图鉴，这里只补等级范围。
  * 通过返回 null，否则返回中文原因。
  */
-export function checkSave(save: SaveV5): string | null {
+export function checkSave(save: SaveV6): string | null {
   for (const item of save.collection) {
     if (!Number.isInteger(item.level) || item.level < 1 || item.level > battleConfig.maxLevel) {
       return `收藏里有精灵的等级不在 1 到 ${battleConfig.maxLevel} 之间`;
@@ -102,12 +108,17 @@ export function registerSaveRoutes(router: Router, deps: SaveDeps): void {
   });
 
   router.add('GET', '/api/sync', (req) => {
-    const user = requireUser(req, db, clock.now());
+    const now = clock.now();
+    const user = requireUser(req, db, now);
+    expireTrades(db, now);
     const body: SyncResponse = {
       rev: readSaveRow(db, user.id)?.rev ?? 0,
       appVersion: APP_VERSION,
       saveVersion: SAVE_VERSION,
       unreadBattles: unreadBattleCount(db, user.id),
+      pendingTrades: pendingIncomingCount(db, user.id),
+      deliveries: unackedDeliveryCount(db, user.id),
+      locked: lockedUids(db, user.id),
     };
     return { status: 200, body };
   });

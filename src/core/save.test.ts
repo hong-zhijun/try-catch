@@ -18,7 +18,7 @@ import {
   SAVE_VERSION,
   type Individual,
   type SaveEvent,
-  type SaveV5,
+  type SaveV6,
 } from './save';
 import { defaultLoadout, expToNext, skillFieldsOf, skillsKnownAt } from './stats';
 
@@ -44,13 +44,14 @@ function individual(overrides: Partial<Individual> = {}): Individual {
     shiny: false,
     caughtAt: NOW,
     location: 'workspace',
+    reviewed: false,
     ...skillFieldsOf(creatureId, level),
     ...overrides,
   };
 }
 
 /** 把 v3 存档还原成 v1 的样子：没有 team 和 bestStage，个体没有 learned / loadout，版本号是 1。 */
-function asV1(save: SaveV5): Record<string, unknown> {
+function asV1(save: SaveV6): Record<string, unknown> {
   const raw: Record<string, unknown> = JSON.parse(JSON.stringify(save));
   raw.version = 1;
   delete raw.team;
@@ -66,7 +67,7 @@ function asV1(save: SaveV5): Record<string, unknown> {
 }
 
 /** 把 v3 存档还原成 v2 的样子：版本号是 2，图鉴没有 bestStage（个体本来就带 stage）。 */
-function asV2(save: SaveV5): Record<string, unknown> {
+function asV2(save: SaveV6): Record<string, unknown> {
   const raw = rawOf(save);
   raw.version = 2;
   delete (raw.dex as Record<string, unknown>).bestStage;
@@ -74,7 +75,7 @@ function asV2(save: SaveV5): Record<string, unknown> {
 }
 
 /** 当前版本存档的可变副本，用来改坏某个字段后再 parseSave。 */
-function rawOf(save: SaveV5): Record<string, unknown> {
+function rawOf(save: SaveV6): Record<string, unknown> {
   return JSON.parse(JSON.stringify(save)) as Record<string, unknown>;
 }
 
@@ -95,6 +96,7 @@ describe('newSave', () => {
       shiny: false,
       caughtAt: NOW,
       location: 'starter',
+      reviewed: false,
     });
     expect(save.collection[0].learned).toEqual(skillsKnownAt(STARTER?.id ?? '', 5));
     expect(save.collection[0].loadout).toEqual(defaultLoadout(STARTER?.id ?? '', 5));
@@ -159,9 +161,8 @@ describe('addCaught', () => {
   });
 
   it('新个体不带技能字段时按等级补上 learned 和 loadout', () => {
-    const { uid, creatureId, level, exp, stage, traits, shiny, caughtAt, location } = individual({
-      level: 12,
-    });
+    const { uid, creatureId, level, exp, stage, traits, shiny, caughtAt, location, reviewed } =
+      individual({ level: 12 });
     const save = addCaught(newSave(NOW, rng()), {
       uid,
       creatureId,
@@ -172,6 +173,7 @@ describe('addCaught', () => {
       shiny,
       caughtAt,
       location,
+      reviewed,
     });
     const added = save.collection[1];
     expect(added.learned).toEqual(skillsKnownAt('001', 12));
@@ -254,7 +256,7 @@ describe('migrate', () => {
 
   it('v1 存档升到当前版本：每只补 learned / loadout，队伍是等级最高的 3 只（D26），图鉴补 bestStage', () => {
     const base = newSave(NOW, rng());
-    const save: SaveV5 = {
+    const save: SaveV6 = {
       ...base,
       collection: [
         base.collection[0],
@@ -305,6 +307,7 @@ describe('migrate', () => {
           shiny: false,
           caughtAt: NOW,
           location: 'starter',
+          reviewed: false,
         },
         {
           uid: 'bbbbbbbbbbbb',
@@ -316,6 +319,7 @@ describe('migrate', () => {
           shiny: false,
           caughtAt: NOW + 1,
           location: 'workspace',
+          reviewed: false,
         },
       ],
       dex: { seen: ['001', '030'], caught: ['001', '030'] },
@@ -539,15 +543,15 @@ function event(at: number): SaveEvent {
 
 describe('v3 → v4 迁移（B8）', () => {
   /** v3 存档：和 v4 的结构一样，只是 version 是 3、个体没有补编辑器技能。 */
-  function asV3(save: SaveV5): Record<string, unknown> {
+  function asV3(save: SaveV6): Record<string, unknown> {
     const raw = rawOf(save);
     raw.version = 3;
     return raw;
   }
 
-  it('SAVE_VERSION 是 5（C3 起）', () => {
-    expect(SAVE_VERSION).toBe(5);
-    expect(newSave(NOW, rng()).version).toBe(5);
+  it('SAVE_VERSION 是 6（C4 起）', () => {
+    expect(SAVE_VERSION).toBe(6);
+    expect(newSave(NOW, rng()).version).toBe(6);
   });
 
   it('等级 ≥ 20 且还没学会编辑器技能的个体，补进 learned 末尾；loadout 不动', () => {
@@ -630,6 +634,7 @@ describe('编辑器技能：新抓到的个体（B8）', () => {
       shiny: false,
       caughtAt: NOW + 5,
       location: 'workspace',
+      reviewed: false,
     });
     const item = caught.collection.find((x) => x.uid === 'dddddddddddd');
     expect(item?.learned).toContain('editor-vim');
@@ -639,7 +644,7 @@ describe('编辑器技能：新抓到的个体（B8）', () => {
 });
 
 /** 把当前版本存档还原成 v4 的样子：版本号是 4，没有防守队（C3）。 */
-function asV4(save: SaveV5): Record<string, unknown> {
+function asV4(save: SaveV6): Record<string, unknown> {
   const raw = rawOf(save);
   raw.version = 4;
   delete raw.defense;
@@ -647,11 +652,11 @@ function asV4(save: SaveV5): Record<string, unknown> {
 }
 
 describe('v4 → v5 迁移（C3，S17）', () => {
-  it('v4 存档升到 v5：防守队等于当时的出战队伍', () => {
+  it('v4 存档升到当前版本：防守队等于当时的出战队伍', () => {
     const base = newSave(NOW, rng());
     const withCaught = addCaught(base, individual({ uid: 'cccccccccccc', creatureId: '002', level: 22 }));
     const migrated = migrate(asV4(withCaught), NOW, rng());
-    expect(migrated.version).toBe(5);
+    expect(migrated.version).toBe(6);
     expect(migrated.team).toEqual(withCaught.team);
     expect(migrated.defense).toEqual(withCaught.team);
   });
@@ -680,5 +685,69 @@ describe('v4 → v5 迁移（C3，S17）', () => {
     const save = newSave(NOW, rng());
     const raw = { ...rawOf(save), defense: [] };
     expect(parseSave(raw, NOW)?.defense).toEqual([]);
+  });
+});
+
+/** 把当前存档改回 v5 的样子：没有 appliedDeliveries，个体没有 reviewed、received。 */
+function asV5(save: SaveV6): Record<string, unknown> {
+  const raw = rawOf(save);
+  raw.version = 5;
+  delete raw.appliedDeliveries;
+  raw.collection = save.collection.map((item) => {
+    const copy: Record<string, unknown> = { ...item };
+    delete copy.reviewed;
+    delete copy.received;
+    return copy;
+  });
+  return raw;
+}
+
+describe('v5 → v6 迁移（C4，S16、S27）', () => {
+  it('每只个体补 reviewed: false，存档补空的 appliedDeliveries', () => {
+    const base = newSave(NOW, rng());
+    const withCaught = addCaught(base, individual({ uid: 'cccccccccccc', creatureId: '002', level: 22 }));
+    const migrated = migrate(asV5(withCaught), NOW, rng());
+    expect(migrated.version).toBe(6);
+    expect(migrated.appliedDeliveries).toEqual([]);
+    expect(migrated.collection.map((item) => item.reviewed)).toEqual([false, false]);
+    expect(migrated.collection[1].uid).toBe('cccccccccccc');
+    expect(migrated.collection[1].received).toBeUndefined();
+  });
+
+  it('新存档：开局那只蛋 reviewed 为 false，appliedDeliveries 为空', () => {
+    const save = newSave(NOW, rng());
+    expect(save.collection[0].reviewed).toBe(false);
+    expect(save.appliedDeliveries).toEqual([]);
+  });
+
+  it('parseSave 要求 reviewed 是布尔值，received 可以没有但有的话结构要对', () => {
+    const save = newSave(NOW, rng());
+    // 开局那只蛋的个体，覆盖个别字段后整份存档再解析
+    const withItem = (extra: Record<string, unknown>) => ({
+      ...rawOf(save),
+      collection: [{ ...save.collection[0], ...extra }],
+    });
+    expect(parseSave(withItem({ reviewed: true }), NOW)?.collection[0].reviewed).toBe(true);
+    expect(parseSave(withItem({ reviewed: 'yes' }), NOW)).toBeNull();
+    expect(parseSave(withItem({ reviewed: false }), NOW)).not.toBeNull();
+    const received = { from: '甲', at: NOW };
+    expect(parseSave(withItem({ reviewed: true, received }), NOW)?.collection[0].received).toEqual(
+      received,
+    );
+    expect(
+      parseSave(withItem({ reviewed: true, received: { from: 1, at: NOW } }), NOW),
+    ).toBeNull();
+    expect(parseSave(withItem({ reviewed: false }), NOW)?.collection[0].received).toBeUndefined();
+  });
+
+  it('parseSave 校验 appliedDeliveries：不是字符串数组是坏档；超过 200 个只留最近的', () => {
+    const save = newSave(NOW, rng());
+    expect(parseSave({ ...rawOf(save), appliedDeliveries: 'x' }, NOW)).toBeNull();
+    expect(parseSave({ ...rawOf(save), appliedDeliveries: [1] }, NOW)).toBeNull();
+    const ids = Array.from({ length: 205 }, (_, i) => `d${i}`);
+    const parsed = parseSave({ ...rawOf(save), appliedDeliveries: ids }, NOW);
+    expect(parsed?.appliedDeliveries).toHaveLength(200);
+    expect(parsed?.appliedDeliveries[0]).toBe('d5');
+    expect(parsed?.appliedDeliveries.at(-1)).toBe('d204');
   });
 });

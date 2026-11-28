@@ -71,6 +71,30 @@ export const schemaMigrations: readonly Migration[] = [
   CREATE INDEX battles_attacker ON battles(attacker_id, created_at);
   CREATE INDEX battles_defender ON battles(defender_id, created_at);
   `,
+  // 版本 3 → 4（C4）：交换请求（status 是 pending / accepted / declined / cancelled / expired / failed，时间都是毫秒）和交付单
+  // （payload 是 TradeDelivery 的 JSON；acked_at 为空表示还没确认应用）。
+  `
+  CREATE TABLE trades (
+    id INTEGER PRIMARY KEY,
+    from_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+    to_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+    give_uid TEXT NOT NULL,
+    want_uid TEXT NOT NULL,
+    status TEXT NOT NULL,
+    created_at INTEGER NOT NULL,
+    resolved_at INTEGER
+  );
+  CREATE INDEX trades_to ON trades(to_id, status);
+  CREATE INDEX trades_from ON trades(from_id, status);
+  CREATE TABLE deliveries (
+    id TEXT PRIMARY KEY,
+    user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+    created_at INTEGER NOT NULL,
+    payload TEXT NOT NULL,
+    acked_at INTEGER
+  );
+  CREATE INDEX deliveries_user ON deliveries(user_id, acked_at);
+  `,
 ];
 
 /**

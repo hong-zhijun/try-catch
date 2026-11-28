@@ -11,6 +11,7 @@ import { CreatureArt } from '../components/CreatureArt';
 import { useToast } from '../components/toast/useToast';
 import { cx } from '../cx';
 import { navigate } from '../router';
+import { TradeDialog } from './trade/TradeDialog';
 import styles from './ColleaguesPage.module.css';
 
 /** 页面的数据状态：读取中、读到了、出错了。 */
@@ -21,7 +22,7 @@ type LoadState =
 
 /**
  * 同事页（C3，4.3，档案室风格：每位同事一张卡片）：用户名、图鉴进度、防守队（立绘、版本号），以及「挑战」。
- * 挑战前先把自己的存档传上去（让服务器用最新的出战队伍），然后跳到战报回放。C4 的「交换」按钮排在按钮区里。
+ * 挑战前先把自己的存档传上去（让服务器用最新的出战队伍），然后跳到战报回放。「交换」打开交换弹窗（C4）。
  */
 export function ColleaguesPage() {
   const toast = useToast();
@@ -30,6 +31,8 @@ export function ColleaguesPage() {
   const [reloadKey, setReloadKey] = useState(0);
   /** 正在挑战的那位同事的编号（按钮置灰，防止连点）。 */
   const [busy, setBusy] = useState<number | null>(null);
+  /** 正在交换的那位同事（打开交换弹窗）；null 表示没有打开。 */
+  const [trading, setTrading] = useState<PlayerCard | null>(null);
 
   useEffect(() => {
     let cancelled = false;
@@ -144,7 +147,7 @@ export function ColleaguesPage() {
                   )}
                 </div>
 
-                {/* 按钮区横排：C4 的「交换」按钮排在「挑战」旁边 */}
+                {/* 按钮区横排：「挑战」和「交换」（C4）。图鉴为 0 就是还没有存档（存档至少有开局的蛋） */}
                 <div className={styles.actions}>
                   <Button
                     variant="primary"
@@ -154,12 +157,23 @@ export function ColleaguesPage() {
                   >
                     挑战
                   </Button>
+                  <Button
+                    disabled={player.caught === 0}
+                    title={player.caught === 0 ? '他还没有存档' : undefined}
+                    onClick={() => setTrading(player)}
+                  >
+                    交换
+                  </Button>
                 </div>
                 <p className={styles.left}>今天还能挑战他 {player.challengesLeftVs} 次</p>
               </li>
             );
           })}
         </ul>
+      )}
+
+      {trading !== null && (
+        <TradeDialog key={trading.id} player={trading} onClose={() => setTrading(null)} />
       )}
     </section>
   );

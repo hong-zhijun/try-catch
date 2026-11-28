@@ -7,6 +7,8 @@ import { createApiClient } from './api';
 import { createBattleNotice } from './battle-notice';
 import { readAuth } from './auth-storage';
 import { createSyncEngine } from './sync';
+import { createTradeNotice } from './trade-notice';
+import { evolutionQueue } from '../state/evolution-queue';
 
 /**
  * 网络和同步的单例（C2 3.8）。界面只从这里取，测试里直接用 createXxx 传假的依赖。
@@ -22,6 +24,12 @@ const battleNotice = createBattleNotice({
   notify: (notice) => toast(notice),
 });
 
+/** 交换的提示（C4，S24、S27）：交付单应用后弹「交换完成」，换到手的个体当场进化就排进进化演出队列。 */
+const tradeNotice = createTradeNotice({
+  notify: (notice) => toast(notice),
+  queueEvolutions: (items) => evolutionQueue.getState().push(items),
+});
+
 export const syncEngine = createSyncEngine({
   api: apiClient,
   game: gameStore,
@@ -33,6 +41,7 @@ export const syncEngine = createSyncEngine({
   isHidden: () => document.hidden,
   notify: (notice) => toast(notice),
   onSynced: (info) => battleNotice.observe(info.unreadBattles ?? 0),
+  onDelivered: (outcomes) => tradeNotice.announce(outcomes),
 });
 
 export const account = createAccount({

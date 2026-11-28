@@ -2,9 +2,12 @@
  * 前后端共用的接口类型和纯函数（C2、C3）。只放类型和纯函数，不碰 DOM、不碰 node:*。
  * 规则见 docs/06-v0.3-decisions.md 的 S10、S11、S15、S16、S20–S22。
  */
+import type { TradeDelivery } from '../core/delivery';
+import type { Traits } from '../core/individual';
 import type { PvpFighterView, PvpRecord, PvpResult } from '../core/pvp';
+import { isIndividual, isStageId } from '../core/save';
 import { isRecord } from '../core/world';
-import { isStageId } from '../core/save';
+import type { StageId } from '../data/types';
 
 export interface UserInfo {
   id: number;
@@ -51,6 +54,12 @@ export interface SyncResponse {
   saveVersion: number;
   /** 我还没看的战报数（C3，防守方的未读）。 */
   unreadBattles?: number;
+  /** 发给我的、还在等我回应的交换请求数（C4，S4）。 */
+  pendingTrades?: number;
+  /** 我还没确认应用的交付单数（C4，S16）：大于 0 时前端去取收件箱。 */
+  deliveries?: number;
+  /** 我挂着的、还没结束的发出请求里，已经锁定（交换中）的个体 uid（C4，S23）。 */
+  locked?: string[];
 }
 
 /** 同事页的一张卡片（C3，S22）：除自己以外的每位玩家。 */
@@ -137,6 +146,140 @@ export function isPvpFighterView(value: unknown): value is PvpFighterView {
     typeof value.shiny === 'boolean' &&
     typeof value.maxHp === 'number'
   );
+}
+
+/** 别人能看到的一只精灵（C4，S4）：交换时对方可以看到的收藏里的个体（不含技能、经验等存档细节）。 */
+export interface PublicIndividual {
+  uid: string;
+  creatureId: string;
+  level: number;
+  stage: StageId;
+  shiny: boolean;
+  traits: Traits;
+}
+
+/** 交换请求的状态（C4，S4、S23）。 */
+export type TradeStatus = 'pending' | 'accepted' | 'declined' | 'cancelled' | 'expired' | 'failed';
+
+/**
+ * 交换请求的一行（C4，S4）。give 是发起方给出的（取自发起方现在的云端存档），want 是对方的（取自对方现在的云端存档）；
+ * 那只精灵已经不在了为 null。
+ */
+export interface TradeView {
+  id: number;
+  from: { id: number; name: string };
+  to: { id: number; name: string };
+  give: PublicIndividual | null;
+  want: PublicIndividual | null;
+  status: TradeStatus;
+  createdAt: number;
+  expiresAt: number;
+  resolvedAt: number | null;
+}
+
+/** GET /api/players/:id/collection。 */
+export interface CollectionResponse {
+  individuals: PublicIndividual[];
+}
+
+/** POST /api/trades 的请求体。 */
+export interface CreateTradeRequest {
+  toId: number;
+  giveUid: string;
+  wantUid: string;
+}
+
+/** POST /api/trades 的响应（201）。 */
+export interface CreateTradeResponse {
+  trade: TradeView;
+}
+
+/** GET /api/trades：incoming 是发给我的，outgoing 是我发出的；都包括 pending 的和最近结束的，新的在前。 */
+export interface TradesResponse {
+  incoming: TradeView[];
+  outgoing: TradeView[];
+}
+
+/** POST /api/trades/:id/accept 的响应：同意方自己的交付单（发起方的那张投在发起方的收件箱里）。 */
+export interface AcceptTradeResponse {
+  trade: TradeView;
+  delivery: TradeDelivery;
+}
+
+/** GET /api/inbox：我还没确认应用的交付单，按时间从早到晚。 */
+export interface InboxResponse {
+  deliveries: TradeDelivery[];
+}
+
+/** POST /api/inbox/ack 的请求体。 */
+export interface AckRequest {
+  ids: string[];
+}
+
+const TRADE_STATUSES: readonly string[] = [
+  'pending',
+  'accepted',
+  'declined',
+  'cancelled',
+  'expired',
+  'failed',
+];
+
+/** 是不是交换请求的状态。 */
+export function isTradeStatus(value: unknown): value is TradeStatus {
+  return typeof value === 'string' && TRADE_STATUSES.includes(value);
+}
+
+/** 别人看到的一只精灵的结构检查。 */
+export function isPublicIndividual(value: unknown): value is PublicIndividual {
+  return (
+    isRecord(value) &&
+    typeof value.uid === 'string' &&
+    typeof value.creatureId === 'string' &&
+    typeof value.level === 'number' &&
+    isStageId(value.stage) &&
+    typeof value.shiny === 'boolean' &&
+    isRecord(value.traits) &&
+    typeof value.traits.indent === 'string' &&
+    typeof value.traits.schedule === 'string' &&
+    typeof value.traits.editor === 'string'
+  );
+}
+
+/** 交换请求的一行的结构检查（只查顶层字段和两只精灵的结构）。 */
+export function isTradeView(value: unknown): value is TradeView {
+  if (!isRecord(value)) {
+    return false;
+  }
+  const { give, want, from, to } = value;
+  return (
+    typeof value.id === 'number' &&
+    isNamed(from) &&
+    isNamed(to) &&
+    (give === null || isPublicIndividual(give)) &&
+    (want === null || isPublicIndividual(want)) &&
+    isTradeStatus(value.status) &&
+    typeof value.createdAt === 'number' &&
+    typeof value.expiresAt === 'number' &&
+    (value.resolvedAt === null || typeof value.resolvedAt === 'number')
+  );
+}
+
+/** 交付单的结构检查：拿走的 uid、得到的个体（完整的存档个体）、对方用户名。 */
+export function isTradeDelivery(value: unknown): value is TradeDelivery {
+  return (
+    isRecord(value) &&
+    typeof value.id === 'string' &&
+    value.kind === 'trade' &&
+    typeof value.at === 'number' &&
+    typeof value.remove === 'string' &&
+    isIndividual(value.add) &&
+    typeof value.from === 'string'
+  );
+}
+
+function isNamed(value: unknown): value is { id: number; name: string } {
+  return isRecord(value) && typeof value.id === 'number' && typeof value.name === 'string';
 }
 
 export interface ApiErrorBody {

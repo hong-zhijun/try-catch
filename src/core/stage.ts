@@ -5,7 +5,7 @@
 import { stageConfig } from '../data/stage-config';
 import type { StageId } from '../data/types';
 import { versionOf } from './individual';
-import { LOG_LIMIT, recordBestStage, type Individual, type LogEntry, type SaveV5 } from './save';
+import { LOG_LIMIT, recordBestStage, type Individual, type LogEntry, type SaveV6 } from './save';
 import { findCreature } from './spawn';
 
 /** 还能升阶的阶段（lts 之外）。 */
@@ -34,12 +34,16 @@ export function mergeCostOf(ind: Individual): number | null {
 }
 
 /**
- * 能当材料的个体（D35、D36）：同一个 creatureId、不是目标本身、不在队伍里、不在防守队里（C3）；按等级从低到高排。
- * 同等级保持收藏里的原顺序。目标不存在时返回空数组。
+ * 能当材料的个体（D35、D36）：同一个 creatureId、不是目标本身、不在队伍里、不在防守队里（C3）、不在 excluded 里（C4，交换中的个体）；按等级从低到高排。
+ * 同等级保持收藏里的原顺序。目标不存在、或目标本身在 excluded 里（交换中不能当目标）时返回空数组。
  */
-export function mergeCandidates(save: SaveV5, targetUid: string): Individual[] {
+export function mergeCandidates(
+  save: SaveV6,
+  targetUid: string,
+  excluded: readonly string[] = [],
+): Individual[] {
   const target = save.collection.find((item) => item.uid === targetUid);
-  if (target === undefined) {
+  if (target === undefined || excluded.includes(targetUid)) {
     return [];
   }
   // TODO(规则待定): 同等级的材料按收藏里的原顺序排，文档只写了按等级从低到高。
@@ -49,7 +53,8 @@ export function mergeCandidates(save: SaveV5, targetUid: string): Individual[] {
         item.creatureId === target.creatureId &&
         item.uid !== targetUid &&
         !save.team.includes(item.uid) &&
-        !save.defense.includes(item.uid),
+        !save.defense.includes(item.uid) &&
+        !excluded.includes(item.uid),
     )
     .sort((a, b) => a.level - b.level);
 }
@@ -60,11 +65,11 @@ export function mergeCandidates(save: SaveV5, targetUid: string): Individual[] {
  * materialUids 的数量必须正好等于 mergeCostOf，不能重复，且都在 mergeCandidates 里，否则抛错。
  */
 export function mergeBranch(
-  save: SaveV5,
+  save: SaveV6,
   targetUid: string,
   materialUids: string[],
   now: number,
-): SaveV5 {
+): SaveV6 {
   const target = save.collection.find((item) => item.uid === targetUid);
   if (target === undefined) {
     throw new Error(`找不到要升阶的个体 ${targetUid}`);
@@ -94,7 +99,7 @@ export function mergeBranch(
     text: `merged: ${findCreature(target.creatureId).name} → ${versionOf(target.level, next)}`,
     tone: 'ok',
   };
-  const merged: SaveV5 = {
+  const merged: SaveV6 = {
     ...save,
     collection,
     log: [entry, ...save.log].slice(0, LOG_LIMIT),

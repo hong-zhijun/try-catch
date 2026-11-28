@@ -24,6 +24,15 @@ export const serverConfig = {
     dailyPerOpponent: 3,
     listLimit: 30,
   },
+  /**
+   * 交换（C4，S23、S24）：请求多久没回应就自动取消（毫秒）；每人同时最多挂几个发出的请求；
+   * 已经结束的请求在收件箱里保留最近几天（recentDays）。
+   */
+  trade: {
+    expireMs: 24 * 60 * 60 * 1000,
+    maxPendingOutgoing: 5,
+    recentDays: 7,
+  },
 } as const;
 
 export interface ServerEnv {
