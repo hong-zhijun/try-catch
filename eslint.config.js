@@ -7,7 +7,7 @@ import { defineConfig, globalIgnores } from 'eslint/config';
 import tseslint from 'typescript-eslint';
 
 export default defineConfig([
-  globalIgnores(['dist', 'public']),
+  globalIgnores(['dist', 'dist-server', 'public']),
   {
     files: ['**/*.{ts,tsx}'],
     extends: [js.configs.recommended, tseslint.configs.recommended],
@@ -30,7 +30,13 @@ export default defineConfig([
     },
   },
   {
-    files: ['scripts/**/*.ts', 'vite.config.ts', 'eslint.config.js'],
+    files: [
+      'scripts/**/*.ts',
+      'server/**/*.ts',
+      'vite.config.ts',
+      'vite.server.config.ts',
+      'eslint.config.js',
+    ],
     languageOptions: {
       globals: globals.node,
     },

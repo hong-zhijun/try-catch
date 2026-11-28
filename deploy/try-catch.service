@@ -1,0 +1,15 @@
+[Unit]
+Description=Try Catch 服务端（接口 + 前端页面，同一个进程）
+After=network.target
+
+[Service]
+Type=simple
+User=trycatch
+WorkingDirectory=/opt/try-catch
+ExecStart=/usr/bin/env node dist-server/main.js
+Environment=PORT=8790
+Restart=on-failure
+RestartSec=3
+
+[Install]
+WantedBy=multi-user.target

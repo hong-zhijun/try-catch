@@ -1,11 +1,15 @@
 {
   "name": "try-catch",
   "private": true,
-  "version": "0.1.0",
+  "version": "0.3.0",
   "type": "module",
   "scripts": {
     "dev": "vite",
-    "build": "tsc --noEmit && vite build",
+    "dev:server": "tsx watch server/main.ts --dev",
+    "build": "tsc --noEmit && vite build && vite build --config vite.server.config.ts",
+    "start": "node dist-server/main.js",
+    "admin": "node dist-server/admin.js",
+    "admin:dev": "tsx server/admin.ts --dev",
     "preview": "vite preview",
     "typecheck": "tsc --noEmit",
     "lint": "eslint .",
@@ -15,6 +19,7 @@
     "sim": "tsx scripts/sim-battle.ts"
   },
   "dependencies": {
+    "better-sqlite3": "^13.2.0",
     "phaser": "^4.2.1",
     "react": "^19.3.1",
     "react-dom": "^19.3.1",
@@ -22,6 +27,7 @@
   },
   "devDependencies": {
     "@eslint/js": "^10.0.1",
+    "@types/better-sqlite3": "^9.6.0",
     "@types/node": "^22.20.7",
     "@types/react": "^19.3.3",
     "@types/react-dom": "^19.3.0",

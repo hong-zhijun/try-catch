@@ -1,0 +1,38 @@
+# Try Catch 的 nginx 配置示例：80 跳转到 443；443 反代到 127.0.0.1:8790。
+# 用法见 deploy/README.md 第 5 节。把 your.domain.example 全部换成你的域名。
+# 第一次部署时证书还没有，先把 443 那一整段用 # 注释掉，拿到证书后再取消注释。
+
+server {
+    listen 80;
+    listen [::]:80;
+    server_name your.domain.example;
+
+    # 证书续期走 webroot 方式，这一段必须保留
+    location /.well-known/acme-challenge/ {
+        root /var/www/html;
+    }
+
+    location / {
+        return 301 https://$host$request_uri;
+    }
+}
+
+server {
+    listen 443 ssl;
+    listen [::]:443 ssl;
+    server_name your.domain.example;
+
+    ssl_certificate     /etc/letsencrypt/live/your.domain.example/fullchain.pem;
+    ssl_certificate_key /etc/letsencrypt/live/your.domain.example/privkey.pem;
+
+    # 存档最大 2 MB，服务端上限 2.5 MB，这里留一点余量
+    client_max_body_size 3m;
+
+    location / {
+        proxy_pass http://127.0.0.1:8790;
+        proxy_set_header Host $host;
+        proxy_set_header X-Real-IP $remote_addr;
+        proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
+        proxy_set_header X-Forwarded-Proto $scheme;
+    }
+}

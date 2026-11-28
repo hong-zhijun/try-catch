@@ -1,0 +1,73 @@
+import { mkdirSync } from 'node:fs';
+import { dirname } from 'node:path';
+import Database from 'better-sqlite3';
+
+/**
+ * 打开数据库文件（目录不存在时创建）；':memory:' 用于测试。
+ * 打开后设置 journal_mode = WAL、foreign_keys = ON。
+ */
+export function openDb(path: string): Database.Database {
+  if (path !== ':memory:') {
+    mkdirSync(dirname(path), { recursive: true });
+  }
+  const db = new Database(path);
+  db.pragma('journal_mode = WAL');
+  db.pragma('foreign_keys = ON');
+  return db;
+}
+
+/**
+ * 一条迁移：SQL 字符串（用 db.exec 执行，可以是多条语句），
+ * 或者一个函数（需要参数时用，例如下面的 now）。
+ */
+export type Migration = string | ((db: Database.Database, now: number) => void);
+
+/**
+ * 表结构迁移。schemaMigrations[i] 是从版本 i 升到 i + 1 的迁移。
+ * **以后的里程碑在数组末尾追加，不许改已有的迁移。**
+ */
+export const schemaMigrations: readonly Migration[] = [
+  // 版本 0 → 1：服务端元数据表。created_at 是迁移执行时的时间（毫秒），由调用方传入 now。
+  (db, now) => {
+    db.exec('CREATE TABLE server_meta (key TEXT PRIMARY KEY, value TEXT NOT NULL)');
+    db.prepare<{ now: string }>(
+      "INSERT INTO server_meta (key, value) VALUES ('created_at', @now)",
+    ).run({ now: String(now) });
+  },
+];
+
+/**
+ * 表结构迁移：按顺序执行还没执行过的迁移，每一步放在一个事务里，执行完把 user_version 更新到这一步。
+ * 当前版本记在 PRAGMA user_version 里。返回迁移后的版本；重复调用不重复执行。
+ * 数据库版本比迁移表还新（旧程序连上了新库）时直接抛错，不做任何改动。
+ */
+export function migrateDb(
+  db: Database.Database,
+  migrations: readonly Migration[] = schemaMigrations,
+  now: number,
+): number {
+  const current = readUserVersion(db);
+  if (current > migrations.length) {
+    throw new Error(`数据库版本 ${current} 比程序支持的 ${migrations.length} 新，请先升级程序`);
+  }
+  for (let version = current; version < migrations.length; version++) {
+    const migration = migrations[version];
+    db.transaction(() => {
+      if (typeof migration === 'string') {
+        db.exec(migration);
+      } else {
+        migration(db, now);
+      }
+      db.pragma(`user_version = ${version + 1}`);
+    })();
+  }
+  return migrations.length;
+}
+
+function readUserVersion(db: Database.Database): number {
+  const version = db.pragma('user_version', { simple: true });
+  if (typeof version !== 'number') {
+    throw new Error(`读取 user_version 失败：${String(version)}`);
+  }
+  return version;
+}

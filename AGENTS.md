@@ -44,7 +44,7 @@ Try Catch：几个程序员同事上班摸鱼玩的网页收集游戏，类宝�
 | 命令 | 作用 |
 | --- | --- |
 | `npm run dev` | 本地前端开发服务器（`/api` 转给后端） |
-| `npm run dev:server` | 本地后端（端口 8787，数据库 `data/dev.db`） |
+| `npm run dev:server` | 本地后端（端口 8790，数据库 `data/dev.db`） |
 | `npm start` | 生产模式：一个进程同时提供页面和接口（先 `npm run build`） |
 | `npm run build` | 生产构建（前端 `dist/`，后端 `dist-server/`） |
 | `npm run typecheck` | 类型检查 |
