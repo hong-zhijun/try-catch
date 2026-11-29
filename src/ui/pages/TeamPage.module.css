@@ -64,11 +64,20 @@
   border-style: dashed;
   box-shadow: none;
 }
-.emptyText {
-  margin: 0;
+/* 空格子（09 R36）：整格一个按钮「＋ 选一只」，点了弹出选精灵弹窗 */
+.addSlot {
+  align-self: stretch;
+  flex: 1;
+  min-height: var(--touch);
+  background: transparent;
+  border: 0;
   font-family: var(--font-hand);
   font-size: var(--fs-md);
-  color: var(--c-ink-3);
+  color: var(--c-pen);
+  cursor: pointer;
+}
+.addSlot:hover {
+  background: var(--c-sheet-hover);
 }
 .art {
   width: var(--sz-team-art);
@@ -144,160 +153,6 @@
   flex: 1 1 auto;
 }
 
-/* 待命人员：和上面的格子之间是「两个大区块之间」的距离（手机 --sp-5） */
-.cap {
-  display: flex;
-  align-items: center;
-  gap: var(--sp-3);
-  margin: var(--sp-6) 0 var(--sp-3);
-  font-family: var(--font-title);
-  font-weight: 900;
-  font-size: var(--fs-md);
-  letter-spacing: 0.1em;
-  color: var(--c-ink);
-}
-/* 「去花名册管理 →」：楷体蓝笔，靠右 */
-.capLink {
-  margin-left: auto;
-  font-family: var(--font-hand);
-  font-weight: 400;
-  font-size: var(--fs-md);
-  letter-spacing: 0;
-  color: var(--c-pen);
-  white-space: nowrap;
-}
-.noStandby {
-  margin: 0;
-  font-family: var(--font-hand);
-  color: var(--c-ink-3);
-}
-
-/* 待命人员的筛选条（U2 2.2）：标题和列表之间，上面的距离由标题的下边距 --sp-3 负责，下面到列表 --sp-3。
-   电脑端一行：搜索框在左，族群标签跟在后面，放不下换行。 */
-.filterBar {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: var(--sp-3);
-  margin: 0 0 var(--sp-3);
-}
-/* 搜索框：照 TextField 的 .input（透明底、只有底边一条墨线、聚焦变蓝笔）。电脑端宽 14em、高 30px（和图鉴的下拉框一样高） */
-.search {
-  flex: none;
-  width: 14em;
-  min-width: 0;
-  height: 30px;
-  padding: var(--sp-1) var(--sp-1);
-  background: transparent;
-  border: 0;
-  border-bottom: 1.5px solid var(--c-ink);
-  border-radius: 0;
-  font-family: var(--font-body);
-  font-size: var(--fs-md);
-  color: var(--c-ink);
-}
-.search::placeholder {
-  color: var(--c-ink-3);
-}
-.search:focus {
-  outline: none;
-  border-bottom-color: var(--c-pen);
-}
-.families {
-  display: flex;
-  flex-wrap: wrap;
-  gap: var(--sp-2);
-}
-/* 族群下拉框（手机端代替五个标签）：照 DexToolbar 的 .select / .native；电脑端不显示 */
-.select {
-  position: relative;
-  display: none;
-  flex: none;
-}
-.native {
-  appearance: none;
-  min-height: var(--touch);
-  padding: var(--sp-1) var(--sp-6) var(--sp-1) var(--sp-3);
-  font-family: var(--font-title);
-  font-weight: 900;
-  font-size: var(--fs-sm);
-  color: var(--c-ink);
-  background: var(--c-sheet);
-  border: 1.5px solid var(--c-ink);
-  border-radius: var(--radius-sm);
-  cursor: pointer;
-}
-.select::after {
-  content: '';
-  position: absolute;
-  right: var(--sp-3);
-  top: 50%;
-  transform: translateY(-25%);
-  border-style: solid;
-  border-width: var(--sp-1) var(--sp-1) 0;
-  border-color: var(--c-ink) transparent transparent;
-  pointer-events: none;
-}
-/* 筛光了：楷体写一句，后面跟「清空筛选」 */
-.noMatch {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: var(--sp-2) var(--sp-3);
-}
-
-.standby {
-  margin: 0;
-  padding: 0;
-  list-style: none;
-  background: var(--c-sheet);
-  border-top: 2px solid var(--c-ink);
-  border-bottom: 1.5px solid var(--c-ink);
-}
-.row {
-  display: flex;
-  align-items: center;
-  gap: var(--sp-3);
-  padding: var(--sp-2) var(--sp-3);
-  border-bottom: 1px solid var(--c-line);
-}
-.row:last-child {
-  border-bottom: 0;
-}
-.thumb {
-  width: var(--sz-thumb);
-  flex: none;
-}
-.rowInfo {
-  display: flex;
-  flex: 1;
-  flex-direction: column;
-  gap: var(--sp-1);
-  min-width: 0;
-}
-.rowInfo .nm {
-  font-size: var(--fs-md);
-}
-.rowInfo .no {
-  font-size: var(--fs-xs);
-}
-/* 版本号不在「-」处断开（手机上按钮多了一个 ×N，这一行放不下时整个版本号换到下一行） */
-.ver {
-  white-space: nowrap;
-}
-/* 行右边的按钮（×N 和「上阵」）挨着排，整体不缩；名字太长时只让名字换行 */
-.rowBtns {
-  display: flex;
-  flex: none;
-  align-items: center;
-  gap: var(--sp-2);
-}
-/* 展开出来的附属行：比上一行的内容再缩进 --sp-6，底色用表头的颜色，表示是上一行的附属 */
-.rowSub {
-  padding-left: calc(var(--sp-3) + var(--sp-6));
-  background: var(--c-th-head);
-}
-
 @media (max-width: 768px) {
   .tabs {
     margin-bottom: var(--sp-4);
@@ -306,25 +161,8 @@
     grid-template-columns: minmax(0, 1fr);
     gap: var(--sp-4);
   }
-  .cap {
-    margin: var(--sp-5) 0 var(--sp-3);
-  }
-  /* 手机端：族群标签换成下拉框；搜索框和下拉框排一行，搜索框占满剩下的宽度，下拉框不缩；都是 --touch 高 */
-  .filterBar {
-    flex-wrap: nowrap;
-  }
-  .families {
-    display: none;
-  }
-  .select {
-    display: flex;
-  }
-  .search {
-    flex: 1 1 0;
-    width: auto;
-    height: var(--touch);
-  }
-  .rowSub {
-    padding-left: calc(var(--sp-3) + var(--sp-5));
+  /* 手机端空格子不用撑那么高 */
+  .slotEmpty {
+    min-height: calc(var(--touch) * 2);
   }
 }

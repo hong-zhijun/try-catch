@@ -117,3 +117,23 @@ export function liveSelection(save: SaveV7, selected: readonly string[]): string
   const uids = new Set(save.collection.map((item) => item.uid));
   return selected.filter((uid) => uids.has(uid));
 }
+
+/** 一只个体的小标签（R32）：在出战队伍、防守队里，交换中。 */
+export function rosterTags(
+  uid: string,
+  team: readonly string[],
+  defense: readonly string[],
+  locked: readonly string[],
+): string[] {
+  const tags: string[] = [];
+  if (team.includes(uid)) {
+    tags.push('出战');
+  }
+  if (defense.includes(uid)) {
+    tags.push('防守');
+  }
+  if (locked.includes(uid)) {
+    tags.push('交换中');
+  }
+  return tags;
+}

@@ -3,36 +3,26 @@ import { versionOf } from '../../core/individual';
 import type { Individual } from '../../core/save';
 import { findCreature } from '../../core/spawn';
 import { batchArchivePlan, preciousReasons } from '../../core/supply';
-import { families } from '../../data/families';
-import { rarities } from '../../data/rarities';
-import type { FamilyId, RarityId } from '../../data/types';
 import { useGame } from '../../state/game-store';
 import { useSession } from '../../state/session-store';
 import { Button } from '../components/Button';
 import { Check } from '../components/Check';
-import { CreatureArt } from '../components/CreatureArt';
-import { FamilyLabel } from '../components/FamilyLabel';
 import { Modal } from '../components/Modal';
 import { PageHead } from '../components/PageHead';
-import { StageStamp } from '../components/StageStamp';
 import { useToast } from '../components/toast/useToast';
-import { cx } from '../cx';
-import { FAMILY_IDS } from './dex/filters';
 import {
   defaultRosterFilter,
   liveSelection,
   rosterGroups,
+  rosterTags,
   selectBlockedReason,
-  sortLabels,
   speciesCount,
   type RosterFilter,
-  type RosterSort,
 } from './roster/roster';
+import { RosterFilterBar } from './roster/RosterFilterBar';
+import { RosterList, RosterRow } from './roster/RosterRow';
 import { groupArchive, totalPoints } from './supply/supply-view';
 import styles from './RosterPage.module.css';
-
-const RARITY_IDS = Object.keys(rarities) as RarityId[];
-const SORT_IDS = Object.keys(sortLabels) as RosterSort[];
 
 /**
  * 花名册（09 文档第 4 节）：自己收藏里的全部个体，同种叠放、筛选排序，多选归档、一键归档重复。
@@ -98,60 +88,38 @@ export function RosterPage() {
     const isPicked = selected.includes(item.uid);
     const reason = selectBlockedReason(save, selected, item.uid, locked);
     return (
-      <li
+      <RosterRow
         key={item.uid}
-        className={cx(styles.row, sub && styles.rowSub, isPicked && styles.picked)}
-      >
-        <span className={styles.pick} title={reason ?? undefined}>
-          <Check
-            checked={isPicked}
-            disabled={reason !== null}
-            onChange={(on) => togglePick(item.uid, on)}
-          >
-            <span className={styles.srOnly}>
-              选中 {creature.name} {versionOf(item.level, item.stage)}
-            </span>
-          </Check>
-        </span>
-        <div className={styles.thumb}>
-          <CreatureArt
-            id={creature.id}
-            size={creature.size}
-            state="normal"
-            shiny={item.shiny}
-            scaleBySize={false}
-            stage={item.stage}
-          />
-        </div>
-        <div className={styles.info}>
-          <div className={styles.nm}>
-            {creature.name}
-            {item.shiny && <span className={styles.shiny}>✦</span>}
-          </div>
-          <div className={cx('num', styles.no)}>
-            #{creature.id} · <span className={styles.ver}>{versionOf(item.level, item.stage)}</span>
-            <StageStamp stage={item.stage} />
-          </div>
-          <Tags item={item} team={save.team} defense={save.defense} locked={locked} />
-        </div>
-        <div className={styles.btns}>
-          {group !== undefined && group.more > 0 && (
-            <Button
-              size="sm"
-              aria-expanded={group.open}
-              aria-label={group.open ? '收起' : `展开另外 ${group.more} 只`}
-              onClick={() => toggleGroup(item.creatureId)}
+        item={item}
+        sub={sub}
+        className={isPicked ? styles.picked : undefined}
+        tags={rosterTags(item.uid, save.team, save.defense, locked)}
+        lead={
+          <span className={styles.pick} title={reason ?? undefined}>
+            <Check
+              checked={isPicked}
+              disabled={reason !== null}
+              onChange={(on) => togglePick(item.uid, on)}
             >
-              <span className="num">×{group.more + 1}</span>
-            </Button>
-          )}
-          {group !== undefined && (
+              <span className={styles.srOnly}>
+                选中 {creature.name} {versionOf(item.level, item.stage)}
+              </span>
+            </Check>
+          </span>
+        }
+        stack={
+          group === undefined
+            ? undefined
+            : { ...group, onToggle: () => toggleGroup(item.creatureId) }
+        }
+        actions={
+          group !== undefined && (
             <a className={styles.detail} href={`#/roster/${item.creatureId}`}>
               履历 →
             </a>
-          )}
-        </div>
-      </li>
+          )
+        }
+      />
     );
   };
 
@@ -174,7 +142,7 @@ export function RosterPage() {
         Lv.20 以上的。
       </p>
 
-      <FilterBar value={filter} onChange={setFilter} />
+      <RosterFilterBar value={filter} onChange={setFilter} />
 
       {groups.length === 0 ? (
         <div className={styles.noMatch}>
@@ -189,7 +157,7 @@ export function RosterPage() {
           )}
         </div>
       ) : (
-        <ul className={styles.list}>
+        <RosterList>
           {groups.map((group) => {
             const open = expanded.has(group.creatureId);
             const [best, ...rest] = group.items;
@@ -200,7 +168,7 @@ export function RosterPage() {
               </Fragment>
             );
           })}
-        </ul>
+        </RosterList>
       )}
 
       {selected.length > 0 && (
@@ -225,42 +193,6 @@ export function RosterPage() {
         onConfirm={doArchive}
       />
     </>
-  );
-}
-
-/** 每只的小标签（R32）：出战、防守、交换中。 */
-function Tags({
-  item,
-  team,
-  defense,
-  locked,
-}: {
-  item: Individual;
-  team: readonly string[];
-  defense: readonly string[];
-  locked: readonly string[];
-}) {
-  const tags: string[] = [];
-  if (team.includes(item.uid)) {
-    tags.push('出战');
-  }
-  if (defense.includes(item.uid)) {
-    tags.push('防守');
-  }
-  if (locked.includes(item.uid)) {
-    tags.push('交换中');
-  }
-  if (tags.length === 0) {
-    return null;
-  }
-  return (
-    <div className={styles.tags}>
-      {tags.map((tag) => (
-        <span key={tag} className={styles.tag}>
-          {tag}
-        </span>
-      ))}
-    </div>
   );
 }
 
@@ -321,94 +253,5 @@ function ArchiveConfirm({
         一共 <span className="num">+{totalPoints(items)}</span> 复用点。归档后不能撤销。
       </p>
     </Modal>
-  );
-}
-
-/**
- * 筛选条（R31）：搜索框；族群在电脑端是五个族群标签，手机端是下拉框（同队伍弹窗的待命人员）；稀有度、排序是下拉框。
- */
-function FilterBar({
-  value,
-  onChange,
-}: {
-  value: RosterFilter;
-  onChange: (next: RosterFilter) => void;
-}) {
-  const pickFamily = (id: FamilyId) =>
-    onChange({ ...value, family: value.family === id ? 'all' : id });
-  return (
-    <div className={styles.filterBar}>
-      <input
-        type="search"
-        className={styles.search}
-        aria-label="搜索精灵"
-        placeholder="名字或编号"
-        value={value.query}
-        onChange={(event) => onChange({ ...value, query: event.currentTarget.value })}
-      />
-      <div className={styles.families} role="group" aria-label="族群">
-        {FAMILY_IDS.map((id) => (
-          <FamilyLabel
-            key={id}
-            family={id}
-            pressed={value.family === 'all' || value.family === id}
-            onToggle={() => pickFamily(id)}
-          />
-        ))}
-      </div>
-      <span className={cx(styles.select, styles.familySelect)}>
-        <select
-          aria-label="族群"
-          className={styles.native}
-          value={value.family}
-          onChange={(event) => {
-            const found = FAMILY_IDS.find((id) => id === event.currentTarget.value);
-            onChange({ ...value, family: found ?? 'all' });
-          }}
-        >
-          <option value="all">全部族群</option>
-          {FAMILY_IDS.map((id) => (
-            <option key={id} value={id}>
-              {families[id].name}
-            </option>
-          ))}
-        </select>
-      </span>
-      <span className={styles.select}>
-        <select
-          aria-label="稀有度"
-          className={styles.native}
-          value={value.rarity}
-          onChange={(event) => {
-            const found = RARITY_IDS.find((id) => id === event.currentTarget.value);
-            onChange({ ...value, rarity: found ?? 'all' });
-          }}
-        >
-          <option value="all">全部稀有度</option>
-          {RARITY_IDS.map((id) => (
-            <option key={id} value={id}>
-              {rarities[id].label}
-            </option>
-          ))}
-        </select>
-      </span>
-      <span className={styles.select}>
-        <select
-          aria-label="排序"
-          className={styles.native}
-          value={value.sort}
-          onChange={(event) => {
-            const found = SORT_IDS.find((id) => id === event.currentTarget.value);
-            onChange({ ...value, sort: found ?? 'id' });
-          }}
-        >
-          {SORT_IDS.map((id) => (
-            <option key={id} value={id}>
-              {sortLabels[id]}
-            </option>
-          ))}
-        </select>
-      </span>
-    </div>
   );
 }

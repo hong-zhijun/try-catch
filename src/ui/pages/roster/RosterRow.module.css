@@ -1,0 +1,87 @@
+/* 花名册和选精灵弹窗共用的列表（09 R30、R32）：白纸、表格线、同种叠放。颜色、字号、间距只用样式变量。 */
+.list {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  background: var(--c-sheet);
+  border-top: 2px solid var(--c-ink);
+  border-bottom: 1.5px solid var(--c-ink);
+  box-shadow: var(--shadow-file);
+}
+.row {
+  display: flex;
+  align-items: center;
+  gap: var(--sp-3);
+  padding: var(--sp-2) var(--sp-3);
+  border-bottom: 1px solid var(--c-line);
+}
+.row:last-child {
+  border-bottom: 0;
+}
+/* 展开出来的同种其余几只：缩进、表头底色 */
+.rowSub {
+  padding-left: calc(var(--sp-3) + var(--sp-6));
+  background: var(--c-th-head);
+}
+.thumb {
+  width: var(--sz-thumb);
+  flex: none;
+}
+.info {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  gap: var(--sp-1);
+  min-width: 0;
+}
+.nm {
+  font-size: var(--fs-md);
+}
+.shiny {
+  margin-left: var(--sp-1);
+  color: var(--c-pen);
+}
+.no {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--sp-1) var(--sp-2);
+  font-size: var(--fs-xs);
+}
+.ver {
+  white-space: nowrap;
+}
+.tags {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--sp-1);
+}
+/* 出战、防守、交换中：楷体虚线小框（同履历表的「交换中」） */
+.tag {
+  font-family: var(--font-hand);
+  font-size: var(--fs-xs);
+  color: var(--c-ink-2);
+  border: 1px dashed var(--c-ink-2);
+  padding: 0 var(--sp-1);
+}
+.btns {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: var(--sp-3);
+}
+
+@media (max-width: 768px) {
+  .row {
+    gap: var(--sp-2);
+    padding: var(--sp-2);
+  }
+  .rowSub {
+    padding-left: calc(var(--sp-2) + var(--sp-5));
+  }
+  .btns {
+    flex-direction: column;
+    align-items: flex-end;
+    gap: 0;
+  }
+}

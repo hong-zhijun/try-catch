@@ -1,4 +1,4 @@
-import { Fragment, useState } from 'react';
+import { useState } from 'react';
 import { versionOf } from '../../core/individual';
 import type { Individual } from '../../core/save';
 import { findCreature } from '../../core/spawn';
@@ -6,8 +6,7 @@ import { levelCapOf } from '../../core/stage';
 import { expToNext, findSkill } from '../../core/stats';
 import { TEAM_SIZE } from '../../core/team';
 import { battleConfig } from '../../data/battle-config';
-import { families } from '../../data/families';
-import type { CreatureDef, FamilyId, SkillDef } from '../../data/types';
+import type { CreatureDef, SkillDef } from '../../data/types';
 import { useGame } from '../../state/game-store';
 import { Button } from '../components/Button';
 import { Clip } from '../components/Clip';
@@ -18,14 +17,9 @@ import { FamilyLabel } from '../components/FamilyLabel';
 import { StageStamp } from '../components/StageStamp';
 import { cx } from '../cx';
 import { skillMetaText } from '../skill-meta';
-import { FAMILY_IDS } from './dex/filters';
 import { LoadoutDialog } from './team/LoadoutDialog';
-import {
-  defaultStandbyFilter,
-  standbyCount,
-  standbyGroups,
-  type StandbyFilter,
-} from './team/standby';
+import { PickDialog } from './team/PickDialog';
+import { placeInList } from './team/pick';
 import styles from './TeamPage.module.css';
 
 /** 页签：出战队伍，或者防守队（C3，4.6）。 */
@@ -74,6 +68,7 @@ export function TeamPage() {
         <Roster
           key={tab}
           title="出战名单"
+          pickLabel="出战"
           collection={collection}
           list={team}
           minSize={1}
@@ -85,6 +80,7 @@ export function TeamPage() {
           key={tab}
           // TODO(规则待定): 文档 6 节写的标题是「防守名单」，原来代码里是「防守队」（和切换按钮重名）；照文档写。
           title="防守名单"
+          pickLabel="防守"
           emptyNote="防守队空着，同事挑战不了你"
           collection={collection}
           list={defense}
@@ -111,6 +107,8 @@ export function TeamPage() {
 
 interface RosterProps {
   title: string;
+  /** 选精灵弹窗标题里的名单名：「选一只上出战」「选一只上防守」。 */
+  pickLabel: string;
   /** 名单为空时标题下面的一行状态（防守队用）；不填就不显示。 */
   emptyNote?: string;
   collection: Individual[];
@@ -123,14 +121,20 @@ interface RosterProps {
 }
 
 /** 一份名单：上面是名单里的格子（最多 TEAM_SIZE 只），下面是待命人员。出战队伍和防守队共用。 */
-function Roster({ title, emptyNote, collection, list, minSize, onSave, onEdit }: RosterProps) {
+function Roster({
+  title,
+  pickLabel,
+  emptyNote,
+  collection,
+  list,
+  minSize,
+  onSave,
+  onEdit,
+}: RosterProps) {
   const byUid = new Map(collection.map((item) => [item.uid, item] as const));
-  const full = list.length >= TEAM_SIZE;
-  // 待命人员的筛选和展开状态只属于这份名单（U2）：切页签时 key 变了，组件重建，状态回到默认
-  const [filter, setFilter] = useState<StandbyFilter>(defaultStandbyFilter);
-  const [expanded, setExpanded] = useState<Set<string>>(() => new Set<string>());
-  const total = standbyCount(collection, list);
-  const groups = standbyGroups(collection, list, filter);
+  /** 正在给第几个格子选人（09 R36）；null 表示没有打开选精灵弹窗。空格子统一记成名单长度（补到队尾）。 */
+  const [picking, setPicking] = useState<number | null>(null);
+  const pickingItem = picking === null ? undefined : byUid.get(list[picking] ?? '');
 
   /** 把第 index 只和它前面（delta 为 -1）或后面（delta 为 1）的一只对调。 */
   const swap = (index: number, delta: -1 | 1) => {
@@ -143,26 +147,11 @@ function Roster({ title, emptyNote, collection, list, minSize, onSave, onEdit }:
     onSave(next);
   };
 
-  /** 展开 / 收起同种的其余几只（按 creatureId 记）。 */
-  const toggle = (creatureId: string) => {
-    setExpanded((prev) => {
-      const next = new Set(prev);
-      if (next.has(creatureId)) {
-        next.delete(creatureId);
-      } else {
-        next.add(creatureId);
-      }
-      return next;
-    });
-  };
-
   return (
     <>
       {/* 区块小标题（弹窗的标题已经是「队伍」，这里不再用大标题） */}
       <h4 className={styles.title}>{title}</h4>
-      {emptyNote !== undefined && list.length === 0 && (
-        <p className={styles.lead}>{emptyNote}</p>
-      )}
+      {emptyNote !== undefined && list.length === 0 && <p className={styles.lead}>{emptyNote}</p>}
 
       <div className={styles.slots}>
         {Array.from({ length: TEAM_SIZE }, (_, index) => {
@@ -174,7 +163,14 @@ function Roster({ title, emptyNote, collection, list, minSize, onSave, onEdit }:
                 <span className={cx('num', styles.order)} aria-hidden="true">
                   {index + 1}
                 </span>
-                <p className={styles.emptyText}>空位</p>
+                {/* 09 R36：空格子点了弹出选精灵弹窗，选好的补到队尾 */}
+                <button
+                  type="button"
+                  className={styles.addSlot}
+                  onClick={() => setPicking(list.length)}
+                >
+                  ＋ 选一只
+                </button>
               </article>
             );
           }
@@ -188,174 +184,28 @@ function Roster({ title, emptyNote, collection, list, minSize, onSave, onEdit }:
               onMove={(delta) => swap(index, delta)}
               onBench={() => onSave(list.filter((other) => other !== item.uid))}
               onEdit={() => onEdit(item.uid)}
+              onSwap={() => setPicking(index)}
             />
           );
         })}
       </div>
 
-      <h4 className={styles.cap}>
-        待命人员 · {total} 只
-        {/* 09 R29：归档、看全部精灵去花名册 */}
-        <a className={styles.capLink} href="#/roster">
-          去花名册管理 →
-        </a>
-      </h4>
-      {total === 0 ? (
-        <p className={styles.noStandby}>没有待命的精灵</p>
-      ) : (
-        <>
-          <StandbyFilterBar value={filter} onChange={setFilter} />
-          {groups.length === 0 ? (
-            <div className={styles.noMatch}>
-              <p className={styles.noStandby}>没有符合条件的待命精灵</p>
-              <Button size="sm" onClick={() => setFilter(defaultStandbyFilter())}>
-                清空筛选
-              </Button>
-            </div>
-          ) : (
-            <ul className={styles.standby}>
-              {groups.map((group) => {
-                const open = expanded.has(group.creatureId);
-                return (
-                  <Fragment key={group.creatureId}>
-                    <StandbyRow
-                      item={group.best}
-                      full={full}
-                      onAdd={() => onSave([...list, group.best.uid])}
-                      stack={
-                        group.rest.length === 0
-                          ? undefined
-                          : {
-                              rest: group.rest.length,
-                              open,
-                              onToggle: () => toggle(group.creatureId),
-                            }
-                      }
-                    />
-                    {open &&
-                      group.rest.map((item) => (
-                        <StandbyRow
-                          key={item.uid}
-                          item={item}
-                          sub
-                          full={full}
-                          onAdd={() => onSave([...list, item.uid])}
-                        />
-                      ))}
-                  </Fragment>
-                );
-              })}
-            </ul>
-          )}
-        </>
+      {picking !== null && (
+        <PickDialog
+          title={
+            pickingItem === undefined
+              ? `选一只上${pickLabel}`
+              : `换下 ${findCreature(pickingItem.creatureId).name}`
+          }
+          list={list}
+          onClose={() => setPicking(null)}
+          onPick={(uid) => {
+            onSave(placeInList(list, picking, uid));
+            setPicking(null);
+          }}
+        />
       )}
     </>
-  );
-}
-
-interface StandbyFilterBarProps {
-  value: StandbyFilter;
-  onChange: (next: StandbyFilter) => void;
-}
-
-/**
- * 待命人员的筛选条（U2 2.2）：搜索框；族群在电脑端是五个族群标签（和图鉴检索栏一样），手机端是一个下拉框。
- * 两套都渲染，由 CSS 媒体查询各藏一套，共用同一个 value。
- */
-function StandbyFilterBar({ value, onChange }: StandbyFilterBarProps) {
-  /** 点一个族群：正是它就回到全部，否则只看它。 */
-  const pickFamily = (id: FamilyId) =>
-    onChange({ ...value, family: value.family === id ? 'all' : id });
-
-  return (
-    <div className={styles.filterBar}>
-      <input
-        type="search"
-        className={styles.search}
-        aria-label="搜索待命精灵"
-        placeholder="名字或编号"
-        value={value.query}
-        onChange={(event) => onChange({ ...value, query: event.currentTarget.value })}
-      />
-      <div className={styles.families} role="group" aria-label="族群">
-        {FAMILY_IDS.map((id) => (
-          <FamilyLabel
-            key={id}
-            family={id}
-            pressed={value.family === 'all' || value.family === id}
-            onToggle={() => pickFamily(id)}
-          />
-        ))}
-      </div>
-      <span className={styles.select}>
-        <select
-          aria-label="族群"
-          className={styles.native}
-          value={value.family}
-          onChange={(event) => {
-            const picked = FAMILY_IDS.find((id) => id === event.currentTarget.value);
-            onChange({ ...value, family: picked ?? 'all' });
-          }}
-        >
-          <option value="all">全部族群</option>
-          {FAMILY_IDS.map((id) => (
-            <option key={id} value={id}>
-              {families[id].name}
-            </option>
-          ))}
-        </select>
-      </span>
-    </div>
-  );
-}
-
-interface StandbyRowProps {
-  item: Individual;
-  /** 展开出来的附属行：缩进、底色不同，没有 ×N 按钮。 */
-  sub?: boolean;
-  full: boolean;
-  onAdd: () => void;
-  /** 同种还有别的个体时才有：rest 是其余几只的数量，open 表示已展开。 */
-  stack?: { rest: number; open: boolean; onToggle: () => void };
-}
-
-/** 待命人员的一行：缩略图、名字、编号和版本号；右边是 ×N（同种有多只时）和「上阵」。 */
-function StandbyRow({ item, sub = false, full, onAdd, stack }: StandbyRowProps) {
-  const creature = findCreature(item.creatureId);
-  return (
-    <li className={cx(styles.row, sub && styles.rowSub)}>
-      <div className={styles.thumb}>
-        <CreatureArt
-          id={creature.id}
-          size={creature.size}
-          state="normal"
-          shiny={item.shiny}
-          scaleBySize={false}
-          stage={item.stage}
-        />
-      </div>
-      <div className={styles.rowInfo}>
-        <div className={styles.nm}>{creature.name}</div>
-        <div className={cx('num', styles.no)}>
-          #{creature.id} · <span className={styles.ver}>{versionOf(item.level, item.stage)}</span>
-        </div>
-      </div>
-      <div className={styles.rowBtns}>
-        {stack !== undefined && (
-          <Button
-            size="sm"
-            aria-expanded={stack.open}
-            aria-label={stack.open ? '收起' : `展开另外 ${stack.rest} 只`}
-            onClick={stack.onToggle}
-          >
-            <span className="num">×{stack.rest + 1}</span>
-          </Button>
-        )}
-        <Button size="sm" disabled={full} onClick={onAdd}>
-          上阵
-        </Button>
-      </div>
-    </li>
   );
 }
 
@@ -369,10 +219,21 @@ interface MemberSlotProps {
   onMove: (delta: -1 | 1) => void;
   onBench: () => void;
   onEdit: () => void;
+  /** 换人（09 R36）：弹出选精灵弹窗，选好的原位替换。 */
+  onSwap: () => void;
 }
 
 /** 名单里的一只：立绘、名字、编号和版本号、族群、经验条、出战技能，以及几个操作。 */
-function MemberSlot({ item, index, count, canBench, onMove, onBench, onEdit }: MemberSlotProps) {
+function MemberSlot({
+  item,
+  index,
+  count,
+  canBench,
+  onMove,
+  onBench,
+  onEdit,
+  onSwap,
+}: MemberSlotProps) {
   const creature: CreatureDef = findCreature(item.creatureId);
   // 出战技能固定画 loadoutSize 行，没有的那几行是空的
   const skills: (SkillDef | undefined)[] = Array.from(
@@ -425,9 +286,7 @@ function MemberSlot({ item, index, count, canBench, onMove, onBench, onEdit }: M
                     <FamilyDot family={skill.family} />
                   </td>
                   <td className={styles.skillName}>{skill.name}</td>
-                  <td className={cx('num', styles.meta)}>
-                    {skillMetaText(skill)}
-                  </td>
+                  <td className={cx('num', styles.meta)}>{skillMetaText(skill)}</td>
                 </>
               )}
             </tr>
@@ -452,6 +311,9 @@ function MemberSlot({ item, index, count, canBench, onMove, onBench, onEdit }: M
           onClick={() => onMove(1)}
         >
           ↓
+        </Button>
+        <Button size="sm" onClick={onSwap}>
+          换人
         </Button>
         <Button size="sm" disabled={!canBench} onClick={onBench}>
           下阵

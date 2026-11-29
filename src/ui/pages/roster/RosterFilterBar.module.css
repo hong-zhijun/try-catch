@@ -1,0 +1,88 @@
+/* 花名册和选精灵弹窗共用的筛选条（09 R31）。颜色、字号、间距只用样式变量。 */
+/* 搜索框只有底边墨线，下拉框白纸墨框 */
+.filterBar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--sp-3);
+  margin: 0 0 var(--sp-3);
+}
+.search {
+  flex: none;
+  width: 14em;
+  min-width: 0;
+  height: 30px;
+  padding: var(--sp-1);
+  background: transparent;
+  border: 0;
+  border-bottom: 1.5px solid var(--c-ink);
+  border-radius: 0;
+  font-family: var(--font-body);
+  font-size: var(--fs-md);
+  color: var(--c-ink);
+}
+.search::placeholder {
+  color: var(--c-ink-3);
+}
+.search:focus {
+  outline: none;
+  border-bottom-color: var(--c-pen);
+}
+.families {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--sp-2);
+}
+.select {
+  position: relative;
+  display: flex;
+  flex: none;
+}
+/* 族群下拉框只在手机端出现（电脑端是五个族群标签） */
+.familySelect {
+  display: none;
+}
+.native {
+  appearance: none;
+  min-height: 30px;
+  padding: var(--sp-1) var(--sp-6) var(--sp-1) var(--sp-3);
+  font-family: var(--font-title);
+  font-weight: 900;
+  font-size: var(--fs-sm);
+  color: var(--c-ink);
+  background: var(--c-sheet);
+  border: 1.5px solid var(--c-ink);
+  border-radius: var(--radius-sm);
+  cursor: pointer;
+}
+.select::after {
+  content: '';
+  position: absolute;
+  right: var(--sp-3);
+  top: 50%;
+  transform: translateY(-25%);
+  border-style: solid;
+  border-width: var(--sp-1) var(--sp-1) 0;
+  border-color: var(--c-ink) transparent transparent;
+  pointer-events: none;
+}
+
+@media (max-width: 768px) {
+  .families {
+    display: none;
+  }
+  .familySelect {
+    display: flex;
+  }
+  .search {
+    flex: 1 1 100%;
+    width: auto;
+    height: var(--touch);
+  }
+  .filterBar {
+    gap: var(--sp-2);
+  }
+  .native {
+    min-height: var(--touch);
+  }
+}

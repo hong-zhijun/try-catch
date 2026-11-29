@@ -1,0 +1,13 @@
+/* 选精灵弹窗（09 R36）：筛选条和列表用花名册的公共组件，这里只有空状态。颜色、字号、间距只用样式变量。 */
+.noMatch {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--sp-2) var(--sp-3);
+}
+.empty {
+  margin: 0;
+  font-family: var(--font-hand);
+  font-size: var(--fs-md);
+  color: var(--c-ink-3);
+}
