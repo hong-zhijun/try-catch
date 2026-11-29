@@ -51,3 +51,12 @@ export function errorBand(zone: Zone): { top: number; height: number } {
   const total = breakpointConfig.trackLines;
   return { top: zone.start * total, height: zone.width * total };
 }
+
+/**
+ * 报错段从窗口底边冒出来、到压上断点行，中间有多少毫秒（U3 补充）：断点行下面露出的行数 ÷ 每毫秒滚过的行数。
+ * 这是玩家能提前看到的时间；太短就只能拼反应。visible、cursor 取 breakpointConfig 里电脑端或手机端的值。
+ */
+export function previewMs(oneWayMs: number, visible: number, cursor: number): number {
+  const below = visible - cursor - 0.5;
+  return (below / breakpointConfig.trackLines) * oneWayMs;
+}

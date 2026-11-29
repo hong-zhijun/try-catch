@@ -41,19 +41,34 @@ export interface BreakpointBarHandle {
 }
 
 const TRACK = breakpointConfig.trackLines;
-/** 断点行是第几行（从 0 数）：可见行数为偶数时取中间偏上那行。 */
-const cursorOf = (visible: number): number => Math.floor((visible - 1) / 2);
 
-/** 把一圈里位置 pos 的那一点对到断点行的中线上（单位是行，乘行高在 CSS 里做；中间那一遍是第 2 圈）。 */
-function placeContent(content: HTMLDivElement | null, pos: number): void {
+/** 每帧要改的几个元素：代码内容层、小地图上的可见区滑块和断点指针。 */
+interface Movers {
+  content: HTMLDivElement | null;
+  thumb: HTMLDivElement | null;
+  head: HTMLDivElement | null;
+}
+
+/**
+ * 滚到位置 pos：把一圈里 pos 那一点对到断点行的中线上（单位是行，乘行高在 CSS 里做；中间那一遍是第 2 圈）；
+ * 小地图上的断点指针放在 pos，可见区滑块从断点行往上数 cursor + 0.5 行开始。
+ */
+function placeAt({ content, thumb, head }: Movers, pos: number): void {
   if (content !== null) {
     const shift = 0.5 - TRACK - pos * TRACK;
     content.style.transform = `translateY(calc(var(--line) * (var(--cursor) + ${shift})))`;
   }
+  if (head !== null) {
+    head.style.top = `${pos * 100}%`;
+  }
+  if (thumb !== null) {
+    thumb.style.top = `calc(${pos * 100}% - (var(--cursor) + 0.5) * ${100 / TRACK}%)`;
+  }
 }
 
 /**
- * 打断点条（U3，取代直尺时机条）：一段代码往上滚，正中一行是断点（红点、虚线）。
+ * 打断点条（U3，取代直尺时机条）：一段代码往上滚，靠上的一行是断点（红点、虚线），下面多露几行好提前看到报错段。
+ * 右边是滚动条小地图：整圈的缩略、报错段的红标记和断点的位置，和原来看整把尺子一样能预判。
  * 报错段（红色高亮带）滚到断点行时点代码窗口、按空格或调用 stop() 打断点，回调当前滚动位置。
  * 滚动直接改内容层的 transform，不逐帧 setState；内容铺三遍，滚过一圈时无缝接上。
  */
@@ -73,6 +88,8 @@ export const BreakpointBar = forwardRef<BreakpointBarHandle, BreakpointBarProps>
     ref,
   ) {
     const contentRef = useRef<HTMLDivElement>(null);
+    const thumbRef = useRef<HTMLDivElement>(null);
+    const headRef = useRef<HTMLDivElement>(null);
     const positionRef = useRef(0);
     /** 已经滚过的时间。暂停时保存下来，恢复后从这里继续。 */
     const elapsedRef = useRef(0);
@@ -88,7 +105,10 @@ export const BreakpointBar = forwardRef<BreakpointBarHandle, BreakpointBarProps>
 
     // 第一次画出来时放在 0（报错段在下面，往上滚过来）
     useLayoutEffect(() => {
-      placeContent(contentRef.current, positionRef.current);
+      placeAt(
+        { content: contentRef.current, thumb: thumbRef.current, head: headRef.current },
+        positionRef.current,
+      );
     }, []);
 
     const stop = useCallback(() => {
@@ -111,7 +131,10 @@ export const BreakpointBar = forwardRef<BreakpointBarHandle, BreakpointBarProps>
       const tick = (): void => {
         const pos = scrollPos(performance.now() - started, oneWayMs);
         positionRef.current = pos;
-        placeContent(contentRef.current, pos);
+        placeAt(
+          { content: contentRef.current, thumb: thumbRef.current, head: headRef.current },
+          pos,
+        );
         frame = requestAnimationFrame(tick);
       };
       frame = requestAnimationFrame(tick);
@@ -143,8 +166,9 @@ export const BreakpointBar = forwardRef<BreakpointBarHandle, BreakpointBarProps>
     const vars = {
       '--visible': breakpointConfig.visibleLines.desktop,
       '--visible-sm': breakpointConfig.visibleLines.mobile,
-      '--cursor-lg': cursorOf(breakpointConfig.visibleLines.desktop),
-      '--cursor-sm': cursorOf(breakpointConfig.visibleLines.mobile),
+      '--cursor-lg': breakpointConfig.cursorRow.desktop,
+      '--cursor-sm': breakpointConfig.cursorRow.mobile,
+      '--track': TRACK,
     } as CSSProperties;
 
     /** 一圈代码；铺三遍（上一圈、这一圈、下一圈）。 */
@@ -183,6 +207,15 @@ export const BreakpointBar = forwardRef<BreakpointBarHandle, BreakpointBarProps>
           {/* 断点行：固定在窗口里，红点加上下两条虚线；打完断点后命中闪黄 */}
           <div className={cx(styles.cursor, mark === 'hit' && styles.hit)}>
             <span className={styles.dot} />
+          </div>
+          {/* 滚动条小地图（U3 补充）：整圈代码的缩略，红标记是报错段，滑块是看得到的那几行，横线是断点 */}
+          <div className={styles.map} aria-hidden="true">
+            <div
+              className={styles.mapMark}
+              style={{ top: `${zone.start * 100}%`, height: `${zone.width * 100}%` }}
+            />
+            <div ref={thumbRef} className={styles.mapThumb} />
+            <div ref={headRef} className={styles.mapHead} />
           </div>
         </div>
         <div className={styles.meta}>

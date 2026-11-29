@@ -65,7 +65,7 @@
 /* 控制区左边：托盘（就绪）或打断点条（瞄准）。给一个最小高度，两种状态切换时下面的日志不上下跳 */
 .capture {
   min-width: 0;
-  min-height: calc(var(--sz-code-line) * 5 + var(--sp-2) + var(--fs-sm) * 1.6);
+  min-height: calc(var(--sz-code-line) * 7 + var(--sp-2) + var(--fs-sm) * 1.6);
 }
 /* 战斗日志：固定 6 行高，最新的在最下面，行数少时不让弹窗跳动 */
 .battleLog {
@@ -98,7 +98,7 @@
     gap: 14px;
   }
   .capture {
-    min-height: calc(var(--sz-code-line-sm) * 4 + var(--sp-2) + var(--fs-xs) * 1.6);
+    min-height: calc(var(--sz-code-line-sm) * 6 + var(--sp-2) + var(--fs-xs) * 1.6);
   }
   .acts button {
     flex: 1;

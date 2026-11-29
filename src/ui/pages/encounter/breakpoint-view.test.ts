@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { breakpointConfig, errorLines, fillerLines } from '../../../data/breakpoint-config';
-import { buildTrack, errorBand, errorRowRange } from './breakpoint-view';
+import { captureConfig } from '../../../data/capture-config';
+import { buildTrack, errorBand, errorRowRange, previewMs } from './breakpoint-view';
 
 const TOTAL = breakpointConfig.trackLines;
 
@@ -70,5 +71,25 @@ describe('errorRowRange', () => {
 describe('errorBand', () => {
   it('按精确值换算成行', () => {
     expect(errorBand({ start: 0.25, width: 0.125 })).toEqual({ top: 6, height: 3 });
+  });
+});
+
+describe('previewMs', () => {
+  const { visibleLines, cursorRow } = breakpointConfig;
+
+  it('按露出的行数和滚动速度算', () => {
+    // 断点在第 1 行、露 7 行：下面 5.5 行；一圈 24 行 2400ms → 每行 100ms
+    expect(previewMs(2400, 7, 1)).toBeCloseTo(550);
+  });
+
+  it('满血 DEBUG：电脑端至少能提前 0.3 秒、手机端 0.25 秒看到报错段过来', () => {
+    const debug = captureConfig.debug.oneWayMs;
+    expect(previewMs(debug, visibleLines.desktop, cursorRow.desktop)).toBeGreaterThanOrEqual(300);
+    expect(previewMs(debug, visibleLines.mobile, cursorRow.mobile)).toBeGreaterThanOrEqual(250);
+  });
+
+  it('断点行在可见区以内', () => {
+    expect(cursorRow.desktop).toBeLessThan(visibleLines.desktop);
+    expect(cursorRow.mobile).toBeLessThan(visibleLines.mobile);
   });
 });

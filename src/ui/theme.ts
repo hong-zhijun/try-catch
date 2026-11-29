@@ -133,8 +133,9 @@ export const theme = {
 
   // 宽弹窗（遭遇、精灵履历表）：电脑端与原整页内容等宽，即 1160 - 两侧 24 + 两侧纸边 28
   '--sz-modal-wide': '1168px',
-  // 遭遇弹窗里画面以外的总高度（弹窗边距、标题、直尺和按钮、日志行），用来按屏幕高度限制画面宽度
-  '--sz-encounter-chrome': '330px',
+  // 遭遇弹窗里画面以外的总高度（弹窗边距、标题、打断点条和按钮、日志行），用来按屏幕高度限制画面宽度
+  // （U3 补充：代码窗口露 7 行，比原来的尺子高）
+  '--sz-encounter-chrome': '380px',
 
   // 老板键的假表格：只用灰色系和系统无衬线字体（03 文档 2.5）
   '--font-sans': '"Segoe UI", "Microsoft YaHei", "PingFang SC", "Hiragino Sans GB", "Helvetica Neue", Arial, sans-serif',
@@ -200,6 +201,7 @@ export const theme = {
   '--sz-code-line': '22px', // 代码窗口的行高（电脑端）
   '--sz-code-line-sm': '20px', // 同上，手机端
   '--sz-code-gutter': '58px', // 行号加断点槽的宽度
+  '--sz-minimap': '16px', // 代码窗口右边的滚动条小地图
   '--c-error-band': 'rgba(215,38,61,.14)', // 报错段的红色高亮带
   '--c-breakpoint-row': 'rgba(35,64,168,.06)', // 断点行的淡蓝底
   '--sz-block-icon': '40px', // 托盘里的捕获块图标（电脑端）

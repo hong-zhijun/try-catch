@@ -4,8 +4,13 @@ import type { FamilyId } from './types';
 export const breakpointConfig = {
   /** 一圈代码有多少行：判定区宽度 × 这个数 = 报错段占几行。 */
   trackLines: 24,
-  /** 可见行数：电脑端、手机端。断点行在正中间（偶数时取中间偏上那行）。 */
-  visibleLines: { desktop: 5, mobile: 4 },
+  /** 可见行数：电脑端、手机端。 */
+  visibleLines: { desktop: 7, mobile: 6 },
+  /**
+   * 断点行是可见区的第几行（从 0 数）。放在靠上的位置，下面多露几行，报错段过来之前能早点看到
+   * （U3 补充：只露两行半时满血 DEBUG 也只能提前约 0.17 秒看到，基本在拼反应）。
+   */
+  cursorRow: { desktop: 1, mobile: 1 },
   /** 行号从几开始（纯装饰）。 */
   firstLineNo: 41,
 } as const;
