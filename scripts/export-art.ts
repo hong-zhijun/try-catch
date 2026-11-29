@@ -39,7 +39,7 @@ const WEBP_ALPHA_QUALITY = 100;
 
 /** 一个源目录怎么处理。 */
 interface Group {
-  dir: 'creatures' | 'acc' | 'fx' | 'items' | 'bg';
+  dir: 'creatures' | 'acc' | 'fx' | 'items' | 'skills' | 'npc' | 'badges' | 'bg';
   kind: 'sprite' | 'background';
 }
 
@@ -49,6 +49,10 @@ const GROUPS: Group[] = [
   { dir: 'fx', kind: 'sprite' },
   // 道具图标（捕获块 catch-{编号}），和配饰一样 512×512 透明底
   { dir: 'items', kind: 'sprite' },
+  // 技能图标 {技能 id}、馆主立绘 {道馆 id}、道馆徽章 {道馆 id}（10 文档），都是 512×512 透明底
+  { dir: 'skills', kind: 'sprite' },
+  { dir: 'npc', kind: 'sprite' },
+  { dir: 'badges', kind: 'sprite' },
   { dir: 'bg', kind: 'background' },
 ];
 

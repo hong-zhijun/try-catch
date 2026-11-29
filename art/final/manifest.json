@@ -919,6 +919,174 @@
   "art/final/items/catch-catch-all.png": {
    "source": "art/raw/catch-blocks/catch-all-v1.png",
    "prompt": "art/prompts/catch-catch-all.txt"
+  },
+  "art/final/fx/gear.png": {
+   "source": "art/raw/fx/fx-gear-v1-20261130-002225-1.png",
+   "prompt": "art/prompts/fx-gear.txt"
+  },
+  "art/final/fx/bracket.png": {
+   "source": "art/raw/fx/fx-bracket-v1-20261130-002217-1.png",
+   "prompt": "art/prompts/fx-bracket.txt"
+  },
+  "art/final/fx/steam.png": {
+   "source": "art/raw/fx/fx-steam-v1-20261130-002236-1.png",
+   "prompt": "art/prompts/fx-steam.txt"
+  },
+  "art/final/fx/chain.png": {
+   "source": "art/raw/fx/fx-chain-v1-20261130-002247-1.png",
+   "prompt": "art/prompts/fx-chain.txt"
+  },
+  "art/final/fx/glitch.png": {
+   "source": "art/raw/fx/fx-glitch-v1-20261130-002306-1.png",
+   "prompt": "art/prompts/fx-glitch.txt"
+  },
+  "art/final/fx/cone.png": {
+   "source": "art/raw/fx/fx-cone-v1-20261130-002317-1.png",
+   "prompt": "art/prompts/fx-cone.txt"
+  },
+  "art/final/fx/rune.png": {
+   "source": "art/raw/fx/fx-rune-v1-20261130-002258-1.png",
+   "prompt": "art/prompts/fx-rune.txt"
+  },
+  "art/final/fx/stamp.png": {
+   "source": "art/raw/fx/fx-stamp-v1-20261130-002339-1.png",
+   "prompt": "art/prompts/fx-stamp.txt"
+  },
+  "art/final/fx/paper.png": {
+   "source": "art/raw/fx/fx-paper-v2-20261130-003056-1.png",
+   "prompt": "art/prompts/fx-paper-v2.txt"
+  },
+  "art/final/fx/spark.png": {
+   "source": "art/raw/fx/fx-spark-v3-20261130-003227-1.png",
+   "prompt": "art/prompts/fx-spark-v3.txt"
+  },
+  "art/final/bg/gym-qa.png": {
+   "source": "art/raw/bg/bg-gym-qa-v1-20261130-002329-1.png",
+   "prompt": "art/prompts/bg-gym-qa.txt"
+  },
+  "art/final/badges/qa.png": {
+   "source": "art/raw/badges/badge-qa-v1-20261130-002805-1.png",
+   "prompt": "art/prompts/badge-qa.txt"
+  },
+  "art/final/npc/qa.png": {
+   "source": "art/raw/npc/npc-qa-v1-20261130-002853-1.png",
+   "prompt": "art/prompts/npc-qa.txt"
+  },
+  "art/final/bg/gym-ops.png": {
+   "source": "art/raw/bg/bg-gym-ops-v1-20261130-002335-1.png",
+   "prompt": "art/prompts/bg-gym-ops.txt"
+  },
+  "art/final/badges/ops.png": {
+   "source": "art/raw/badges/badge-ops-v1-20261130-002813-1.png",
+   "prompt": "art/prompts/badge-ops.txt"
+  },
+  "art/final/npc/ops.png": {
+   "source": "art/raw/npc/npc-ops-v1-20261130-002906-1.png",
+   "prompt": "art/prompts/npc-ops.txt"
+  },
+  "art/final/bg/gym-pm.png": {
+   "source": "art/raw/bg/bg-gym-pm-v1-20261130-002346-1.png",
+   "prompt": "art/prompts/bg-gym-pm.txt"
+  },
+  "art/final/badges/pm.png": {
+   "source": "art/raw/badges/badge-pm-v1-20261130-002823-1.png",
+   "prompt": "art/prompts/badge-pm.txt"
+  },
+  "art/final/npc/pm.png": {
+   "source": "art/raw/npc/npc-pm-v1-20261130-002914-1.png",
+   "prompt": "art/prompts/npc-pm.txt"
+  },
+  "art/final/bg/gym-architect.png": {
+   "source": "art/raw/bg/bg-gym-architect-v1-20261130-002402-1.png",
+   "prompt": "art/prompts/bg-gym-architect.txt"
+  },
+  "art/final/badges/architect.png": {
+   "source": "art/raw/badges/badge-architect-v1-20261130-002827-1.png",
+   "prompt": "art/prompts/badge-architect.txt"
+  },
+  "art/final/npc/architect.png": {
+   "source": "art/raw/npc/npc-architect-v1-20261130-002937-1.png",
+   "prompt": "art/prompts/npc-architect.txt"
+  },
+  "art/final/bg/gym-cto.png": {
+   "source": "art/raw/bg/bg-gym-cto-v1-20261130-002410-1.png",
+   "prompt": "art/prompts/bg-gym-cto.txt"
+  },
+  "art/final/badges/cto.png": {
+   "source": "art/raw/badges/badge-cto-v1-20261130-002857-1.png",
+   "prompt": "art/prompts/badge-cto.txt"
+  },
+  "art/final/npc/cto.png": {
+   "source": "art/raw/npc/npc-cto-v1-20261130-002950-1.png",
+   "prompt": "art/prompts/npc-cto.txt"
+  },
+  "art/final/skills/bug-blue-screen.png": {
+   "source": "art/raw/skills/skill-bug-blue-screen-v1-20261130-002500-1.png",
+   "prompt": "art/prompts/skill-bug-blue-screen.txt"
+  },
+  "art/final/skills/stack-rewrite-in-rust.png": {
+   "source": "art/raw/skills/skill-stack-rewrite-in-rust-v1-20261130-002504-1.png",
+   "prompt": "art/prompts/skill-stack-rewrite-in-rust.txt"
+  },
+  "art/final/skills/office-reply-all.png": {
+   "source": "art/raw/skills/skill-office-reply-all-v1-20261130-002511-1.png",
+   "prompt": "art/prompts/skill-office-reply-all.txt"
+  },
+  "art/final/skills/life-all-nighter.png": {
+   "source": "art/raw/skills/skill-life-all-nighter-v1-20261130-002531-1.png",
+   "prompt": "art/prompts/skill-life-all-nighter.txt"
+  },
+  "art/final/skills/mystic-schrodinger.png": {
+   "source": "art/raw/skills/skill-mystic-schrodinger-v1-20261130-002539-1.png",
+   "prompt": "art/prompts/skill-mystic-schrodinger.txt"
+  },
+  "art/final/skills/stack-abstract-factory.png": {
+   "source": "art/raw/skills/skill-stack-abstract-factory-v1-20261130-002546-1.png",
+   "prompt": "art/prompts/skill-stack-abstract-factory.txt"
+  },
+  "art/final/skills/stack-enterprise-bus.png": {
+   "source": "art/raw/skills/skill-stack-enterprise-bus-v1-20261130-002555-1.png",
+   "prompt": "art/prompts/skill-stack-enterprise-bus.txt"
+  },
+  "art/final/skills/stack-summon-bean.png": {
+   "source": "art/raw/skills/skill-stack-summon-bean-v1-20261130-002612-1.png",
+   "prompt": "art/prompts/skill-stack-summon-bean.txt"
+  },
+  "art/final/skills/office-paper-jam.png": {
+   "source": "art/raw/skills/skill-office-paper-jam-v1-20261130-002616-1.png",
+   "prompt": "art/prompts/skill-office-paper-jam.txt"
+  },
+  "art/final/skills/office-sticky-trap.png": {
+   "source": "art/raw/skills/skill-office-sticky-trap-v1-20261130-002625-1.png",
+   "prompt": "art/prompts/skill-office-sticky-trap.txt"
+  },
+  "art/final/skills/office-realign.png": {
+   "source": "art/raw/skills/skill-office-realign-v1-20261130-002646-1.png",
+   "prompt": "art/prompts/skill-office-realign.txt"
+  },
+  "art/final/skills/editor-vim.png": {
+   "source": "art/raw/skills/skill-editor-vim-v1-20261130-002704-1.png",
+   "prompt": "art/prompts/skill-editor-vim.txt"
+  },
+  "art/final/skills/editor-emacs.png": {
+   "source": "art/raw/skills/skill-editor-emacs-v1-20261130-002702-1.png",
+   "prompt": "art/prompts/skill-editor-emacs.txt"
+  },
+  "art/final/skills/editor-vscode.png": {
+   "source": "art/raw/skills/skill-editor-vscode-v1-20261130-002716-1.png",
+   "prompt": "art/prompts/skill-editor-vscode.txt"
+  },
+  "art/final/skills/editor-jetbrains.png": {
+   "source": "art/raw/skills/skill-editor-jetbrains-v1-20261130-002731-1.png",
+   "prompt": "art/prompts/skill-editor-jetbrains.txt"
+  },
+  "art/final/skills/editor-sublime.png": {
+   "source": "art/raw/skills/skill-editor-sublime-v1-20261130-002740-1.png",
+   "prompt": "art/prompts/skill-editor-sublime.txt"
+  },
+  "art/final/skills/editor-notepad.png": {
+   "source": "art/raw/skills/skill-editor-notepad-v1-20261130-002743-1.png",
+   "prompt": "art/prompts/skill-editor-notepad.txt"
   }
  },
  "note": "Base finals for 004/026/030 are the -ref versions (user confirmed); 013 base = art/refs/013.png (md5 identical to 013-v2-20261126-222301-1.png); 021 base = 021-ref. rc/lts for 004/026/030 are v4 (redrawn from the -ref bases)."
