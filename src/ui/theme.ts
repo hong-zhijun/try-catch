@@ -207,6 +207,10 @@ export const theme = {
   '--sz-block-icon': '40px', // 托盘里的捕获块图标（电脑端）
   '--sz-block-icon-sm': '30px', // 同上，手机端
   '--sz-tray-cell': '74px', // 托盘格子的高度（电脑端；手机端不低于 --touch）
+
+  // G1 技能图标：战斗按钮、换技能弹窗、队伍页里技能名左边的小图（sm），以及较大的位置（md）
+  '--sz-skill-icon-sm': '20px',
+  '--sz-skill-icon-md': '28px',
 } as const;
 
 /** 占位图脚本用的颜色（样张里没有对应变量，不写入 :root）。 */

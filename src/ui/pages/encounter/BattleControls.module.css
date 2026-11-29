@@ -40,8 +40,39 @@
   -webkit-box-orient: vertical;
   -webkit-line-clamp: 2;
   overflow: hidden;
+  min-width: 0;
   max-width: 100%;
   overflow-wrap: anywhere;
+}
+/* 图标和技能名同一行（G1）：图标在名字左边；普通技能没有图标，这一行只剩名字 */
+.title {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: var(--sp-1);
+  max-width: 100%;
+  min-width: 0;
+}
+/* 必杀（G1，K3）：按钮外面一圈族群色细边，隔一道纸色，不占排版空间；颜色由下面的族群类设 --ring */
+.ultimate {
+  --ring: var(--c-ink-3);
+  outline: 2px solid var(--ring);
+  outline-offset: 2px;
+}
+.ringBug {
+  --ring: var(--c-bug);
+}
+.ringStack {
+  --ring: var(--c-stack);
+}
+.ringOffice {
+  --ring: var(--c-office);
+}
+.ringLife {
+  --ring: var(--c-life);
+}
+.ringMystic {
+  --ring: var(--c-mystic);
 }
 .meta {
   display: inline-flex;

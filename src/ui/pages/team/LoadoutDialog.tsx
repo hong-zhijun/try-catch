@@ -8,6 +8,7 @@ import { Button } from '../../components/Button';
 import { Check } from '../../components/Check';
 import { FamilyDot } from '../../components/FamilyDot';
 import { Modal } from '../../components/Modal';
+import { SkillIcon } from '../../components/SkillIcon';
 import { cx } from '../../cx';
 import { skillMetaText } from '../../skill-meta';
 import styles from './LoadoutDialog.module.css';
@@ -67,6 +68,7 @@ export function LoadoutDialog({ individual, onClose, onSave }: LoadoutDialogProp
           return (
             <div key={id} className={styles.item}>
               <Check checked={checked} disabled={disabled} onChange={(on) => toggle(id, on)}>
+                <SkillIcon skill={skill} />
                 <span className={styles.name}>{skill.name}</span>
                 <span className={cx('num', styles.meta)}>
                   <FamilyDot family={skill.family} />

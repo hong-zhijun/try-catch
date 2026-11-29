@@ -36,6 +36,14 @@ export function fxTextureKey(scene: Phaser.Scene, name: FxTexture): string {
 }
 
 /**
+ * 技能图标贴图的键（G1，K2）：预加载时用同一个键加载 public/assets/skills/{id}.webp。
+ * 图标还没画好或加载失败时 textures.exists 为假，演出里跳过图标（K4）。
+ */
+export function skillTextureKey(skillId: string): string {
+  return `skill-${skillId}`;
+}
+
+/**
  * 加一张特效贴图：染成指定颜色，显示成 px 见方。用正常混合：纸色的背景上加法混合会把颜色冲成白的，
  * 橙色的火焰、蓝色的光束都看不出来。
  */

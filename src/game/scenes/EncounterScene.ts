@@ -2,10 +2,12 @@ import Phaser from 'phaser';
 import type { CatchResult } from '../../core/catch-block';
 import { createRng } from '../../core/rng';
 import { findCreature, findCreatureBySpecial } from '../../core/spawn';
+import { findSkill } from '../../core/stats';
 import { localParts } from '../../core/time';
 import { catchBlocks, type CatchBlockId } from '../../data/catch-blocks';
 import { locations } from '../../data/locations';
 import { sizeScale } from '../../data/sizes';
+import { skills } from '../../data/skills';
 import { fxConfig, fxOf, fxTextureNames, type FxStep } from '../../data/skill-fx';
 import type { FamilyId, LocationId, StageId } from '../../data/types';
 import { gameClock } from '../../state/game-store';
@@ -15,8 +17,10 @@ import { ParticleBudget } from '../fx/budget';
 import { freezeFrame, type FxAnchor, type FxContext } from '../fx/context';
 import { FrameRateGovernor } from '../fx/fps';
 import { playGather } from '../fx/gather';
-import { playFxSteps } from '../fx/play';
+import { firstActingStep, markSeen, playFxSteps, shortenCutin } from '../fx/play';
 import { PlayerDecor } from '../fx/player-decor';
+import { skillTextureKey } from '../fx/texture';
+import { skillIconUrl } from '../../ui/skill-icon';
 import { artCandidates, headOf } from '../../ui/stage-art';
 import { familyColor, theme, toPhaserColor } from '../../ui/theme';
 
@@ -50,6 +54,8 @@ export interface BattlePlayer {
   creatureId: string;
   shiny: boolean;
   stage: StageId;
+  /** 个体编号（G1，K9 认「同一只精灵」用）；没有时按精灵编号。 */
+  uid?: string;
 }
 
 /** 一次出招在画面上要表现的内容（来自 move 事件）。skill 是技能编号，用来查特效配置（B7）。 */
@@ -188,6 +194,10 @@ export class EncounterScene extends Phaser.Scene {
   private readonly fps = new FrameRateGovernor(this);
   /** 我方精灵身上的阶段附属物：rc 描边、stable 光晕、lts 光环（B7 第 5 节）。 */
   private readonly decor = new PlayerDecor(this);
+  /** K9（G1）：本场战斗里已经播过全长的必杀，键是「出招方 + 精灵 + 技能」。enterBattle 时清空，只在场景里记，不进战斗逻辑和存档。 */
+  private readonly ultimatesShown = new Set<string>();
+  /** 我方在场精灵的识别（K9）：有个体编号用编号，否则用精灵编号。showPlayer 时记下。 */
+  private playerIdentity = '';
 
   constructor() {
     super({ key: 'encounter' });
@@ -205,6 +215,13 @@ export class EncounterScene extends Phaser.Scene {
     // 特效贴图（B7）：加载失败时用到它的地方退回代码画的圆，不卡住
     for (const name of fxTextureNames) {
       this.load.image(`fx-${name}`, `/assets/fx/${name}.webp`);
+    }
+    // 技能图标（G1，K2、K4）：只给必杀和专属技能。缺图时必杀演出只写技能名，界面不显示图标
+    for (const skill of skills) {
+      const url = skillIconUrl(skill);
+      if (url !== null) {
+        this.load.image(skillTextureKey(skill.id), url);
+      }
     }
     // 捕获块图标（U3）：捕捉演出里扔出去的就是它
     preloadCatchBlocks(
@@ -790,6 +807,8 @@ export class EncounterScene extends Phaser.Scene {
 
   /** 进入战斗：在左下放我方精灵（不翻转，立绘本来就朝右），尺寸按体型规则 × 0.9，播 400ms 入场。 */
   async enterBattle(player: BattlePlayer): Promise<void> {
+    // 新的一场战斗：必杀演出的记录清空（K9）
+    this.ultimatesShown.clear();
     await this.animating(async () => {
       this.stopIdle('player');
       this.player?.destroy();
@@ -871,7 +890,13 @@ export class EncounterScene extends Phaser.Scene {
     const dy = target.home.y - attacker.home.y;
     const length = Math.hypot(dx, dy) || 1;
     const dir: Direction = { x: dx / length, y: dy / length };
-    const { steps, family } = fxOf(move.skill);
+    const { steps: planned, family } = fxOf(move.skill);
+    const skill = findSkill(move.skill);
+    // K9：同一只精灵第二次及以后用同一个必杀，必杀演出的时长减半
+    const steps =
+      skill.highlight === 'ultimate' && this.repeatedUltimate(side, skill.id)
+        ? shortenCutin(planned)
+        : planned;
 
     await this.animating(async () => {
       this.stopIdle(side);
@@ -889,6 +914,7 @@ export class EncounterScene extends Phaser.Scene {
         lowQuality: fxConfig.lowQuality,
         from: anchorOf(attacker),
         to: anchorOf(target),
+        skill,
       };
       await playFxSteps(ctx, steps, family, () => {
         onImpact?.();
@@ -900,6 +926,15 @@ export class EncounterScene extends Phaser.Scene {
       this.floatText(attacker, `+${move.healed} HP`, theme['--c-pen']);
     }
     this.restartIdle(side);
+  }
+
+  /**
+   * K9（G1）：这个出招方的精灵第二次及以后用同一个必杀时返回 true（演出缩短）；第一次时记下来。
+   * 只在场景里记，按战斗重置（enterBattle），不进战斗逻辑和存档。
+   */
+  private repeatedUltimate(side: BattleSide, skillId: string): boolean {
+    const who = side === 'player' ? this.playerIdentity : this.requireEncounter().creatureId;
+    return markSeen(this.ultimatesShown, `${side}:${who}:${skillId}`);
   }
 
   /** 蓄力 150ms：朝反方向后移 12px，横向拉宽 1.1、纵向压扁 0.9。 */
@@ -1033,6 +1068,7 @@ export class EncounterScene extends Phaser.Scene {
    * 入场时字符拼合（B7 第 4 节）；阶段附属物（B7 第 5 节）挂在精灵上，跟着它动。
    */
   private async showPlayer(player: BattlePlayer): Promise<void> {
+    this.playerIdentity = player.uid ?? player.creatureId;
     const creature = findCreature(player.creatureId);
     const key = await this.ensureTexture(player.creatureId, player.stage, player.shiny);
     const coneKey = player.stage === 'alpha' ? await this.ensureCone() : null;
@@ -1393,12 +1429,12 @@ function anchorOf(figure: Figure): FxAnchor {
 }
 
 /**
- * 要不要冲刺：通用技能和第一步是「范围」爆开的近战感强的技能冲刺；
+ * 要不要冲刺：通用技能和第一步（跳过必杀演出和头顶图标）是「范围」爆开的近战感强的技能冲刺；
  * 投射、光束只蓄力后原地发射，增益（自己身上）也不冲。
  * TODO(规则待定): 「近战感强」是我按第一步的模板判断的（范围就冲，投射、光束不冲），文档没有逐个定。
  */
 function dashes(steps: readonly FxStep[], family: FamilyId | 'common'): boolean {
-  switch (steps[0]?.template) {
+  switch (firstActingStep(steps)?.template) {
     case 'burst':
       return true;
     case 'screen':

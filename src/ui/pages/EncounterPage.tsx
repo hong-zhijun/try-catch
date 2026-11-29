@@ -692,6 +692,7 @@ export function EncounterPage({ location }: EncounterPageProps) {
     creatureId,
     shiny: gameStore.getState().save.collection.find((item) => item.uid === uid)?.shiny ?? false,
     stage: stageOf(uid),
+    uid: uid ?? undefined,
   });
 
   /** 调用场景里的演出。场景没准备好或演出出错时跳过，不影响战斗结算。 */

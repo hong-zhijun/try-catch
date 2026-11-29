@@ -1,0 +1,14 @@
+/* 技能图标（G1）：尺寸全部来自 theme.ts；图标是彩色的，不染色。 */
+.icon {
+  flex: none;
+  display: block;
+  object-fit: contain;
+}
+.sm {
+  width: var(--sz-skill-icon-sm);
+  height: var(--sz-skill-icon-sm);
+}
+.md {
+  width: var(--sz-skill-icon-md);
+  height: var(--sz-skill-icon-md);
+}

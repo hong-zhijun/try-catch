@@ -130,6 +130,14 @@
   font-weight: 700;
   overflow-wrap: anywhere;
 }
+/* 技能名前面的图标（G1）：普通技能没有图标，这里只剩名字 */
+.skillTitle {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--sp-1);
+  max-width: 100%;
+  min-width: 0;
+}
 .meta {
   font-size: var(--fs-xs);
   color: var(--c-ink-2);

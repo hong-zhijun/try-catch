@@ -1,6 +1,7 @@
 import type Phaser from 'phaser';
 import type { Rng } from '../../core/rng';
 import type { FxStep } from '../../data/skill-fx';
+import type { SkillDef } from '../../data/types';
 import type { ParticleBudget } from './budget';
 import type { FxPaint } from './paint';
 
@@ -25,6 +26,8 @@ export interface FxContext {
   readonly from: FxAnchor;
   /** 受击方：投射、光束的终点，爆开、状态的位置。 */
   readonly to: FxAnchor;
+  /** 这一招的技能：必杀演出写它的名字，头顶图标用它的编号找贴图（G1）。 */
+  readonly skill: SkillDef;
 }
 
 /** 模板拿到的已解析参数：这一步的配置、时长、数量（已按低画质减半）和颜色。 */
@@ -43,8 +46,12 @@ export const FX_DEPTH = {
   projectile: 27,
   burst: 28,
   buffSpark: 29,
+  /** 头顶的技能图标（G1）：盖在精灵和普通特效上面，screen 以下。 */
+  headIcon: 30,
   screen: 36,
   scanline: 37,
+  /** 必杀演出（G1）：压暗、图标和技能名，盖住画面上的一切（包括伤害数字和公章）。 */
+  cutin: 45,
 } as const;
 
 /**

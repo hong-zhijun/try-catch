@@ -36,6 +36,13 @@ describe('技能特效配置', () => {
     }
   });
 
+  it('G1：每个技能都有自己的特效配置（K6），不再靠族群默认', () => {
+    for (const skill of skills) {
+      expect(skillFx[skill.id], skill.id).toBeDefined();
+    }
+    expect(Object.keys(skillFx)).toHaveLength(skills.length);
+  });
+
   it('任务说明点名的单独配置都有', () => {
     for (const id of named) {
       expect(skillFx[id], id).toBeDefined();
@@ -65,8 +72,8 @@ describe('技能特效配置', () => {
     }
   });
 
-  it('贴图名都是 10 张特效贴图之一，并且文件都在 public/assets/fx 里', () => {
-    expect(fxTextureNames).toHaveLength(10);
+  it('G1：贴图名是原来的 10 张加新增的 10 张，每张的文件都在 public/assets/fx 里', () => {
+    expect(fxTextureNames).toHaveLength(20);
     for (const step of allSteps()) {
       if (step.texture !== undefined) {
         expect(fxTextureNames).toContain(step.texture);
@@ -79,14 +86,33 @@ describe('技能特效配置', () => {
     }
   });
 
+  it('G1：必杀的第一步是 cutin，专属的第一步是 icon（之后的步骤和它同时播），普通技能没有这两种', () => {
+    for (const skill of skills) {
+      const steps = skillFx[skill.id];
+      const leadIns = steps.flatMap((step, index) =>
+        step.template === 'cutin' || step.template === 'icon' ? [index] : [],
+      );
+      if (skill.highlight === 'ultimate') {
+        expect(steps[0].template, skill.id).toBe('cutin');
+        expect(leadIns, skill.id).toEqual([0]);
+      } else if (skill.highlight === 'signature') {
+        expect(steps[0].template, skill.id).toBe('icon');
+        expect(leadIns, skill.id).toEqual([0]);
+        expect(steps[1]?.parallel, skill.id).toBe(true);
+      } else {
+        expect(leadIns, skill.id).toEqual([]);
+      }
+    }
+  });
+
   it('fxOf：查不到的技能按通用处理，不报错', () => {
     expect(fxOf('no-such-skill').family).toBe('common');
     expect(fxOf('no-such-skill').steps).toBe(familyFx.common);
   });
 
-  it('fxOf：单独配置的技能用自己的步骤，没配的用族群默认', () => {
+  it('fxOf：单独配置的技能用自己的步骤', () => {
     expect(fxOf('bug-null-ref').steps).toBe(skillFx['bug-null-ref']);
     expect(fxOf('bug-null-ref').family).toBe('bug');
-    expect(fxOf('bug-typo').steps).toBe(familyFx.bug);
+    expect(fxOf('bug-typo').steps).toBe(skillFx['bug-typo']);
   });
 });

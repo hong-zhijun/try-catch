@@ -1,12 +1,22 @@
 import type { ReactNode } from 'react';
-import type { SkillDef } from '../../../data/types';
+import type { FamilyId, SkillDef } from '../../../data/types';
 import { Button } from '../../components/Button';
+import { SkillIcon } from '../../components/SkillIcon';
 import { cx } from '../../cx';
 import { skillMetaText } from '../../skill-meta';
 import styles from './BattleControls.module.css';
 
 /** 借用检查（B6b，014 在场）禁止的技能：按钮置灰，悬停时说明原因。 */
 const BANNED_TITLE = '借用检查：不能连续使用同一个技能';
+
+/** 必杀按钮外圈的族群色（G1，K3）：颜色由 CSS 里的族群类定（见 BattleControls.module.css）。 */
+const RING: Record<FamilyId, string> = {
+  bug: styles.ringBug,
+  stack: styles.ringStack,
+  office: styles.ringOffice,
+  life: styles.ringLife,
+  mystic: styles.ringMystic,
+};
 
 export interface BattleControlsProps {
   /** 捕捉：托盘（选块）还是打断点条（瞄准）；null 时显示技能按钮。 */
@@ -100,15 +110,23 @@ export function BattleControls({
       <div className={styles.skills}>
         {skills.map((skill) => {
           const isBanned = skill.id === banned;
+          const ultimate = skill.highlight === 'ultimate';
           return (
             <Button
               key={skill.id}
-              className={styles.skill}
+              className={cx(
+                styles.skill,
+                ultimate && styles.ultimate,
+                ultimate && skill.family !== null && RING[skill.family],
+              )}
               disabled={busy || isBanned}
               title={isBanned ? BANNED_TITLE : skill.name}
               onClick={() => onSkill(skill.id)}
             >
-              <span className={styles.name}>{skill.name}</span>
+              <span className={styles.title}>
+                <SkillIcon skill={skill} />
+                <span className={styles.name}>{skill.name}</span>
+              </span>
               <span className={styles.meta}>
                 <i
                   className={cx(styles.dot, skill.family ? styles[skill.family] : styles.common)}

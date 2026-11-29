@@ -142,6 +142,51 @@ describe('技能表', () => {
   });
 });
 
+/** G1 的招牌技能（10 文档第 3 节，K1）：必杀 5 个（每族群威力最高的那招），专属 12 个。 */
+const ULTIMATE = [
+  'bug-blue-screen',
+  'stack-rewrite-in-rust',
+  'office-reply-all',
+  'life-all-nighter',
+  'mystic-schrodinger',
+];
+const SIGNATURE = [
+  'stack-abstract-factory',
+  'stack-enterprise-bus',
+  'stack-summon-bean',
+  'office-paper-jam',
+  'office-sticky-trap',
+  'office-realign',
+  'editor-vim',
+  'editor-emacs',
+  'editor-vscode',
+  'editor-jetbrains',
+  'editor-sublime',
+  'editor-notepad',
+];
+
+describe('招牌技能（G1，K1、K2）', () => {
+  it('恰好 5 个必杀、12 个专属，名单和配置里的 highlight 一致；没有 highlight 的不在名单里', () => {
+    const idsOf = (level: 'ultimate' | 'signature') =>
+      skills
+        .filter((s) => s.highlight === level)
+        .map((s) => s.id)
+        .sort();
+    expect(idsOf('ultimate')).toEqual([...ULTIMATE].sort());
+    expect(idsOf('signature')).toEqual([...SIGNATURE].sort());
+    expect(skills.filter((s) => s.highlight !== undefined)).toHaveLength(17);
+  });
+
+  it('每个族群一个必杀，且是该族群威力最高的一招', () => {
+    for (const f of FAMILIES) {
+      const ultimates = skills.filter((s) => s.highlight === 'ultimate' && s.family === f);
+      expect(ultimates, f).toHaveLength(1);
+      const own = skills.filter((s) => s.family === f && !EXTRA.includes(s.id));
+      expect(ultimates[0].power, f).toBe(Math.max(...own.map((s) => s.power)));
+    }
+  });
+});
+
 describe('学习表', () => {
   it('引用的技能都存在，等级在 1–60，Lv.1 至少能学会 2 个技能', () => {
     const known = new Set(skills.map((s) => s.id));

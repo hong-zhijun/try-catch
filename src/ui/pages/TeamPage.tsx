@@ -14,6 +14,7 @@ import { CreatureArt } from '../components/CreatureArt';
 import { ExpBar } from '../components/ExpBar';
 import { FamilyDot } from '../components/FamilyDot';
 import { FamilyLabel } from '../components/FamilyLabel';
+import { SkillIcon } from '../components/SkillIcon';
 import { StageStamp } from '../components/StageStamp';
 import { cx } from '../cx';
 import { skillMetaText } from '../skill-meta';
@@ -285,7 +286,12 @@ function MemberSlot({
                   <td className={styles.dotCell}>
                     <FamilyDot family={skill.family} />
                   </td>
-                  <td className={styles.skillName}>{skill.name}</td>
+                  <td className={styles.skillName}>
+                    <span className={styles.skillTitle}>
+                      <SkillIcon skill={skill} />
+                      {skill.name}
+                    </span>
+                  </td>
                   <td className={cx('num', styles.meta)}>{skillMetaText(skill)}</td>
                 </>
               )}

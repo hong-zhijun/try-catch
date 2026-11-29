@@ -137,6 +137,8 @@ export interface SkillDef {
   power: number; // 威力；0 表示不造成伤害
   accuracy: number; // 命中率，百分数 1–100
   effects?: SkillEffect[];
+  /** 招牌技能（G1，K1、K2）：ultimate 是必杀（有演出），signature 是专属。没有这个字段的是普通技能，没有图标。 */
+  highlight?: 'ultimate' | 'signature';
 }
 
 /** 学习表的一行：到这个等级学会这个技能。 */
