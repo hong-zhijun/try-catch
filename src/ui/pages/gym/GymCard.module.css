@@ -1,0 +1,106 @@
+/*
+ * 馆主卡（G17）：白纸、回形针、纸的投影，上面是馆主，下面是三个轮次的按钮。
+ * 颜色、字号、间距只用样式变量；按钮的高度不低于 --touch（手机端点击区域至少 44px）。
+ */
+.card {
+  position: relative;
+  display: grid;
+  flex: 1;
+  align-content: start;
+  gap: var(--sp-3);
+  padding: var(--sp-5) var(--sp-4) var(--sp-4);
+  background: var(--c-sheet);
+  box-shadow: var(--shadow-file);
+}
+/* 回形针夹在卡片顶边正中（同同事页的卡片） */
+.clip {
+  position: absolute;
+  top: -6px;
+  left: 50%;
+  transform: translateX(-50%);
+}
+
+.head {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--sp-3);
+}
+.info {
+  display: grid;
+  gap: var(--sp-1);
+  flex: 1;
+  min-width: 0;
+  justify-items: start;
+}
+.leader {
+  margin: 0;
+  font-family: var(--font-title);
+  font-weight: 900;
+  font-size: var(--fs-xl);
+  letter-spacing: 0.1em;
+  overflow-wrap: anywhere;
+}
+.style {
+  margin: 0;
+  font-size: var(--fs-sm);
+  color: var(--c-ink-2);
+}
+
+.tiers {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: var(--sp-2);
+}
+.tier {
+  position: relative;
+  display: grid;
+  align-content: start;
+  gap: var(--sp-1);
+  min-width: 0;
+}
+.tier .button {
+  width: 100%;
+  min-height: var(--touch);
+  padding-inline: var(--sp-2);
+  letter-spacing: 0.1em;
+  text-indent: 0.1em;
+}
+.range {
+  font-family: var(--font-num);
+  font-size: var(--fs-xs);
+  color: var(--c-ink-2);
+  text-align: center;
+}
+.reason {
+  font-family: var(--font-hand);
+  font-size: var(--fs-xs);
+  line-height: 1.4;
+  color: var(--c-ink-3);
+  text-align: center;
+  overflow-wrap: anywhere;
+}
+/* 「已通过」章：压在按钮的右上角边上，只盖住按钮的边，不挡住按钮上的字，也不挡点击 */
+.card .passed {
+  position: absolute;
+  top: -14px;
+  right: 0;
+  pointer-events: none;
+  font-size: var(--fs-xs);
+}
+
+/* 整座道馆没开：原因写在卡片下面一行 */
+.gate {
+  margin: 0;
+  font-family: var(--font-hand);
+  font-size: var(--fs-md);
+  color: var(--c-ink-3);
+}
+
+@media (max-width: 768px) {
+  .card {
+    padding: var(--sp-5) var(--sp-3) var(--sp-3);
+  }
+  .leader {
+    font-size: var(--fs-lg);
+  }
+}

@@ -2,7 +2,7 @@ import { versionOf } from '../../core/individual';
 import { displayInfo, isHidden } from '../../core/specials';
 import { findCreature } from '../../core/spawn';
 import type { Encounter } from '../../core/world';
-import type { FamilyId } from '../../data/types';
+import type { FamilyId, StageId } from '../../data/types';
 import { cx } from '../cx';
 import { FamilyLabel } from './FamilyLabel';
 import { HpBar } from './HpBar';
@@ -19,19 +19,31 @@ export interface BadgeProps {
   statusTags?: readonly string[];
   /** 这一场的族群（B6b，随机族群的精灵）；不给则按精灵配置。 */
   family?: FamilyId;
+  /** 发布阶段（G3，道馆的馆主精灵）：版本号带阶段后缀。不给则不带，遭遇的野生精灵照旧。 */
+  stage?: StageId;
+  /** 额外的类名：道馆的对方工牌要改位置，由调用方的样式覆盖（要排在本组件的样式后面引入）。 */
+  className?: string;
 }
 
 /**
  * 遭遇时的工牌：红色挂绳条、名称、编号和版本号、族群标签、稀有度章；战斗中还有体力条和状态标签。
  * 电脑端叠在画面左上，手机端放在画面下方，由 CSS 的断点处理。
  */
-export function Badge({ encounter, caughtIds = [], hp, statusTags = [], family }: BadgeProps) {
+export function Badge({
+  encounter,
+  caughtIds = [],
+  hp,
+  statusTags = [],
+  family,
+  stage,
+  className,
+}: BadgeProps) {
   const creature = findCreature(encounter.creatureId);
   const info = displayInfo(encounter, caughtIds);
   const name = isHidden(encounter) ? '？？？' : info.name;
 
   return (
-    <div className={styles.badge}>
+    <div className={cx(styles.badge, className)}>
       <div className={styles.band}>
         <i />
       </div>
@@ -43,7 +55,7 @@ export function Badge({ encounter, caughtIds = [], hp, statusTags = [], family }
             <span className="num"> ×{encounter.twins.left}</span>
           )}
           <span className={cx('num', styles.no)}>
-            #{creature.id} · {versionOf(encounter.level)}
+            #{creature.id} · {versionOf(encounter.level, stage)}
           </span>
         </div>
         <div className={styles.tags}>

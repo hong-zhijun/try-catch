@@ -42,6 +42,11 @@ export interface EncounterSceneData {
    * 遭遇页的野生精灵不给。阶段特效（描边、光晕）野生方暂时不加。TODO(规则待定): 防守方的阶段特效。
    */
   stage?: StageId;
+  /**
+   * 背景图的文件名（不含扩展名，public/assets/bg/{背景}.webp）。给了就用它，不按地点和昼夜挑（G19，道馆传 gym-{道馆 id}）；
+   * 不给时照地点和昼夜挑。location 在给了背景时只作兜底。
+   */
+  background?: string;
 }
 
 /** 战斗里的一方：我方或野生方。 */
@@ -209,7 +214,7 @@ export class EncounterScene extends Phaser.Scene {
 
   preload(): void {
     const data = this.requireEncounter();
-    this.background = backgroundName(data.location, gameClock.now());
+    this.background = data.background ?? backgroundName(data.location, gameClock.now());
     this.load.image(`bg-${this.background}`, `/assets/bg/${this.background}.webp`);
 
     // 特效贴图（B7）：加载失败时用到它的地方退回代码画的圆，不卡住

@@ -1,0 +1,13 @@
+/* 工作台的道馆（G16）。颜色、字号、间距只用样式变量。 */
+.usage {
+  margin: 0;
+  font-size: var(--fs-md);
+}
+.medals {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--sp-2);
+  margin: var(--sp-3) 0 0;
+  padding: 0;
+  list-style: none;
+}

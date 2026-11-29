@@ -1,0 +1,195 @@
+/*
+ * 道馆战斗弹窗（G19、G20）：画面、对方工牌、控制区（或结算）、日志的排法照遭遇弹窗（EncounterPage.module.css）。
+ * 对方工牌的外观来自 Badge（GymBattleDialog.tsx 里先引入），这里只改它的位置，并在它上面加一行馆主小头像和「第几只」。
+ * 颜色、字号、间距只用样式变量。
+ */
+
+/* 画面：白边、阴影，16:9 */
+.stage {
+  position: relative;
+  aspect-ratio: 16 / 9;
+  background: var(--c-sheet);
+  padding: var(--sp-3);
+  box-shadow: var(--shadow-paper);
+}
+.scene {
+  position: relative;
+  width: 100%;
+  height: 100%;
+  overflow: hidden;
+  background: linear-gradient(180deg, var(--c-scene-sky) 0 62%, var(--c-scene-floor) 62%);
+}
+
+/* 电脑端：矮屏上按屏幕高度收窄画面，让控制区和日志不用滚动就看得到（同遭遇弹窗） */
+.stage,
+.battleWrap,
+.pending,
+.log,
+.outcome {
+  max-width: calc((100dvh - var(--sz-encounter-chrome)) * 16 / 9);
+  margin-inline: auto;
+}
+
+/* 对方：左上角，馆主小头像和「馆主 · 一面 · 第 2 / 3 只」在工牌上方 */
+.opp {
+  position: absolute;
+  left: 22px;
+  top: 22px;
+  width: 230px;
+}
+.caption {
+  display: flex;
+  align-items: center;
+  gap: var(--sp-2);
+  margin: 0 0 var(--sp-2);
+  padding: var(--sp-1) var(--sp-2) var(--sp-1) var(--sp-1);
+  background: var(--c-sheet);
+  box-shadow: var(--shadow-paper);
+  font-family: var(--font-title);
+  font-weight: 900;
+  font-size: var(--fs-sm);
+  letter-spacing: 0.05em;
+  /* 一行写完（「产品经理 · 终面 · 第 3 / 3 只」），可以比下面的工牌宽 */
+  width: max-content;
+  white-space: nowrap;
+}
+/* 工牌在这一行下面：不再绝对定位（倾斜只作用在纸上，Badge 自己处理） */
+.oppBadge {
+  position: relative;
+  left: auto;
+  top: auto;
+  width: auto;
+  margin-top: 0;
+}
+
+/* 战斗控制区和结算：与画面同宽（控制区自己的上边距在 BattleControls 里） */
+.battleWrap {
+  min-width: 0;
+}
+.pending {
+  margin: var(--sp-5) 0 0;
+  font-family: var(--font-hand);
+  font-size: var(--fs-md);
+  color: var(--c-ink-3);
+  text-align: center;
+}
+
+/* 战斗日志：等宽，每行以 > 开头，最新的在最下面；固定 6 行高，行数少时弹窗不跳动（同遭遇弹窗） */
+.log {
+  margin-top: var(--sp-5);
+  font-family: var(--font-num);
+  font-size: var(--fs-13);
+  line-height: 1.8;
+  color: var(--c-ink-2);
+  border-top: 1px dashed var(--c-ink-3);
+  padding-top: var(--sp-2);
+}
+.battleLog {
+  min-height: calc(var(--fs-13) * 1.8 * 6);
+  display: flex;
+  flex-direction: column;
+  justify-content: flex-end;
+}
+
+/* 结算（G20）：馆主的台词和章，奖励清单，回道馆 */
+.outcome {
+  display: grid;
+  gap: var(--sp-3);
+  margin-top: var(--sp-5);
+}
+.verdict {
+  display: flex;
+  align-items: center;
+  gap: var(--sp-3);
+  min-width: 0;
+}
+.bubble {
+  position: relative;
+  min-width: 0;
+  margin: 0;
+  padding: var(--sp-3) var(--sp-4);
+  background: var(--c-toast);
+  border: 1.5px solid var(--c-ink);
+  border-radius: var(--radius);
+  font-family: var(--font-hand);
+  font-size: var(--fs-md);
+  line-height: 1.6;
+  overflow-wrap: anywhere;
+}
+.bubble::before {
+  content: '';
+  position: absolute;
+  top: 50%;
+  left: -7px;
+  width: 12px;
+  height: 12px;
+  margin-top: -6px;
+  background: var(--c-toast);
+  border-left: 1.5px solid var(--c-ink);
+  border-bottom: 1.5px solid var(--c-ink);
+  transform: rotate(45deg);
+}
+.stampRow {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--sp-3);
+}
+.tierLabel {
+  font-family: var(--font-title);
+  font-weight: 900;
+  font-size: var(--fs-md);
+  letter-spacing: 0.05em;
+}
+.rewards {
+  display: grid;
+  gap: var(--sp-2);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  font-size: var(--fs-md);
+}
+.medal {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--sp-3);
+}
+.muted {
+  font-size: var(--fs-sm);
+  color: var(--c-ink-2);
+}
+.foot {
+  display: flex;
+  justify-content: flex-end;
+}
+.foot > button {
+  min-width: 120px;
+  min-height: var(--touch);
+}
+
+@media (max-width: 768px) {
+  /* 手机端：画面不再按 16:9 撑满整个 stage（工牌要放在画面下面），改成画面自己按 16:9，下面的工牌和控制区顺着排 */
+  .stage {
+    aspect-ratio: auto;
+    padding: var(--sp-2);
+  }
+  .scene {
+    aspect-ratio: 16 / 9;
+    height: auto;
+  }
+  .opp {
+    position: relative;
+    left: auto;
+    top: auto;
+    width: auto;
+    margin-top: var(--sp-3);
+  }
+  .stage,
+  .battleWrap,
+  .pending,
+  .log,
+  .outcome {
+    max-width: none;
+  }
+}

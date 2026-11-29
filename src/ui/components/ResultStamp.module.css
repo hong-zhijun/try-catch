@@ -13,6 +13,10 @@
   opacity: 0.92;
   background: var(--c-paper);
 }
+.mid {
+  font-size: var(--fs-xl);
+  padding: var(--sp-1) var(--sp-4);
+}
 .big {
   font-size: var(--fs-120);
   border-width: 5px;

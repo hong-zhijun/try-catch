@@ -1,0 +1,151 @@
+/*
+ * 挑战确认弹窗（G18）：普通弹出层。上面是馆主和开场台词（对话气泡），下面是对方、我方、奖励三块。
+ * 颜色、字号、间距只用样式变量。
+ */
+.top {
+  display: flex;
+  align-items: center;
+  gap: var(--sp-4);
+  margin-top: var(--sp-2);
+}
+.bubble {
+  position: relative;
+  min-width: 0;
+  margin: 0;
+  padding: var(--sp-3) var(--sp-4);
+  background: var(--c-toast);
+  border: 1.5px solid var(--c-ink);
+  border-radius: var(--radius);
+  font-family: var(--font-hand);
+  font-size: var(--fs-md);
+  line-height: 1.6;
+  overflow-wrap: anywhere;
+}
+/* 对话气泡的尾巴，指向左边的馆主 */
+.bubble::before {
+  content: '';
+  position: absolute;
+  top: 50%;
+  left: -7px;
+  width: 12px;
+  height: 12px;
+  margin-top: -6px;
+  background: var(--c-toast);
+  border-left: 1.5px solid var(--c-ink);
+  border-bottom: 1.5px solid var(--c-ink);
+  transform: rotate(45deg);
+}
+
+.block {
+  margin-top: var(--sp-4);
+}
+.sub {
+  margin: 0 0 var(--sp-2);
+  padding-bottom: var(--sp-1);
+  border-bottom: 1px solid var(--c-line);
+  font-family: var(--font-title);
+  font-weight: 900;
+  font-size: var(--fs-md);
+  letter-spacing: 0.1em;
+}
+/* 标题行：分隔线在整行下面（「调整队伍」也在线上） */
+.subRow {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: var(--sp-3);
+  margin-bottom: var(--sp-2);
+  padding-bottom: var(--sp-1);
+  border-bottom: 1px solid var(--c-line);
+}
+.subRow .sub {
+  flex: 1;
+  min-width: 0;
+  margin: 0;
+  padding-bottom: 0;
+  border-bottom: 0;
+}
+
+/* 主按钮（挑战）：字距小一点、不换行，手机端 360px 宽时也写在一行 */
+.challenge {
+  white-space: nowrap;
+  letter-spacing: 0.05em;
+  text-indent: 0;
+}
+@media (max-width: 768px) {
+  .challenge {
+    font-size: var(--fs-sm);
+  }
+}
+/* 「调整队伍」：楷体蓝笔，和工作台的去向提示一样，手机端点击区域至少 44px */
+.link {
+  display: inline-flex;
+  align-items: center;
+  min-height: var(--touch);
+  font-family: var(--font-hand);
+  font-size: var(--fs-md);
+  color: var(--c-pen);
+  white-space: nowrap;
+}
+
+.members {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: var(--sp-2);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.member {
+  display: grid;
+  justify-items: center;
+  gap: var(--sp-1);
+  min-width: 0;
+}
+.art {
+  display: block;
+  width: 100%;
+  max-width: var(--sz-gym-member);
+}
+.name {
+  font-family: var(--font-title);
+  font-weight: 900;
+  font-size: var(--fs-sm);
+  text-align: center;
+  overflow-wrap: anywhere;
+}
+.ver {
+  font-family: var(--font-num);
+  font-size: var(--fs-xs);
+  color: var(--c-ink-2);
+  text-align: center;
+}
+.empty {
+  margin: 0;
+  font-family: var(--font-hand);
+  font-size: var(--fs-md);
+  color: var(--c-ink-3);
+}
+
+.rewards {
+  display: grid;
+  gap: var(--sp-1);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  font-size: var(--fs-md);
+}
+
+/* 不能挑战的原因：写在按钮上方（弹窗的底部按钮区在它下面） */
+.reason {
+  margin: var(--sp-4) 0 0;
+  font-family: var(--font-hand);
+  font-size: var(--fs-md);
+  color: var(--c-seal);
+}
+
+@media (max-width: 768px) {
+  .top {
+    gap: var(--sp-3);
+  }
+}

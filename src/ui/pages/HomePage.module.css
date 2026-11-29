@@ -1,8 +1,8 @@
 /*
  * 工作台的布局（U1 3.1）。
- * 电脑端（>768px）：两列网格 2fr / 1fr。协作横条占满一行；楼层巡查跨三行；图鉴、出战名单、花名册在右边；
+ * 电脑端（>768px）：两列网格 2fr / 1fr。协作横条占满一行；楼层巡查跨四行；图鉴、出战名单、花名册、道馆在右边；
  *   领用处、同事、收件箱在最下面一行，各占三分之一（.pair 是一个三列的子网格）。
- * 手机端：单列，顺序是协作横条、楼层巡查、领用处、收件箱、图鉴、出战名单、花名册、同事。.pair 在手机端「透明」，它的子元素直接排在外层。
+ * 手机端：单列，顺序是协作横条、楼层巡查、领用处、道馆、收件箱、图鉴、出战名单、花名册、同事。.pair 在手机端「透明」，它的子元素直接排在外层。
  */
 .home {
   display: flex;
@@ -26,20 +26,23 @@
 .supply {
   order: 2;
 }
-.inbox {
+.gym {
   order: 3;
 }
-.dex {
+.inbox {
   order: 4;
 }
-.team {
+.dex {
   order: 5;
 }
-.roster {
+.team {
   order: 6;
 }
-.colleagues {
+.roster {
   order: 7;
+}
+.colleagues {
+  order: 8;
 }
 
 .note {
@@ -62,6 +65,7 @@
   .coop,
   .floor,
   .supply,
+  .gym,
   .inbox,
   .dex,
   .team,
@@ -72,9 +76,10 @@
   .coop {
     grid-column: 1 / -1;
   }
+  /* 右边四块（图鉴、出战名单、花名册、道馆）各占一行，楼层巡查跨这四行 */
   .floor {
     grid-column: 1;
-    grid-row: span 3;
+    grid-row: span 4;
   }
   .dex {
     grid-column: 2;
@@ -83,6 +88,9 @@
     grid-column: 2;
   }
   .roster {
+    grid-column: 2;
+  }
+  .gym {
     grid-column: 2;
   }
   .pair {

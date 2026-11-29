@@ -1,0 +1,45 @@
+/* 道馆（G16、G17）：整页。顶上一行次数，下面五张馆主卡（电脑两列、手机一列）。颜色、字号、间距只用样式变量。 */
+.page {
+  min-width: 0;
+}
+
+/* 顶上的次数：和花名册的在职数一样的标题字体 */
+.usage {
+  margin: 0 0 var(--sp-4);
+  font-family: var(--font-title);
+  font-weight: 900;
+  font-size: var(--fs-md);
+  letter-spacing: 0.05em;
+}
+/* 用完时写明什么时候恢复：红笔 */
+.reset {
+  font-family: var(--font-hand);
+  font-weight: 400;
+  color: var(--c-seal);
+}
+
+.grid {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--sp-5);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.grid > li {
+  display: flex;
+  min-width: 0;
+}
+
+@media (min-width: 769px) {
+  .grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+/* 手机端：次数一行写完（360px 宽时也一行） */
+@media (max-width: 768px) {
+  .usage {
+    font-size: var(--fs-sm);
+  }
+}

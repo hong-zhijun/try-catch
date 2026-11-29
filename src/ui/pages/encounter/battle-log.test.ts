@@ -159,6 +159,16 @@ describe('formatBattleEvent 战斗日志文案', () => {
     expect(end('timeout')).toBe('回合用完，平局');
     expect(formatBattleEvent({ type: 'wild-switch' }, names, 'pvp')).toBe('防守方换上了 缺陷甲');
   });
+
+  it('道馆（gym，G3）：馆主派下一只；结尾写没过或认输，不写「离开了」「逃跑」', () => {
+    const end = (result: Extract<BattleEvent, { type: 'end' }>['result']) =>
+      formatBattleEvent({ type: 'end', result }, names, 'gym');
+    expect(formatBattleEvent({ type: 'wild-switch' }, names, 'gym')).toBe('馆主换上了 缺陷甲');
+    expect(end('win')).toBe('defeated: 缺陷甲');
+    expect(end('lose')).toBe('我方全部倒下，这场没过');
+    expect(end('timeout')).toBe('回合用完了，这场没过');
+    expect(end('fled')).toBe('你认输了，这场没过');
+  });
 });
 
 describe('formatGrowth 成长行（B4）', () => {

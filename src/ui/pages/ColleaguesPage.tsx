@@ -9,7 +9,9 @@ import { useSession } from '../../state/session-store';
 import { Button } from '../components/Button';
 import { Clip } from '../components/Clip';
 import { CreatureArt } from '../components/CreatureArt';
+import { GymBadge } from '../components/GymBadge';
 import { useToast } from '../components/toast/useToast';
+import { earnedBadges } from '../gym-view';
 import { cx } from '../cx';
 import { navigate } from '../router';
 import { TradeDialog } from './trade/TradeDialog';
@@ -136,13 +138,24 @@ export function ColleaguesPage() {
                   ? '今天的挑战次数用完了'
                   : '今天挑战他的次数用完了'
                 : undefined;
+            // 道馆徽章（G21）：名字那一行，图鉴进度后面；一个都没有就不显示
+            const medals = earnedBadges(player.badges);
             return (
               <li key={player.id} className={styles.card}>
                 <Clip className={styles.clip} />
                 <div className={styles.head}>
                   <h3 className={styles.nm}>{player.name}</h3>
-                  <span className={cx('num', styles.caught)}>
-                    图鉴 {player.caught} / {creatures.length}
+                  <span className={styles.meta}>
+                    <span className={cx('num', styles.caught)}>
+                      图鉴 {player.caught} / {creatures.length}
+                    </span>
+                    {medals.length > 0 && (
+                      <span className={styles.medals}>
+                        {medals.map(({ gymId, level }) => (
+                          <GymBadge key={gymId} gymId={gymId} tier={level} size="sm" />
+                        ))}
+                      </span>
+                    )}
                   </span>
                 </div>
 

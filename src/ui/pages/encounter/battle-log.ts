@@ -14,8 +14,10 @@ export interface BattleNames {
 
 type MoveEvent = Extract<BattleEvent, { type: 'move' }>;
 
-/** 日志写给哪种战斗：遭遇野生精灵，或同事对战的战报回放（C3）。结尾和替补上场的说法不同。 */
-export type LogKind = 'wild' | 'pvp';
+/**
+ * 日志写给哪种战斗：遭遇野生精灵，同事对战的战报回放（C3），或道馆的馆主（G19）。结尾和替补上场的说法不同。
+ */
+export type LogKind = 'wild' | 'pvp' | 'gym';
 
 /**
  * 把一个战斗事件写成一行日志（不含开头的 `> `）。names 是事件发生时双方在场精灵的显示名。
@@ -46,10 +48,35 @@ export function formatBattleEvent(
       // 状态、被动的文案由引擎拼好（B6a），这里原样写
       return event.text;
     case 'wild-switch':
-      // 竞态双子（B8）：另一只站到了野生的位置上；战报回放里是防守方的下一只顶上
-      return kind === 'pvp' ? `防守方换上了 ${names.wild}` : `另一只 ${names.wild} 冲了上来`;
+      // 竞态双子（B8）：另一只站到了野生的位置上；战报回放里是防守方的下一只顶上；道馆是馆主派下一只
+      if (kind === 'pvp') return `防守方换上了 ${names.wild}`;
+      if (kind === 'gym') return `馆主换上了 ${names.wild}`;
+      return `另一只 ${names.wild} 冲了上来`;
     case 'end':
-      return kind === 'pvp' ? pvpEndLine(event.result, names.wild) : endLine(event.result, names.wild);
+      if (kind === 'pvp') return pvpEndLine(event.result, names.wild);
+      if (kind === 'gym') return gymEndLine(event.result, names.wild);
+      return endLine(event.result, names.wild);
+  }
+}
+
+/**
+ * 道馆的结尾（G3、G19）：馆主的精灵全倒是赢；我方全倒、30 回合打不完、认输都算没过（G3 规则）。
+ * TODO(规则待定): 道馆结尾的文案（「这场没过」「你认输了」）是临时写的，文档只定了结果，没定日志怎么说。
+ */
+function gymEndLine(result: BattleResult, wild: string): string | null {
+  switch (result) {
+    case 'win':
+      return `defeated: ${wild}`;
+    case 'caught':
+      return null;
+    case 'escaped':
+      return `escaped: ${wild}`;
+    case 'lose':
+      return '我方全部倒下，这场没过';
+    case 'timeout':
+      return '回合用完了，这场没过';
+    case 'fled':
+      return '你认输了，这场没过';
   }
 }
 

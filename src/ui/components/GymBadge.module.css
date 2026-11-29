@@ -1,0 +1,81 @@
+/*
+ * 道馆徽章（G3）：圆形底，外面一圈铜、银、金的描边和淡色底；没有得到的是灰色剪影（grayscale 加降低不透明度）。
+ * 颜色和尺寸都从 theme 来（--c-medal-*、--sz-medal-*）。
+ */
+.medal {
+  position: relative;
+  display: inline-grid;
+  place-items: center;
+  flex: none;
+  box-sizing: border-box;
+  width: var(--sz-medal-md);
+  height: var(--sz-medal-md);
+  border-radius: 50%;
+  border: 3px solid var(--c-ink-3);
+  background: var(--c-sheet);
+  vertical-align: middle;
+}
+.sm {
+  width: var(--sz-medal-sm);
+  height: var(--sz-medal-sm);
+  border-width: 2px;
+}
+.md {
+  width: var(--sz-medal-md);
+  height: var(--sz-medal-md);
+}
+.lg {
+  width: var(--sz-medal-lg);
+  height: var(--sz-medal-lg);
+  border-width: 4px;
+}
+
+.bronze {
+  border-color: var(--c-medal-bronze);
+  background: var(--c-medal-bronze-bg);
+}
+.silver {
+  border-color: var(--c-medal-silver);
+  background: var(--c-medal-silver-bg);
+}
+.gold {
+  border-color: var(--c-medal-gold);
+  background: var(--c-medal-gold-bg);
+}
+.none {
+  border-style: dashed;
+  border-color: var(--c-ink-3);
+  filter: grayscale(1);
+  opacity: 0.5;
+}
+
+/* 徽章图留一圈边，不贴着描边 */
+.art {
+  display: block;
+  width: 86%;
+  height: 86%;
+  object-fit: contain;
+}
+
+/* 缺图：族群色圆形，撑满里面 */
+.fallback {
+  display: block;
+  width: 86%;
+  height: 86%;
+  border-radius: 50%;
+}
+.bug {
+  background: var(--c-bug);
+}
+.stack {
+  background: var(--c-stack);
+}
+.office {
+  background: var(--c-office);
+}
+.life {
+  background: var(--c-life);
+}
+.mystic {
+  background: var(--c-mystic);
+}

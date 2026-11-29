@@ -23,6 +23,11 @@ export interface BattleControlsProps {
   capture: 'tray' | 'aiming' | null;
   /** 演出或结算中：所有按钮都不可用。 */
   busy: boolean;
+  /**
+   * 战斗的种类（G19）：遭遇（默认）有「捕捉」，「逃跑」；道馆没有捕捉，「逃跑」换成「认输」（算输）。
+   * 道馆不会用到捕捉相关的回调和 tray、bar，传空的即可。
+   */
+  mode?: 'wild' | 'gym';
   /** 在场精灵的出战技能。 */
   skills: readonly SkillDef[];
   /** 能不能换人（队伍里还有没倒下的后备）。 */
@@ -58,6 +63,7 @@ export interface BattleControlsProps {
 export function BattleControls({
   capture,
   busy,
+  mode = 'wild',
   skills,
   canSwitch,
   banned = null,
@@ -141,11 +147,13 @@ export function BattleControls({
         <Button disabled={busy || !canSwitch} onClick={onSwitch}>
           换人
         </Button>
-        <Button variant="primary" disabled={busy} onClick={onCapture}>
-          捕捉
-        </Button>
+        {mode === 'wild' && (
+          <Button variant="primary" disabled={busy} onClick={onCapture}>
+            捕捉
+          </Button>
+        )}
         <Button disabled={busy} onClick={onFlee}>
-          逃跑
+          {mode === 'gym' ? '认输' : '逃跑'}
         </Button>
       </div>
     </div>

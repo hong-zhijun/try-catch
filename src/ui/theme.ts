@@ -211,6 +211,21 @@ export const theme = {
   // G1 技能图标：战斗按钮、换技能弹窗、队伍页里技能名左边的小图（sm），以及较大的位置（md）
   '--sz-skill-icon-sm': '20px',
   '--sz-skill-icon-md': '28px',
+
+  // G3 道馆：徽章的铜、银、金（描边色和淡色圆底；没有得到的用灰色剪影，不另加颜色），以及徽章和馆主立绘的尺寸
+  '--c-medal-bronze': '#A8652E',
+  '--c-medal-bronze-bg': '#F6E7D8',
+  '--c-medal-silver': '#7F8A96',
+  '--c-medal-silver-bg': '#EEF1F4',
+  '--c-medal-gold': '#C9A227',
+  '--c-medal-gold-bg': '#FBF3D2',
+  '--sz-medal-sm': '28px',
+  '--sz-medal-md': '56px',
+  '--sz-medal-lg': '120px',
+  '--sz-leader-sm': '40px',
+  '--sz-leader-md': '96px',
+  '--sz-leader-lg': '136px',
+  '--sz-gym-member': '88px', // 挑战确认里对方和我方每只精灵的立绘宽度上限
 } as const;
 
 /** 占位图脚本用的颜色（样张里没有对应变量，不写入 :root）。 */
