@@ -15,6 +15,10 @@ export type Route =
   | { name: 'inbox' }
   /** 领用处（09 文档）：工作台上的弹窗。 */
   | { name: 'supply' }
+  /** 花名册（09 文档第 4 节）：整页。 */
+  | { name: 'roster' }
+  /** 从花名册打开的精灵履历表：盖在花名册上，关掉回到花名册。 */
+  | { name: 'roster-detail'; id: string }
   | { name: 'battle'; id: number }
   /** 从同事页发起挑战后看的战报：盖在同事页上，关掉回到同事页（不跳去收件箱）。 */
   | { name: 'challenge'; id: number }
@@ -53,12 +57,19 @@ export function matchRoute(path: string): Route | null {
   if (clean === '/supply') {
     return { name: 'supply' };
   }
+  if (clean === '/roster') {
+    return { name: 'roster' };
+  }
   if (clean === ASSETS_ROUTE) {
     return { name: 'assets' };
   }
   const detail = /^\/dex\/([^/]+)$/.exec(clean);
   if (detail && creatures.some((creature) => creature.id === detail[1])) {
     return { name: 'detail', id: detail[1] };
+  }
+  const rosterDetail = /^\/roster\/([^/]+)$/.exec(clean);
+  if (rosterDetail && creatures.some((creature) => creature.id === rosterDetail[1])) {
+    return { name: 'roster-detail', id: rosterDetail[1] };
   }
   const challenge = /^\/colleagues\/battle\/(\d+)$/.exec(clean);
   if (challenge) {

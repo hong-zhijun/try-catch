@@ -30,6 +30,9 @@ describe('matchRoute（U1 路由表，docs/tasks/U1.md 第 1.1 节）', () => {
     expect(matchRoute('/inbox')).toEqual({ name: 'inbox' });
     expect(matchRoute('/inbox/')).toEqual({ name: 'inbox' });
     expect(matchRoute('/supply')).toEqual({ name: 'supply' });
+    expect(matchRoute('/roster')).toEqual({ name: 'roster' });
+    expect(matchRoute('/roster/001')).toEqual({ name: 'roster-detail', id: '001' });
+    expect(matchRoute('/roster/999')).toBeNull();
   });
 
   it('战报回放：/battle/:id 盖在收件箱上，编号是数字', () => {

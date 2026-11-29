@@ -1,0 +1,17 @@
+/* 工作台的花名册（09 R29）。颜色、字号、间距只用样式变量。 */
+.line {
+  margin: 0;
+  font-size: var(--fs-md);
+}
+.dupes,
+.quiet {
+  margin: var(--sp-2) 0 0;
+  font-size: var(--fs-sm);
+}
+.dupes {
+  color: var(--c-pen);
+}
+.quiet {
+  font-family: var(--font-hand);
+  color: var(--c-ink-3);
+}

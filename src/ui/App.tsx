@@ -25,6 +25,7 @@ import { FloorPage } from './pages/FloorPage';
 import { HomePage } from './pages/HomePage';
 import { InboxPage } from './pages/InboxPage';
 import { LoginPage } from './pages/LoginPage';
+import { RosterPage } from './pages/RosterPage';
 import { SupplyPage } from './pages/SupplyPage';
 import { TeamPage } from './pages/TeamPage';
 import { matchRoute, navigate, useHashRoute, type Route } from './router';
@@ -215,7 +216,7 @@ function VisibilityWatcher() {
 }
 
 /**
- * 底层页面只有三种：工作台（/）、楼层（/floor）、图鉴（/dex）。遭遇、精灵履历表是盖在底层上面的弹窗；
+ * 底层页面有四种：工作台（/）、楼层（/floor）、图鉴（/dex）、花名册（/roster）。遭遇、精灵履历表是盖在底层上面的弹窗；
  * 队伍、同事、收件箱是工作台上的弹窗（U1 第 6 节）。底层的 AppShell 和页面在树里的位置、类型固定，
  * 打开或关闭弹窗时不会重新挂载，图鉴的筛选和滚动位置都保留。
  */
@@ -235,9 +236,9 @@ function renderRoute(route: Route | null) {
 }
 
 /** 底层页面。 */
-type BasePage = 'home' | 'floor' | 'dex';
+type BasePage = 'home' | 'floor' | 'dex' | 'roster';
 
-/** 路由属于哪个底层页面：精灵履历表盖在图鉴上，遭遇盖在楼层上，其余的弹窗都盖在工作台上。 */
+/** 路由属于哪个底层页面：精灵履历表盖在图鉴上（从花名册打开的盖在花名册上），遭遇盖在楼层上，其余的弹窗都盖在工作台上。 */
 function baseOf(route: Route): BasePage {
   switch (route.name) {
     case 'dex':
@@ -246,6 +247,9 @@ function baseOf(route: Route): BasePage {
     case 'floor':
     case 'encounter':
       return 'floor';
+    case 'roster':
+    case 'roster-detail':
+      return 'roster';
     default:
       return 'home';
   }
@@ -259,6 +263,8 @@ function pageOf(base: BasePage) {
       return <FloorPage />;
     case 'dex':
       return <DexPage />;
+    case 'roster':
+      return <RosterPage />;
   }
 }
 
@@ -283,6 +289,8 @@ function overlayOf(route: Route) {
   switch (route.name) {
     case 'detail':
       return <DetailPage id={route.id} />;
+    case 'roster-detail':
+      return <DetailPage id={route.id} backTo="/roster" />;
     case 'encounter':
       // 单独一个 Suspense：Phaser 加载时只让弹窗位置空着，底层页面照常显示
       return (

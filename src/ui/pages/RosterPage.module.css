@@ -1,0 +1,286 @@
+/*
+ * 花名册（09 文档第 4 节）：整页。列表的样子照队伍弹窗的待命人员（白纸、表格线、同种叠放）。
+ * 颜色、字号、间距只用样式变量。
+ */
+
+/* 顶上一行：在职数 + 一键归档重复 */
+.summary {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--sp-3);
+}
+.count {
+  margin: 0;
+  font-family: var(--font-title);
+  font-weight: 900;
+  font-size: var(--fs-17);
+  letter-spacing: 0.05em;
+}
+.note {
+  margin: var(--sp-2) 0 var(--sp-4);
+  font-size: var(--fs-sm);
+  color: var(--c-ink-3);
+}
+
+/* 筛选条：照待命人员的 .filterBar（搜索框只有底边墨线，下拉框白纸墨框） */
+.filterBar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--sp-3);
+  margin: 0 0 var(--sp-3);
+}
+.search {
+  flex: none;
+  width: 14em;
+  min-width: 0;
+  height: 30px;
+  padding: var(--sp-1);
+  background: transparent;
+  border: 0;
+  border-bottom: 1.5px solid var(--c-ink);
+  border-radius: 0;
+  font-family: var(--font-body);
+  font-size: var(--fs-md);
+  color: var(--c-ink);
+}
+.search::placeholder {
+  color: var(--c-ink-3);
+}
+.search:focus {
+  outline: none;
+  border-bottom-color: var(--c-pen);
+}
+.families {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--sp-2);
+}
+.select {
+  position: relative;
+  display: flex;
+  flex: none;
+}
+/* 族群下拉框只在手机端出现（电脑端是五个族群标签） */
+.familySelect {
+  display: none;
+}
+.native {
+  appearance: none;
+  min-height: 30px;
+  padding: var(--sp-1) var(--sp-6) var(--sp-1) var(--sp-3);
+  font-family: var(--font-title);
+  font-weight: 900;
+  font-size: var(--fs-sm);
+  color: var(--c-ink);
+  background: var(--c-sheet);
+  border: 1.5px solid var(--c-ink);
+  border-radius: var(--radius-sm);
+  cursor: pointer;
+}
+.select::after {
+  content: '';
+  position: absolute;
+  right: var(--sp-3);
+  top: 50%;
+  transform: translateY(-25%);
+  border-style: solid;
+  border-width: var(--sp-1) var(--sp-1) 0;
+  border-color: var(--c-ink) transparent transparent;
+  pointer-events: none;
+}
+
+.noMatch {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--sp-2) var(--sp-3);
+}
+.empty {
+  margin: 0;
+  font-family: var(--font-hand);
+  font-size: var(--fs-md);
+  color: var(--c-ink-3);
+}
+
+/* 列表 */
+.list {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  background: var(--c-sheet);
+  border-top: 2px solid var(--c-ink);
+  border-bottom: 1.5px solid var(--c-ink);
+  box-shadow: var(--shadow-file);
+}
+.row {
+  display: flex;
+  align-items: center;
+  gap: var(--sp-3);
+  padding: var(--sp-2) var(--sp-3);
+  border-bottom: 1px solid var(--c-line);
+}
+.row:last-child {
+  border-bottom: 0;
+}
+/* 展开出来的同种其余几只：缩进、表头底色 */
+.rowSub {
+  padding-left: calc(var(--sp-3) + var(--sp-6));
+  background: var(--c-th-head);
+}
+.picked {
+  background: var(--c-toast);
+}
+.pick {
+  flex: none;
+  display: flex;
+  align-items: center;
+  min-width: var(--touch);
+  min-height: var(--touch);
+  justify-content: center;
+}
+.thumb {
+  width: var(--sz-thumb);
+  flex: none;
+}
+.info {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  gap: var(--sp-1);
+  min-width: 0;
+}
+.nm {
+  font-size: var(--fs-md);
+}
+.shiny {
+  margin-left: var(--sp-1);
+  color: var(--c-pen);
+}
+.no {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--sp-1) var(--sp-2);
+  font-size: var(--fs-xs);
+}
+.ver {
+  white-space: nowrap;
+}
+.tags {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--sp-1);
+}
+/* 出战、防守、交换中：楷体虚线小框（同履历表的「交换中」） */
+.tag {
+  font-family: var(--font-hand);
+  font-size: var(--fs-xs);
+  color: var(--c-ink-2);
+  border: 1px dashed var(--c-ink-2);
+  padding: 0 var(--sp-1);
+}
+.btns {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: var(--sp-3);
+}
+/* 「履历 →」：楷体蓝笔（同工作台的去向提示） */
+.detail {
+  display: inline-flex;
+  align-items: center;
+  min-height: var(--touch);
+  font-family: var(--font-hand);
+  font-size: var(--fs-md);
+  color: var(--c-pen);
+  white-space: nowrap;
+}
+
+/* 勾了以后的操作条：贴在屏幕底部 */
+.bar {
+  position: sticky;
+  bottom: var(--sp-3);
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--sp-3);
+  margin-top: var(--sp-4);
+  padding: var(--sp-3) var(--sp-4);
+  background: var(--c-toast);
+  border: 1.5px solid var(--c-ink);
+  box-shadow: var(--shadow-paper);
+}
+.barText {
+  flex: 1;
+  min-width: 0;
+  font-size: var(--fs-md);
+}
+
+/* 确认框 */
+.planList {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  max-height: 40vh;
+  overflow-y: auto;
+}
+.planList li {
+  display: flex;
+  justify-content: space-between;
+  gap: var(--sp-3);
+  padding: var(--sp-1) 0;
+  border-bottom: 1px dashed var(--c-line);
+}
+.warn {
+  margin: var(--sp-3) 0 0;
+  font-family: var(--font-hand);
+  font-size: var(--fs-md);
+  color: var(--c-seal);
+}
+.planTotal {
+  margin: var(--sp-3) 0 0;
+}
+
+.srOnly {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip: rect(0 0 0 0);
+  white-space: nowrap;
+}
+
+@media (max-width: 768px) {
+  .families {
+    display: none;
+  }
+  .familySelect {
+    display: flex;
+  }
+  .search {
+    flex: 1 1 100%;
+    width: auto;
+    height: var(--touch);
+  }
+  .filterBar {
+    gap: var(--sp-2);
+  }
+  .native {
+    min-height: var(--touch);
+  }
+  .row {
+    gap: var(--sp-2);
+    padding: var(--sp-2);
+  }
+  .rowSub {
+    padding-left: calc(var(--sp-2) + var(--sp-5));
+  }
+  .btns {
+    flex-direction: column;
+    align-items: flex-end;
+    gap: 0;
+  }
+}

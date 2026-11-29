@@ -193,7 +193,13 @@ function Roster({ title, emptyNote, collection, list, minSize, onSave, onEdit }:
         })}
       </div>
 
-      <h4 className={styles.cap}>待命人员 · {total} 只</h4>
+      <h4 className={styles.cap}>
+        待命人员 · {total} 只
+        {/* 09 R29：归档、看全部精灵去花名册 */}
+        <a className={styles.capLink} href="#/roster">
+          去花名册管理 →
+        </a>
+      </h4>
       {total === 0 ? (
         <p className={styles.noStandby}>没有待命的精灵</p>
       ) : (

@@ -40,6 +40,21 @@
 .filterBtn {
   display: none;
 }
+/* 页头右边：花名册入口（楷体蓝笔，同工作台的去向提示）+ 手机端的筛选按钮 */
+.headExtra {
+  display: flex;
+  align-items: center;
+  gap: var(--sp-3);
+}
+.rosterLink {
+  display: inline-flex;
+  align-items: center;
+  min-height: var(--touch);
+  font-family: var(--font-hand);
+  font-size: var(--fs-md);
+  color: var(--c-pen);
+  white-space: nowrap;
+}
 
 @media (max-width: 768px) {
   .files {

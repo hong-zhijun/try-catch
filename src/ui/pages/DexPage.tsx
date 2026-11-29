@@ -65,14 +65,20 @@ export function DexPage() {
       <PageHead
         title="图鉴"
         extra={
-          <Button
-            size="sm"
-            className={styles.filterBtn}
-            aria-haspopup="dialog"
-            onClick={() => setFiltersOpen(true)}
-          >
-            {active > 0 ? `筛选 · ${active}` : '筛选'}
-          </Button>
+          <span className={styles.headExtra}>
+            {/* 09 R29：花名册的入口 */}
+            <a className={styles.rosterLink} href="#/roster">
+              花名册 →
+            </a>
+            <Button
+              size="sm"
+              className={styles.filterBtn}
+              aria-haspopup="dialog"
+              onClick={() => setFiltersOpen(true)}
+            >
+              {active > 0 ? `筛选 · ${active}` : '筛选'}
+            </Button>
+          </span>
         }
       />
 

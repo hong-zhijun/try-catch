@@ -8,6 +8,7 @@ import { DeskBlock } from './home/DeskBlock';
 import { DexBlock } from './home/DexBlock';
 import { FloorBlock } from './home/FloorBlock';
 import { InboxBlock } from './home/InboxBlock';
+import { RosterBlock } from './home/RosterBlock';
 import { SupplyBlock } from './home/SupplyBlock';
 import { TeamBlock } from './home/TeamBlock';
 import { encounterCountByArea } from './home/summary';
@@ -15,8 +16,8 @@ import styles from './HomePage.module.css';
 
 /**
  * 工作台（U1 3）：登录后的首页，各功能是这里的区块。
- * 电脑端两列：左边楼层巡查（跨两行），右边图鉴和出战名单，最下面一行领用处、同事、收件箱各占三分之一；
- * 手机端单列：协作求助、楼层巡查、领用处、收件箱、图鉴、出战名单、同事。
+ * 电脑端两列：左边楼层巡查（跨三行），右边图鉴、出战名单、花名册，最下面一行领用处、同事、收件箱各占三分之一；
+ * 手机端单列：协作求助、楼层巡查、领用处、收件箱、图鉴、出战名单、花名册、同事。
  * 协作求助横条放在最上面（楼层页也保留一份）。工作台可见时，遭遇算已看（同楼层页）。
  */
 export function HomePage() {
@@ -26,6 +27,7 @@ export function HomePage() {
   const broadcasts = useSession((s) => s.broadcasts);
   const unread = useSession((s) => s.unreadBattles);
   const pendingTrades = useSession((s) => s.pendingTrades);
+  const locked = useSession((s) => s.locked);
 
   // 工作台显示了每个区域的遭遇数，算已看；切到后台时不记（同楼层页）
   useEffect(() => {
@@ -58,6 +60,7 @@ export function HomePage() {
         total={creatures.length}
       />
       <TeamBlock className={styles.team} members={members} defenseCount={save.defense.length} />
+      <RosterBlock className={styles.roster} save={save} locked={locked} />
       <div className={styles.pair}>
         <SupplyBlock className={styles.supply} save={save} now={now} />
         <DeskBlock className={styles.colleagues} title="同事" href="#/colleagues" hint="打开 →">

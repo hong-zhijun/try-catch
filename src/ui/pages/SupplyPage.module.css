@@ -164,23 +164,16 @@
   color: var(--c-ink-2);
 }
 
-/* 一键归档的确认清单 */
-.planList {
-  list-style: none;
-  margin: 0;
-  padding: 0;
-  max-height: 40vh;
-  overflow-y: auto;
+/* 去花名册的一句话 */
+.toRoster {
+  margin: var(--sp-5) 0 0;
+  font-size: var(--fs-sm);
+  color: var(--c-ink-2);
 }
-.planList li {
-  display: flex;
-  justify-content: space-between;
-  gap: var(--sp-3);
-  padding: var(--sp-1) 0;
-  border-bottom: 1px dashed var(--c-line);
-}
-.planTotal {
-  margin: var(--sp-3) 0 0;
+.toRoster a {
+  font-family: var(--font-hand);
+  font-size: var(--fs-md);
+  color: var(--c-pen);
 }
 
 @media (max-width: 768px) {

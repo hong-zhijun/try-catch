@@ -1,8 +1,8 @@
 /*
  * 工作台的布局（U1 3.1）。
- * 电脑端（>768px）：两列网格 2fr / 1fr。协作横条占满一行；楼层巡查跨两行；图鉴、出战名单在右边；
+ * 电脑端（>768px）：两列网格 2fr / 1fr。协作横条占满一行；楼层巡查跨三行；图鉴、出战名单、花名册在右边；
  *   领用处、同事、收件箱在最下面一行，各占三分之一（.pair 是一个三列的子网格）。
- * 手机端：单列，顺序是协作横条、楼层巡查、领用处、收件箱、图鉴、出战名单、同事。.pair 在手机端「透明」，它的子元素直接排在外层。
+ * 手机端：单列，顺序是协作横条、楼层巡查、领用处、收件箱、图鉴、出战名单、花名册、同事。.pair 在手机端「透明」，它的子元素直接排在外层。
  */
 .home {
   display: flex;
@@ -35,8 +35,11 @@
 .team {
   order: 5;
 }
-.colleagues {
+.roster {
   order: 6;
+}
+.colleagues {
+  order: 7;
 }
 
 .note {
@@ -62,6 +65,7 @@
   .inbox,
   .dex,
   .team,
+  .roster,
   .colleagues {
     order: 0;
   }
@@ -70,12 +74,15 @@
   }
   .floor {
     grid-column: 1;
-    grid-row: span 2;
+    grid-row: span 3;
   }
   .dex {
     grid-column: 2;
   }
   .team {
+    grid-column: 2;
+  }
+  .roster {
     grid-column: 2;
   }
   .pair {

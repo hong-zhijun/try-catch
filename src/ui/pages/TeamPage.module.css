@@ -146,12 +146,25 @@
 
 /* 待命人员：和上面的格子之间是「两个大区块之间」的距离（手机 --sp-5） */
 .cap {
+  display: flex;
+  align-items: center;
+  gap: var(--sp-3);
   margin: var(--sp-6) 0 var(--sp-3);
   font-family: var(--font-title);
   font-weight: 900;
   font-size: var(--fs-md);
   letter-spacing: 0.1em;
   color: var(--c-ink);
+}
+/* 「去花名册管理 →」：楷体蓝笔，靠右 */
+.capLink {
+  margin-left: auto;
+  font-family: var(--font-hand);
+  font-weight: 400;
+  font-size: var(--fs-md);
+  letter-spacing: 0;
+  color: var(--c-pen);
+  white-space: nowrap;
 }
 .noStandby {
   margin: 0;

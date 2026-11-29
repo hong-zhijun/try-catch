@@ -34,13 +34,15 @@ const OWNED_SHOWN = 5;
 
 export interface DetailPageProps {
   id: string;
+  /** 关掉回到哪里：默认图鉴；从花名册打开时回花名册（09 R35）。 */
+  backTo?: string;
 }
 
 /**
  * 精灵履历表弹窗（样张 4）：盖在图鉴上面。已捕获显示完整档案，遇到未抓显示剪影和「照片待补」。
  * 「×」关闭回到图鉴（#/dex）。
  */
-export function DetailPage({ id }: DetailPageProps) {
+export function DetailPage({ id, backTo = '/dex' }: DetailPageProps) {
   const save = useGame((s) => s.save);
   /** 交换中（锁定）的个体 uid（C4，S23）：履历表标「交换中」，合并时不能当目标也不能当材料。 */
   const locked = useSession((s) => s.locked);
@@ -59,9 +61,9 @@ export function DetailPage({ id }: DetailPageProps) {
   // TODO(规则待定): 文档没写未建档精灵的详情页怎么显示，这里先回图鉴。
   useEffect(() => {
     if (creature === undefined || status === 'unseen') {
-      navigate('/dex');
+      navigate(backTo);
     }
-  }, [creature, status]);
+  }, [creature, status, backTo]);
 
   if (creature === undefined || status === 'unseen') {
     return null;
@@ -79,7 +81,7 @@ export function DetailPage({ id }: DetailPageProps) {
   const ownedShown = showAllOwned ? owned : owned.slice(0, OWNED_SHOWN);
 
   return (
-    <Modal open size="wide" title="精灵履历表" onClose={() => navigate('/dex')}>
+    <Modal open size="wide" title="精灵履历表" onClose={() => navigate(backTo)}>
       <div>
         <table className={styles.rtable}>
           <tbody>
