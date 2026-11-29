@@ -22,6 +22,19 @@ export function pointerPos(elapsedMs: number, oneWayMs: number): number {
   return t <= oneWayMs ? t / oneWayMs : 2 - t / oneWayMs;
 }
 
+/**
+ * 打断点的滚动位置（U3）：0 → 1 单向循环（锯齿波），elapsed = 0 时为 0。
+ * oneWayMs 是滚完一圈的时间；负数的时间按往回绕处理。
+ * 和 pointerPos 的往返相比，同样的速度、同样频率地经过判定区，难度不变。
+ */
+export function scrollPos(elapsedMs: number, oneWayMs: number): number {
+  if (!(oneWayMs > 0)) {
+    throw new RangeError(`oneWayMs 必须是正数，收到 ${oneWayMs}`);
+  }
+  const t = ((elapsedMs % oneWayMs) + oneWayMs) % oneWayMs;
+  return t / oneWayMs;
+}
+
 /** 随机判定区：start 在 [0, 1 - width] 上均匀分布。 */
 export function rollZone(width: number, rng: Rng): Zone {
   if (!(width > 0) || width > 1) {

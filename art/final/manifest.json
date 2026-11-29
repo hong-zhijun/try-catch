@@ -899,6 +899,26 @@
   "art/final/creatures/116.png": {
    "source": "art/raw/116/116-v1-20261129-003309-1.png",
    "prompt": "art/prompts/116.txt"
+  },
+  "art/final/items/catch-typo.png": {
+   "source": "art/raw/catch-blocks/typo-v1.png",
+   "prompt": "art/prompts/catch-typo.txt"
+  },
+  "art/final/items/catch-runtime.png": {
+   "source": "art/raw/catch-blocks/runtime-v1.png",
+   "prompt": "art/prompts/catch-runtime.txt"
+  },
+  "art/final/items/catch-exception.png": {
+   "source": "art/raw/catch-blocks/exception-v1.png",
+   "prompt": "art/prompts/catch-exception.txt"
+  },
+  "art/final/items/catch-throwable.png": {
+   "source": "art/raw/catch-blocks/throwable-v1.png",
+   "prompt": "art/prompts/catch-throwable.txt"
+  },
+  "art/final/items/catch-catch-all.png": {
+   "source": "art/raw/catch-blocks/catch-all-v1.png",
+   "prompt": "art/prompts/catch-catch-all.txt"
   }
  },
  "note": "Base finals for 004/026/030 are the -ref versions (user confirmed); 013 base = art/refs/013.png (md5 identical to 013-v2-20261126-222301-1.png); 021 base = 021-ref. rc/lts for 004/026/030 are v4 (redrawn from the -ref bases)."

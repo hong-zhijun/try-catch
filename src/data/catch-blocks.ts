@@ -7,17 +7,19 @@ export interface CatchBlockDef {
   name: string;
   /** 界面上的代码写法，用等宽字体显示。 */
   code: string;
+  /** 托盘上的短名（U3），等宽字体显示。 */
+  short: string;
   /** 等级 0–4，和稀有度的 order 对应：等级不低于稀有度序号才接得住（E20）。 */
   tier: number;
 }
 
 /** 五级捕获块，按等级升序（07 文档第 3 节）。 */
 export const catchBlocks: CatchBlockDef[] = [
-  { id: 'typo', name: '拼写捕获块', code: 'catch (TypoError)', tier: 0 },
-  { id: 'runtime', name: '运行时捕获块', code: 'catch (RuntimeError)', tier: 1 },
-  { id: 'exception', name: '异常捕获块', code: 'catch (Exception)', tier: 2 },
-  { id: 'throwable', name: '全量捕获块', code: 'catch (Throwable)', tier: 3 },
-  { id: 'catch-all', name: '万能捕获块', code: 'catch (...)', tier: 4 },
+  { id: 'typo', name: '拼写捕获块', code: 'catch (TypoError)', short: 'Typo', tier: 0 },
+  { id: 'runtime', name: '运行时捕获块', code: 'catch (RuntimeError)', short: 'Runtime', tier: 1 },
+  { id: 'exception', name: '异常捕获块', code: 'catch (Exception)', short: 'Exception', tier: 2 },
+  { id: 'throwable', name: '全量捕获块', code: 'catch (Throwable)', short: 'Throwable', tier: 3 },
+  { id: 'catch-all', name: '万能捕获块', code: 'catch (...)', short: '...', tier: 4 },
 ];
 
 /**
@@ -42,4 +44,9 @@ export function findCatchBlock(id: CatchBlockId): CatchBlockDef {
     throw new RangeError(`没有捕获块 ${id}`);
   }
   return block;
+}
+
+/** 捕获块图标的运行时 URL（U3）：public/assets/items/catch-{编号}.webp，界面托盘和 Phaser 演出共用。 */
+export function catchBlockIcon(id: CatchBlockId): string {
+  return `/assets/items/catch-${id}.webp`;
 }

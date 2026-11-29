@@ -1,0 +1,174 @@
+/* 捕获块托盘（U3）：五格一排，等宽平分；外观照公共按钮（白纸、墨线、底部实色阴影）。 */
+.tray {
+  min-width: 0;
+}
+.cells {
+  display: grid;
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+  gap: var(--sp-2);
+}
+.cell {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: var(--sp-1);
+  min-width: 0;
+  height: var(--sz-tray-cell);
+  padding: var(--sp-1);
+  color: var(--c-ink);
+  background: var(--c-sheet);
+  border: 1.5px solid var(--c-ink);
+  border-bottom-width: 4px;
+  border-radius: var(--radius-sm);
+  box-shadow: var(--shadow-btn);
+  cursor: pointer;
+  transition:
+    transform 0.06s,
+    box-shadow 0.06s;
+}
+.cell:hover:not(:disabled) {
+  background: var(--c-sheet-hover);
+}
+.cell:active:not(:disabled) {
+  transform: translateY(2px);
+  box-shadow: none;
+}
+.icon {
+  width: var(--sz-block-icon);
+  height: var(--sz-block-icon);
+  object-fit: contain;
+  transition: transform 0.15s ease-out;
+  pointer-events: none;
+}
+.short {
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-family: var(--font-num);
+  font-size: var(--fs-xs);
+  font-weight: 700;
+}
+/* 选中：笔色描边、便签底，图标放大一点 */
+.selected {
+  color: var(--c-pen);
+  border-top-color: var(--c-pen);
+  border-left-color: var(--c-pen);
+  border-right-color: var(--c-pen);
+  outline: 1.5px solid var(--c-pen);
+  outline-offset: -3px;
+  background: var(--c-toast);
+}
+.selected .icon {
+  transform: scale(1.12);
+}
+/* 接不住：图标灰掉，右上角挂锁 */
+.blocked {
+  color: var(--c-ink-3);
+  border-color: var(--c-ink-3);
+  background: transparent;
+  box-shadow: none;
+  cursor: not-allowed;
+}
+.blocked .icon {
+  filter: grayscale(1);
+  opacity: 0.45;
+}
+.cell:disabled:not(.blocked) {
+  cursor: default;
+}
+.lock {
+  position: absolute;
+  top: var(--sp-1);
+  right: var(--sp-1);
+}
+/* 范围太宽：右上角的小红字 */
+.tag {
+  position: absolute;
+  top: var(--sp-1);
+  right: var(--sp-1);
+  padding: 0 var(--sp-1);
+  font-family: var(--font-num);
+  font-size: var(--fs-10);
+  line-height: 1.4;
+  color: var(--c-seal);
+  background: var(--c-sheet);
+  border: 1px solid var(--c-seal);
+  border-radius: var(--radius-sm);
+}
+.srOnly {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip: rect(0 0 0 0);
+  white-space: nowrap;
+}
+/* 下面一行：代码写法 · 按住概率，剩余次数靠右 */
+.info {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: var(--sp-1) var(--sp-2);
+  margin: var(--sp-2) 0 0;
+  font-size: var(--fs-sm);
+  color: var(--c-ink-2);
+}
+.code {
+  font-family: var(--font-num);
+  font-weight: 700;
+  color: var(--c-ink);
+}
+.sep {
+  color: var(--c-ink-3);
+}
+.hold {
+  font-family: var(--font-num);
+  font-weight: 700;
+  color: var(--c-pen);
+}
+.tries {
+  margin-left: auto;
+  font-family: var(--font-hand);
+  color: var(--c-pen);
+  font-size: var(--fs-18);
+  letter-spacing: 0.1em;
+}
+
+@media (max-width: 768px) {
+  .cells {
+    gap: var(--sp-1);
+  }
+  .cell {
+    height: auto;
+    min-height: var(--touch);
+    padding: var(--sp-1) 0;
+  }
+  .icon {
+    width: var(--sz-block-icon-sm);
+    height: var(--sz-block-icon-sm);
+  }
+  .short {
+    font-size: var(--fs-10);
+  }
+  .tag {
+    top: 0;
+    right: 0;
+    font-size: var(--fs-8);
+  }
+  .info {
+    font-size: var(--fs-xs);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .icon,
+  .cell {
+    transition: none;
+  }
+  .selected .icon {
+    transform: none;
+  }
+}

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { applyAttempt, judge, pointerPos, rollZone } from './capture';
+import { applyAttempt, judge, pointerPos, rollZone, scrollPos } from './capture';
 import type { Rng } from './rng';
 import type { Encounter } from './world';
 
@@ -112,5 +112,27 @@ describe('applyAttempt', () => {
     const result = applyAttempt(encounter(0), false);
     expect(result.outcome).toBe('escaped');
     expect(result.encounter.attemptsLeft).toBe(0);
+  });
+});
+
+describe('scrollPos', () => {
+  it('0 → 1 单向循环，elapsed = 0 时为 0', () => {
+    expect(scrollPos(0, 1600)).toBe(0);
+    expect(scrollPos(800, 1600)).toBe(0.5);
+    expect(scrollPos(1200, 1600)).toBe(0.75);
+  });
+
+  it('滚完一圈回到 0，接着再滚', () => {
+    expect(scrollPos(1600, 1600)).toBe(0);
+    expect(scrollPos(2000, 1600)).toBe(0.25);
+  });
+
+  it('负数时间往回绕', () => {
+    expect(scrollPos(-400, 1600)).toBe(0.75);
+  });
+
+  it('oneWayMs 不是正数时抛错', () => {
+    expect(() => scrollPos(0, 0)).toThrow(RangeError);
+    expect(() => scrollPos(0, -1)).toThrow(RangeError);
   });
 });

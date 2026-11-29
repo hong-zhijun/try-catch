@@ -1,0 +1,157 @@
+/* 打断点条（U3）：白纸代码窗口，正中一行是断点；行高、可见行数、断点行位置都由变量决定。 */
+.window {
+  --line: var(--sz-code-line);
+  --cursor: var(--cursor-lg);
+  position: relative;
+  height: calc(var(--line) * var(--visible));
+  overflow: hidden;
+  background: var(--c-sheet);
+  border: 1.5px solid var(--c-ink);
+  border-radius: var(--radius-sm);
+  font-family: var(--font-num);
+  font-size: var(--fs-13);
+  cursor: pointer;
+  touch-action: manipulation;
+  user-select: none;
+}
+.window.idle {
+  cursor: default;
+}
+/* 行号栏的底色铺满窗口高度（行号本身随内容滚） */
+.window::before {
+  content: '';
+  position: absolute;
+  inset: 0 auto 0 0;
+  width: var(--sz-code-gutter);
+  background: var(--c-th-head);
+  border-right: 1px solid var(--c-line);
+}
+.content {
+  position: absolute;
+  inset: 0 0 auto 0;
+  will-change: transform;
+}
+.lap {
+  position: relative;
+}
+.row {
+  position: relative;
+  display: flex;
+  align-items: center;
+  height: var(--line);
+  white-space: nowrap;
+}
+.no {
+  flex: none;
+  width: var(--sz-code-gutter);
+  padding-right: var(--sp-6);
+  text-align: right;
+  color: var(--c-ink-3);
+  font-size: var(--fs-11);
+}
+.text {
+  min-width: 0;
+  padding-left: var(--sp-2);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  color: var(--c-ink-2);
+}
+.error .text {
+  color: var(--c-seal);
+  font-weight: 700;
+}
+.stack .text {
+  color: var(--c-seal-d);
+}
+.error .no,
+.stack .no {
+  color: var(--c-seal);
+}
+/* 报错段的红色高亮带：按判定区的精确位置画，可能不是整行 */
+.band {
+  position: absolute;
+  left: 0;
+  right: 0;
+  background: var(--c-error-band);
+  /* 不画上下边线（带子按精确位置画，常常从一行中间开始，边线会像删除线）；左边一道红条标出范围 */
+  box-shadow: inset 3px 0 0 var(--c-seal);
+}
+/* 断点行：固定在窗口里，上下两条虚线，淡蓝底；行号栏里一个红点 */
+.cursor {
+  position: absolute;
+  left: 0;
+  right: 0;
+  top: calc(var(--line) * var(--cursor));
+  height: var(--line);
+  background: var(--c-breakpoint-row);
+  border-top: 1px dashed var(--c-ink-2);
+  border-bottom: 1px dashed var(--c-ink-2);
+  pointer-events: none;
+}
+.dot {
+  position: absolute;
+  top: 50%;
+  left: calc(var(--sz-code-gutter) - var(--sp-5));
+  width: var(--sp-3);
+  height: var(--sp-3);
+  border-radius: 50%;
+  background: var(--c-seal);
+  box-shadow: 0 0 0 2px var(--c-sheet);
+  transform: translateY(-50%);
+}
+/* 命中：断点行像被荧光笔涂了一下 */
+.hit {
+  background: var(--c-marker);
+  animation: hitFlash 0.6s ease-out;
+}
+@keyframes hitFlash {
+  0% {
+    background: transparent;
+  }
+  30% {
+    background: var(--c-marker);
+  }
+  100% {
+    background: var(--c-marker);
+  }
+}
+.meta {
+  display: flex;
+  justify-content: space-between;
+  gap: var(--sp-3);
+  margin-top: var(--sp-2);
+  font-size: var(--fs-sm);
+  color: var(--c-ink-2);
+}
+.hintDot {
+  color: var(--c-seal);
+}
+.tries {
+  flex: none;
+  font-family: var(--font-hand);
+  color: var(--c-pen);
+  font-size: var(--fs-18);
+  letter-spacing: 0.1em;
+}
+
+@media (max-width: 768px) {
+  .window {
+    --line: var(--sz-code-line-sm);
+    --cursor: var(--cursor-sm);
+    height: calc(var(--line) * var(--visible-sm));
+    font-size: var(--fs-xs);
+  }
+  .meta {
+    font-size: var(--fs-xs);
+  }
+  /* 手机上没有空格键 */
+  .kbd {
+    display: none;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .hit {
+    animation: none;
+  }
+}

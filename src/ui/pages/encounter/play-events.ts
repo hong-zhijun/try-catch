@@ -1,4 +1,6 @@
 import type { BattleEvent, BattleResult } from '../../../core/battle';
+import type { CatchResult } from '../../../core/catch-block';
+import type { CatchBlockId } from '../../../data/catch-blocks';
 import type {
   BattlePlayer,
   EncounterScene,
@@ -36,6 +38,8 @@ export interface PlaybackHooks {
   logKind?: LogKind;
   /** 这次捕捉用的捕获块代码写法（挣脱的日志行用）。没有捕捉时不写。 */
   captureBlock?: string;
+  /** 这次捕捉用的捕获块（U3：演出按它播）。没有捕捉时不写。 */
+  captureBlockId?: CatchBlockId;
   /** 把这一步的战况写到界面上：体力，和一行日志（null 没有日志行）。 */
   reveal(view: HpView, line: string | null): void;
 }
@@ -113,8 +117,8 @@ export async function playBattleEvents(
         }
         break;
       case 'capture': {
-        const captured = names.wild;
-        await hooks.perform((scene) => scene.playCapture(event.hit, captured));
+        const show = captureShowOf(event, hooks.captureBlockId, names.wild);
+        await hooks.perform((scene) => scene.playCapture(show));
         break;
       }
       case 'wild-switch': {
@@ -133,4 +137,21 @@ export async function playBattleEvents(
     return { kind: 'aborted' };
   }
   return { kind: 'done', view: shown };
+}
+
+/**
+ * 战斗里的捕捉事件换算成捕捉演出（U3 B1）：抓到 → caught；接住了没按住 → broke-free；其余（断错行，
+ * 以及战斗里按挣脱记日志的接不住以外的情况）→ zone-miss。没给捕获块时按拼写捕获块播（回放里不会有捕捉）。
+ */
+export function captureShowOf(
+  event: { hit: boolean; brokeFree?: boolean },
+  block: CatchBlockId | undefined,
+  name: string,
+): { block: CatchBlockId; result: CatchResult; name: string } {
+  const result: CatchResult = event.hit
+    ? 'caught'
+    : event.brokeFree === true
+      ? 'broke-free'
+      : 'zone-miss';
+  return { block: block ?? 'typo', result, name };
 }

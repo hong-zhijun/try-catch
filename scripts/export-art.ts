@@ -3,7 +3,7 @@
  *
  * 用法：npm run art:export
  *
- * - 精灵（含 rc、LTS）、配饰、特效：按透明通道裁到内容边界 → 等比缩放到留白以内
+ * - 精灵（含 rc、LTS）、配饰、特效、道具图标：按透明通道裁到内容边界 → 等比缩放到留白以内
  *   → 居中放进 512×512 透明画布（03 文档 4.3 第 5 步、4.5）。
  * - 场景背景：填满后居中裁切到 1600×900，不带透明通道。
  * - 运行完打印检查报告；内容贴边、四角不透明的文件单独列出，只报告不修。
@@ -39,7 +39,7 @@ const WEBP_ALPHA_QUALITY = 100;
 
 /** 一个源目录怎么处理。 */
 interface Group {
-  dir: 'creatures' | 'acc' | 'fx' | 'bg';
+  dir: 'creatures' | 'acc' | 'fx' | 'items' | 'bg';
   kind: 'sprite' | 'background';
 }
 
@@ -47,6 +47,8 @@ const GROUPS: Group[] = [
   { dir: 'creatures', kind: 'sprite' },
   { dir: 'acc', kind: 'sprite' },
   { dir: 'fx', kind: 'sprite' },
+  // 道具图标（捕获块 catch-{编号}），和配饰一样 512×512 透明底
+  { dir: 'items', kind: 'sprite' },
   { dir: 'bg', kind: 'background' },
 ];
 

@@ -22,6 +22,12 @@ export function overTierTag(block: CatchBlockDef, rarity: RarityId | null): stri
   return `范围太宽 −${cut}%`;
 }
 
+/** 托盘格子角上的短标签（U3）：只留「−X%」；没有标签时为 null。完整文字见 overTierTag。 */
+export function overTierShort(block: CatchBlockDef, rarity: RarityId | null): string | null {
+  const tag = overTierTag(block, rarity);
+  return tag === null ? null : tag.replace('范围太宽 ', '');
+}
+
 /** 按住概率的文字（E26）：整数百分比；稀有度不知道时写 ??。 */
 export function holdPercentText(chance: number | null): string {
   return chance === null ? '??' : String(Math.round(chance * 100));

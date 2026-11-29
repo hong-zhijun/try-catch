@@ -6,7 +6,12 @@ import { createRng } from '../../../core/rng';
 import { defaultLoadout } from '../../../core/stats';
 import { findCreature } from '../../../core/spawn';
 import type { BattlePlayer, EncounterSceneData } from '../../../game/scenes/EncounterScene';
-import { playBattleEvents, type PlaybackHooks, type PlaybackScene } from './play-events';
+import {
+  captureShowOf,
+  playBattleEvents,
+  type PlaybackHooks,
+  type PlaybackScene,
+} from './play-events';
 import type { HpView } from './battle-view';
 import { replayFinal, replayStart, type ReplayFrame } from './replay-frame';
 
@@ -219,4 +224,31 @@ describe('战报回放：逐个播放和跳过得到的画面一样', () => {
       expect(skipped.log.length).toBeGreaterThan(0);
     });
   }
+});
+
+describe('captureShowOf', () => {
+  it('抓到 → caught，用这次的捕获块', () => {
+    expect(captureShowOf({ hit: true }, 'throwable', '警告虫')).toEqual({
+      block: 'throwable',
+      result: 'caught',
+      name: '警告虫',
+    });
+  });
+
+  it('接住了没按住 → broke-free', () => {
+    expect(captureShowOf({ hit: false, brokeFree: true }, 'runtime', 'x').result).toBe(
+      'broke-free',
+    );
+  });
+
+  it('没接住 → zone-miss', () => {
+    expect(captureShowOf({ hit: false }, 'exception', 'x').result).toBe('zone-miss');
+    expect(captureShowOf({ hit: false, brokeFree: false }, 'exception', 'x').result).toBe(
+      'zone-miss',
+    );
+  });
+
+  it('没给捕获块时按拼写捕获块播', () => {
+    expect(captureShowOf({ hit: true }, undefined, 'x').block).toBe('typo');
+  });
 });

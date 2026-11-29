@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { catchBlocks } from '../../../data/catch-blocks';
-import { blockColor, holdPercentText, overTierTag } from './catch-block-view';
+import { blockColor, holdPercentText, overTierShort, overTierTag } from './catch-block-view';
 import { rarityColor } from '../../theme';
 
 const block = (id: string) => {
@@ -47,5 +47,18 @@ describe('blockColor', () => {
     expect(blockColor(block('typo'))).toBe(rarityColor.debug);
     expect(blockColor(block('throwable'))).toBe(rarityColor.error);
     expect(blockColor(block('catch-all'))).toBe(rarityColor.fatal);
+  });
+});
+
+describe('overTierShort', () => {
+  it('只留扣减的百分比', () => {
+    expect(overTierShort(block('runtime'), 'debug')).toBe('−10%');
+    expect(overTierShort(block('catch-all'), 'debug')).toBe('−34%');
+  });
+
+  it('没有标签时为 null', () => {
+    expect(overTierShort(block('typo'), 'debug')).toBeNull();
+    expect(overTierShort(block('typo'), 'error')).toBeNull();
+    expect(overTierShort(block('catch-all'), null)).toBeNull();
   });
 });

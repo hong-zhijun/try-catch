@@ -195,6 +195,16 @@ export const theme = {
   '--sz-screw': '6px', // 电梯面板四角的螺丝
   '--sz-topbar': '60px', // 顶栏高度（电梯面板 sticky 的位置用，要和 AppShell 的顶栏一致）
   '--sz-badge': '18px', // 工作台区块标题旁的印章红数字徽标
+
+  // U3 捕捉改版：打断点条（代码窗口）和捕获块托盘
+  '--sz-code-line': '22px', // 代码窗口的行高（电脑端）
+  '--sz-code-line-sm': '20px', // 同上，手机端
+  '--sz-code-gutter': '58px', // 行号加断点槽的宽度
+  '--c-error-band': 'rgba(215,38,61,.14)', // 报错段的红色高亮带
+  '--c-breakpoint-row': 'rgba(35,64,168,.06)', // 断点行的淡蓝底
+  '--sz-block-icon': '40px', // 托盘里的捕获块图标（电脑端）
+  '--sz-block-icon-sm': '30px', // 同上，手机端
+  '--sz-tray-cell': '74px', // 托盘格子的高度（电脑端；手机端不低于 --touch）
 } as const;
 
 /** 占位图脚本用的颜色（样张里没有对应变量，不写入 :root）。 */

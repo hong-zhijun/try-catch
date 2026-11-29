@@ -9,8 +9,8 @@ import styles from './BattleControls.module.css';
 const BANNED_TITLE = '借用检查：不能连续使用同一个技能';
 
 export interface BattleControlsProps {
-  /** 控制区显示捕捉时机条（true）还是技能按钮（false）。 */
-  aiming: boolean;
+  /** 捕捉：托盘（选块）还是打断点条（瞄准）；null 时显示技能按钮。 */
+  capture: 'tray' | 'aiming' | null;
   /** 演出或结算中：所有按钮都不可用。 */
   busy: boolean;
   /** 在场精灵的出战技能。 */
@@ -19,43 +19,70 @@ export interface BattleControlsProps {
   canSwitch: boolean;
   /** 借用检查禁止的技能（B6b）：这一个按钮置灰。 */
   banned?: string | null;
-  /** 直尺时机条，只在 aiming 时显示。 */
-  ruler: ReactNode;
+  /** 捕获块托盘（U3），capture 为 tray 时显示。 */
+  tray: ReactNode;
+  /** 打断点条（U3），capture 为 aiming 时显示。 */
+  bar: ReactNode;
   onSkill: (skill: string) => void;
   onSwitch: () => void;
+  /** 技能区的「捕捉」：打开托盘。 */
   onCapture: () => void;
   onFlee: () => void;
-  /** 捕捉时机条的「停笔」。 */
-  onStop: () => void;
-  /** 捕捉时机条的「返回」：回到技能按钮，不占回合。 */
+  /** 托盘的「捕捉」：开始打断点。 */
+  onAim: () => void;
+  /** 托盘的「返回」：回到技能按钮，不占回合。 */
   onBack: () => void;
+  /** 打断点条的「打断点」。 */
+  onStop: () => void;
+  /** 打断点条的「取消」：回到托盘，不扣次数。 */
+  onCancel: () => void;
 }
 
 /**
  * 战斗的控制区（B3）：上面是在场精灵的 4 个技能（电脑一行、手机 2×2），下面是「换人」「捕捉」「逃跑」。
- * 点「捕捉」后换成直尺时机条和「停笔」「返回」。规则都在 core/battle 里，这里只把按钮的选择交出去。
+ * 点「捕捉」后换成捕获块托盘和「捕捉」「返回」（U3）；托盘里点「捕捉」换成打断点条和「打断点」「取消」。
+ * 规则都在 core/battle 里，这里只把按钮的选择交出去。
  */
 export function BattleControls({
-  aiming,
+  capture,
   busy,
   skills,
   canSwitch,
   banned = null,
-  ruler,
+  tray,
+  bar,
   onSkill,
   onSwitch,
   onCapture,
   onFlee,
-  onStop,
+  onAim,
   onBack,
+  onStop,
+  onCancel,
 }: BattleControlsProps) {
-  if (aiming) {
+  if (capture === 'aiming') {
     return (
       <div className={styles.aim}>
-        <div>{ruler}</div>
+        <div>{bar}</div>
         <div className={styles.acts}>
           <Button variant="primary" disabled={busy} onClick={onStop}>
-            停笔
+            打断点
+          </Button>
+          <Button disabled={busy} onClick={onCancel}>
+            取消
+          </Button>
+        </div>
+      </div>
+    );
+  }
+
+  if (capture === 'tray') {
+    return (
+      <div className={styles.aim}>
+        <div>{tray}</div>
+        <div className={styles.acts}>
+          <Button variant="primary" disabled={busy} onClick={onAim}>
+            捕捉
           </Button>
           <Button disabled={busy} onClick={onBack}>
             返回

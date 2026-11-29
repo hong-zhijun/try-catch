@@ -32,7 +32,7 @@ import { findCreature } from '../../core/spawn';
 import { findSkill } from '../../core/stats';
 import { battleWildSpecs } from '../../core/twins';
 import type { Encounter } from '../../core/world';
-import { findCatchBlock, type CatchBlockId } from '../../data/catch-blocks';
+import { findCatchBlock, type CatchBlockDef, type CatchBlockId } from '../../data/catch-blocks';
 import { coopConfig } from '../../data/coop-config';
 import { locations } from '../../data/locations';
 import { spawnConfig } from '../../data/spawn-config';
@@ -56,13 +56,12 @@ import { Button } from '../components/Button';
 import { Countdown } from '../components/Countdown';
 import { FighterBadge } from '../components/FighterBadge';
 import { Modal } from '../components/Modal';
-import { Ruler, type RulerHandle } from '../components/Ruler';
 import { useToast } from '../components/toast/useToast';
 import { cx } from '../cx';
 import { navigate } from '../router';
-import { familyColor } from '../theme';
 import { BattleControls } from './encounter/BattleControls';
-import { CatchBlockPicker } from './encounter/CatchBlockPicker';
+import { BreakpointBar, type BreakpointBarHandle } from './encounter/BreakpointBar';
+import { CatchTray } from './encounter/CatchTray';
 import { formatGrowth, growthNotice } from './encounter/battle-log';
 import { canSwitch, fieldTags, hpViewOf, statusTags, type HpView } from './encounter/battle-view';
 import { playBattleEvents } from './encounter/play-events';
@@ -93,7 +92,7 @@ export interface EncounterPageProps {
   location: LocationId;
 }
 
-/** 页面内的小状态机：就绪、瞄准、演出中。战斗里 ready 是选技能，aiming 是捕捉时机条。 */
+/** 页面内的小状态机：就绪、瞄准、演出中。直接捕捉的 ready 是托盘；战斗里 ready 是选技能（或托盘），aiming 是打断点条。 */
 type Phase = 'ready' | 'aiming' | 'animating';
 
 /** 弹窗里是遭遇（直接捕捉、离开）还是战斗。 */
@@ -110,10 +109,12 @@ interface ResultLine {
   text: string;
 }
 
-/** 停笔没中的原因和用的捕获块（E3 3.2）：决定结果文字。code 是捕获块的代码写法。 */
+/** 打断点没抓到的原因和用的捕获块（E3 3.2）：决定结果文字。code 是捕获块的代码写法。 */
 interface StrikeNote {
   result: CatchResult;
   code: string;
+  /** 用的哪个捕获块（演出按它播）。 */
+  block: CatchBlockId;
 }
 
 /** 直接捕捉（不进战斗）按满血算判定区（E24）：基础宽度 × 满血时的体力系数。 */
@@ -121,12 +122,12 @@ function directAim(params: CaptureParams): AimState {
   return { params, zone: rollZone(params.zoneWidth * captureZoneFactor(1), rng) };
 }
 
-/** 面板的默认选中：刚好够用的那一级；稀有度不知道（空指针没抓到过）时是万能捕获块（E3 3.1）。 */
+/** 托盘的默认选中：刚好够用的那一级；稀有度不知道（空指针没抓到过）时是万能捕获块（E3 3.1）。 */
 function defaultBlockIdOf(rarity: RarityId | null): CatchBlockId {
   return rarity === null ? 'catch-all' : defaultBlock(rarity).id;
 }
 
-/** 没抓到的结果文字（E3 3.2）：没接住沿用原文字；挣脱了；接不住（等级不够，按住直接失败）。 */
+/** 没抓到的结果文字：断错行（U3）；挣脱了；接不住（等级不够，按住直接失败）。 */
 function missText(note: StrikeNote, name: string, attemptsLeft: number): string {
   switch (note.result) {
     case 'broke-free':
@@ -134,7 +135,7 @@ function missText(note: StrikeNote, name: string, attemptsLeft: number): string 
     case 'too-small':
       return `接不住：它比 ${note.code} 的范围更大`;
     default:
-      return `捕捉失败，还剩 ${attemptsLeft} 次机会`;
+      return `断错行了，还剩 ${attemptsLeft} 次机会`;
   }
 }
 
@@ -144,7 +145,7 @@ const BACK_DELAY_MS = 1200;
 const BATTLE_LOG_LINES = 6;
 
 /**
- * 遭遇弹窗（样张 2）：盖在楼层上面的宽弹窗，里面是画面、工牌、直尺时机条、操作按钮和日志行。
+ * 遭遇弹窗（样张 2）：盖在楼层上面的宽弹窗，里面是画面、工牌、捕获块托盘 / 打断点条（U3）、操作按钮和日志行。
  * 「×」、点遮罩、窄屏的 Esc 和「离开」都走 requestLeave（电脑端 Esc 是老板键）；关掉弹窗时 Phaser 画布随页面一起卸载。
  * 进入页面时取一份遭遇，失败后跟着 store 换成最新的（剩余次数、判定参数都用新的）；
  * 演出期间 store 里的遭遇已经结束时，仍保留最后一次的值显示。
@@ -186,9 +187,7 @@ export function EncounterPage({ location }: EncounterPageProps) {
   const [battleLog, setBattleLog] = useState<string[]>([]);
   const [fleeOpen, setFleeOpen] = useState(false);
   const [switchOpen, setSwitchOpen] = useState(false);
-  /** 捕获块面板（E3 3.1）：是否打开；面板里正在选的；同一个遭遇里最后一次「开始捕捉」选的（下次打开记住它）。 */
-  const [pickerOpen, setPickerOpen] = useState(false);
-  const [draftBlock, setDraftBlock] = useState<CatchBlockId>('typo');
+  /** 托盘里选的捕获块（U3）：同一个遭遇里记住，换了遭遇就回到默认。 */
   const [blockPick, setBlockPick] = useState<{ encounterId: string; block: CatchBlockId } | null>(
     null,
   );
@@ -197,11 +196,17 @@ export function EncounterPage({ location }: EncounterPageProps) {
     encounter !== null && blockPick !== null && blockPick.encounterId === encounter.id
       ? blockPick.block
       : null;
-  /** 面板显示用的稀有度：空指针还没抓到过时为 null，面板不暴露真实稀有度（E3 3.1）。 */
+  /** 托盘显示用的稀有度：空指针还没抓到过时为 null，托盘不暴露真实稀有度（E3 3.1）。 */
   const shownRarity: RarityId | null =
     encounter === null || displayInfo(encounter, caughtIds).unknown
       ? null
       : findCreature(encounter.creatureId).rarity;
+  /** 现在选中的捕获块：选过的，或者刚好够用的那一级。 */
+  const chosenBlock: CatchBlockId = remembered ?? defaultBlockIdOf(shownRarity);
+  /** 战斗里点了「捕捉」、托盘开着（U3 A3.4）。 */
+  const [battleTray, setBattleTray] = useState(false);
+  /** 打完断点后断点行的标记：命中闪黄。回到就绪时清掉。 */
+  const [mark, setMark] = useState<'hit' | 'miss' | null>(null);
   /** 这场战斗里进化的个体，依次弹进化窗口；全部关掉后回楼层。 */
   const [evolutions, setEvolutions] = useState<GrowthReport[]>([]);
   /** 剩余次数只保留一份：永远取最新一次读到的遭遇。 */
@@ -226,6 +231,7 @@ export function EncounterPage({ location }: EncounterPageProps) {
   const coopId = coopHere?.id ?? null;
   const coopStatus = coopHere?.status ?? null;
   const coopName = encounter === null ? '' : findCreature(encounter.creatureId).name;
+  const coopCreatureId = encounter === null ? null : encounter.creatureId;
   /** 60 秒（coopConfig.windowMs）的秒数，界面文字用。 */
   const coopSeconds = Math.round(coopConfig.windowMs / 1000);
 
@@ -243,7 +249,7 @@ export function EncounterPage({ location }: EncounterPageProps) {
   const stageKeyRef = useRef<string | null>(null);
 
   const sceneRef = useRef<EncounterScene | null>(null);
-  const rulerRef = useRef<RulerHandle>(null);
+  const barRef = useRef<BreakpointBarHandle>(null);
   const phaseRef = useRef<Phase>('ready');
   /** 页面是否还挂着：演出是异步的，回来时可能已经离开了。 */
   const aliveRef = useRef(true);
@@ -310,11 +316,13 @@ export function EncounterPage({ location }: EncounterPageProps) {
 
   /** 协作捕捉成功（C6，4.2）：交付单已经由同步引擎应用（遭遇结束），照普通抓到的流程演出，然后回楼层。 */
   const celebrateCoop = useCallback(
-    async (name: string) => {
+    async (name: string, creatureId: string) => {
       const scene = sceneRef.current;
       if (scene) {
         try {
-          await scene.playCapture(true, name);
+          // 协作捕捉没有选块：按这只精灵刚好够用的那一级播（U3 B1）
+          const block = defaultBlock(findCreature(creatureId).rarity).id;
+          await scene.playCapture({ block, result: 'caught', name });
         } catch {
           // 演出出错不影响结果，继续收尾
         }
@@ -355,12 +363,15 @@ export function EncounterPage({ location }: EncounterPageProps) {
     }
     // TODO(规则待定): 文档写的是「等交付单应用后再演出」。这里一看到 done 就演出；交付单和 done 是同一个事务写的，
     // 同一轮轮询里紧接着就应用了（遭遇随之结束），演出开始时实际已经差不多同时。
-    void celebrateCoop(coopName);
-  }, [coopId, coopStatus, coopName, coopSeconds, celebrateCoop, toast]);
+    if (coopCreatureId !== null) {
+      void celebrateCoop(coopName, coopCreatureId);
+    }
+  }, [coopId, coopStatus, coopName, coopCreatureId, coopSeconds, celebrateCoop, toast]);
 
   /** 回到 ready：用最新一次遭遇重取捕捉参数，并生成新的显示判定区。 */
   const beginReady = useCallback((latest: Encounter) => {
     setAim(directAim(captureParams(latest, gameStore.getState().now)));
+    setMark(null);
     setPhase('ready');
   }, []);
 
@@ -406,7 +417,7 @@ export function EncounterPage({ location }: EncounterPageProps) {
       const scene = sceneRef.current;
       if (scene) {
         try {
-          await scene.playCapture(outcome === 'caught', name);
+          await scene.playCapture({ block: note.block, result: note.result, name });
         } catch {
           // 演出出错不影响结果，继续收尾
         }
@@ -499,7 +510,7 @@ export function EncounterPage({ location }: EncounterPageProps) {
       }
       setPhase('animating');
       resolvingRef.current = true;
-      const block = findCatchBlock(remembered ?? defaultBlockIdOf(shownRarity));
+      const block = findCatchBlock(chosenBlock);
       const result = judgeCatch(
         {
           zoneHit: judge(pos, hitZone(aim.zone, encounter)),
@@ -511,39 +522,45 @@ export function EncounterPage({ location }: EncounterPageProps) {
         },
         rng,
       );
+      setMark(result === 'zone-miss' ? 'miss' : 'hit');
       const outcome = attempt(location, result === 'caught');
       // 失败时 store 里的遭遇换了（剩余次数减一），页面跟着换
       const latest = gameStore.getState().save.world.locations[location].encounter;
       if (outcome === 'miss' && latest !== null) {
         setEncounter(latest);
       }
-      void playOutcome(outcome, encounter, { result, code: block.code });
+      void playOutcome(outcome, encounter, { result, code: block.code, block: block.id });
     },
-    [aim, attempt, encounter, forceHold, location, playOutcome, remembered, shownRarity],
+    [aim, attempt, chosenBlock, encounter, forceHold, location, playOutcome],
   );
 
-  /** 打开捕获块面板：预先选中这个遭遇里上次选的，没有就选刚好够用的（E3 3.1）。 */
-  const openPicker = () => {
-    setDraftBlock(remembered ?? defaultBlockIdOf(shownRarity));
-    setPickerOpen(true);
+  /** 托盘里换捕获块：记在这个遭遇上（U3）。 */
+  const chooseBlock = (block: CatchBlockId) => {
+    if (encounter === null) {
+      return;
+    }
+    setBlockPick({ encounterId: encounter.id, block });
   };
 
+  /** 主按钮：就绪时「捕捉」直接开始打断点（U3，不再弹窗）；瞄准时「打断点」。 */
   const handlePrimary = () => {
     if (encounter !== null && isHidden(encounter)) {
       return;
     }
     if (phase === 'ready') {
-      // 同一个遭遇里已经选过捕获块（没抓到、回到这里）：直接进时机条，不用再选（E3 3.2）
-      // TODO(规则待定): 3.2 写的是「直接回到时机条」。这里理解为没抓到后回到就绪状态，再点「捕捉」直接开始，不经过面板；文档没写要不要自动开始。
-      if (remembered === null) {
-        openPicker();
-      } else {
-        setPhase('aiming');
-      }
+      setMark(null);
+      setPhase('aiming');
       return;
     }
     if (phase === 'aiming') {
-      rulerRef.current?.stop();
+      barRef.current?.stop();
+    }
+  };
+
+  /** 瞄准时「取消」：回到托盘，不扣次数。 */
+  const cancelAim = () => {
+    if (phaseRef.current === 'aiming' && !busyRef.current) {
+      setPhase('ready');
     }
   };
 
@@ -725,59 +742,49 @@ export function EncounterPage({ location }: EncounterPageProps) {
     })();
   };
 
-  /** 战斗里「捕捉」：先弹捕获块面板（E3 3.3）。「开始捕捉」之后才按野生方当前体力算判定区（captureZoneWidth）。 */
+  /** 战斗里「捕捉」：打开托盘（U3 A3.4），不占回合。 */
   const startBattleCapture = () => {
     if (battleRef.current === null || busyRef.current || phase !== 'ready') {
       return;
     }
-    openPicker();
+    setBattleTray(true);
   };
 
-  /** 面板里「开始捕捉」：记住选的捕获块，进入时机条。战斗里判定区按野生方当前体力算。 */
-  const startCapture = () => {
-    setPickerOpen(false);
-    setBlockPick({ encounterId: encounter.id, block: draftBlock });
+  /** 托盘里「捕捉」：按野生方当前体力算判定区（captureZoneWidth），开始打断点。 */
+  const aimInBattle = () => {
     const current = battleRef.current;
-    if (mode === 'battle' && current !== null) {
-      const params = captureParams(encounter, gameStore.getState().now);
-      setAim({ params, zone: rollZone(captureZoneWidth(params.zoneWidth, current), rng) });
+    if (current === null || busyRef.current || phase !== 'ready') {
+      return;
     }
+    const params = captureParams(encounter, gameStore.getState().now);
+    setAim({ params, zone: rollZone(captureZoneWidth(params.zoneWidth, current), rng) });
+    setMark(null);
     setPhase('aiming');
   };
 
-  /** 面板的「返回」、「×」、Esc、点遮罩：关掉面板，不进时机条，不占回合。 */
-  const backFromPicker = () => {
-    setPickerOpen(false);
-  };
-
-  /** 时机条上的「换一个」：停下指针，回到面板重新选（没有尝试，不扣次数）。 */
-  const changeBlock = () => {
-    if (busyRef.current || phase === 'animating') {
-      return;
-    }
-    if (phase === 'aiming') {
-      setPhase('ready');
-    }
-    openPicker();
-  };
-
-  /** 战斗里「返回」：回到技能按钮，不占回合。 */
+  /** 托盘的「返回」：回到技能按钮，不占回合。 */
   const backFromCapture = () => {
     if (busyRef.current) {
       return;
     }
+    setBattleTray(false);
     setPhase('ready');
   };
 
-  /** 战斗里停笔：判定（区域经 hitZone 放到实际判定区），交给 store 结算尝试，再把捕捉交给引擎。 */
+  /** 战斗里打断点：判定（区域经 hitZone 放到实际判定区），交给 store 结算尝试，再把捕捉交给引擎。 */
   const stopInBattle = (pos: number) => {
     const current = battleRef.current;
-    if (phaseRef.current !== 'aiming' || busyRef.current || current === null || isHidden(encounter)) {
+    if (
+      phaseRef.current !== 'aiming' ||
+      busyRef.current ||
+      current === null ||
+      isHidden(encounter)
+    ) {
       return;
     }
     busyStart();
     resolvingRef.current = true;
-    const block = findCatchBlock(remembered ?? defaultBlockIdOf(shownRarity));
+    const block = findCatchBlock(chosenBlock);
     const wild = current.wild;
     const result = judgeCatch(
       {
@@ -791,6 +798,9 @@ export function EncounterPage({ location }: EncounterPageProps) {
       rng,
     );
     const hit = result === 'caught';
+    setMark(result === 'zone-miss' ? 'miss' : 'hit');
+    // 这一回合结束后回到技能按钮
+    setBattleTray(false);
     // 引擎先结算（替补上场、捕捉机会都在它里面定），store 再照结果更新遭遇（B8）。接住了没按住的写「挣脱了」（E23）
     // TODO(规则待定): 战斗里接不住（只有空指针没抓到过时会遇到）也写「挣脱了」；文档 3.3 只写了挣脱。
     const brokeFree = result === 'broke-free' || result === 'too-small';
@@ -798,7 +808,7 @@ export function EncounterPage({ location }: EncounterPageProps) {
     battleCapture(location, hit, state);
     // 战斗还没结束（没抓到，或竞态双子的替补接着上场）时遭遇还在，不算「已经结束」
     resolvingRef.current = state.result !== null;
-    void playEvents(current, state, events, block.code);
+    void playEvents(current, state, events, block);
   };
 
   /** 玩家在战斗里选了一个行动：引擎结算，然后播放返回的事件。 */
@@ -857,15 +867,16 @@ export function EncounterPage({ location }: EncounterPageProps) {
     before: BattleState,
     next: BattleState,
     events: BattleEvent[],
-    /** 这次捕捉用的捕获块代码写法（挣脱的日志行用）；没有捕捉时不传。 */
-    captureBlock?: string,
+    /** 这次捕捉用的捕获块（挣脱的日志行、捕捉演出用）；没有捕捉时不传。 */
+    captureBlock?: CatchBlockDef,
   ): Promise<void> => {
     /** 这一回合里野生方在场的那只：替补上场（wild-switch）之后就是替补，名字和立绘都按它。 */
     let wildNow: Fighter = before.wild;
     const outcome = await playBattleEvents(hpViewOf(before), events, {
       alive: () => aliveRef.current,
       perform: (run) => perform(run),
-      captureBlock,
+      captureBlock: captureBlock?.code,
+      captureBlockId: captureBlock?.id,
       player: (index) => {
         const member = next.player[index];
         return {
@@ -984,7 +995,8 @@ export function EncounterPage({ location }: EncounterPageProps) {
           .save.collection.some((item) => item.uid === evolving.uid && item.shiny);
   const evolvingStage: StageId = evolving === undefined ? 'alpha' : stageOf(evolving.uid);
 
-  const activeSkills = activeFighter === null ? [] : activeFighter.skills.map((id) => findSkill(id));
+  const activeSkills =
+    activeFighter === null ? [] : activeFighter.skills.map((id) => findSkill(id));
   const switchMembers: SwitchMember[] =
     view === null
       ? []
@@ -999,32 +1011,34 @@ export function EncounterPage({ location }: EncounterPageProps) {
           selectable: index !== view.hp.active && view.hp.player[index] > 0,
         }));
 
-  const ruler = (
-    <>
-      <Ruler
-        ref={rulerRef}
-        zone={aim.zone}
-        color={familyColor[creature.family]}
-        oneWayMs={aim.params.oneWayMs}
-        running={phase === 'aiming'}
-        onStop={view === null ? stop : stopInBattle}
-        attemptsLeft={attemptsLeft}
-        attemptsTotal={spawnConfig.attempts}
-        disabled={
-          phase === 'animating' || leaveOpen || fleeOpen || switchOpen || pickerOpen || hidden
-        }
-      />
-      <div className={styles.blockLine}>
-        <span>捕获块</span>
-        <code className={styles.blockCode}>
-          {findCatchBlock(remembered ?? defaultBlockIdOf(shownRarity)).code}
-        </code>
-        {/* TODO(规则待定): 文档 3.3 战斗里只写了「返回」，这里战斗的时机条也给了「换一个」，待负责人确认。 */}
-        <Button size="sm" disabled={phase === 'animating' || hidden} onClick={changeBlock}>
-          换一个
-        </Button>
-      </div>
-    </>
+  /** 打断点条（U3）：直接捕捉和战斗共用；判定区按 aim（战斗里按野生方当前体力算过）。 */
+  const bar = (
+    <BreakpointBar
+      ref={barRef}
+      zone={aim.zone}
+      family={creature.family}
+      oneWayMs={aim.params.oneWayMs}
+      running={phase === 'aiming'}
+      onStop={view === null ? stop : stopInBattle}
+      attemptsLeft={attemptsLeft}
+      attemptsTotal={spawnConfig.attempts}
+      mark={mark}
+      disabled={phase === 'animating' || leaveOpen || fleeOpen || switchOpen || hidden}
+    />
+  );
+
+  /** 捕获块托盘（U3）：战斗里按野生方当前体力和状态算按住概率，直接捕捉按满血。 */
+  const tray = (
+    <CatchTray
+      rarity={shownRarity}
+      hpRatio={view === null ? 1 : view.state.wild.hp / view.state.wild.stats.hp}
+      hasStatus={view !== null && view.state.wild.statuses.length > 0}
+      value={chosenBlock}
+      onChange={chooseBlock}
+      attemptsLeft={attemptsLeft}
+      attemptsTotal={spawnConfig.attempts}
+      disabled={phase === 'animating' || hidden}
+    />
   );
 
   return (
@@ -1046,7 +1060,9 @@ export function EncounterPage({ location }: EncounterPageProps) {
             hp={view === null ? undefined : { hp: view.hp.wild, max: view.state.wild.stats.hp }}
             family={view === null ? undefined : view.state.wild.family}
             statusTags={
-              view === null ? undefined : [...statusTags(view.state.wild.statuses), ...fieldTags(view.state.field)]
+              view === null
+                ? undefined
+                : [...statusTags(view.state.wild.statuses), ...fieldTags(view.state.field)]
             }
           />
           {view !== null && activeFighter !== null && (
@@ -1062,20 +1078,25 @@ export function EncounterPage({ location }: EncounterPageProps) {
         </div>
 
         {view !== null ? (
-          <BattleControls
-            aiming={phase === 'aiming'}
-            busy={phase === 'animating'}
-            skills={activeSkills}
-            canSwitch={canSwitch(view.state)}
-            banned={bannedSkill(view.state, 'player')}
-            ruler={ruler}
-            onSkill={(skill) => act({ kind: 'skill', skill })}
-            onSwitch={openSwitch}
-            onCapture={startBattleCapture}
-            onFlee={requestLeave}
-            onStop={() => rulerRef.current?.stop()}
-            onBack={backFromCapture}
-          />
+          <div className={styles.battleWrap}>
+            <BattleControls
+              capture={phase === 'aiming' ? 'aiming' : battleTray ? 'tray' : null}
+              busy={phase === 'animating'}
+              skills={activeSkills}
+              canSwitch={canSwitch(view.state)}
+              banned={bannedSkill(view.state, 'player')}
+              tray={tray}
+              bar={bar}
+              onSkill={(skill) => act({ kind: 'skill', skill })}
+              onSwitch={openSwitch}
+              onCapture={startBattleCapture}
+              onFlee={requestLeave}
+              onAim={aimInBattle}
+              onBack={backFromCapture}
+              onStop={() => barRef.current?.stop()}
+              onCancel={cancelAim}
+            />
+          </div>
         ) : isCoop ? (
           <div className={styles.coopCtrl}>
             <div className={styles.acts}>
@@ -1086,7 +1107,8 @@ export function EncounterPage({ location }: EncounterPageProps) {
               >
                 {coopHere !== null && coopWaiting ? (
                   <>
-                    等同事来帮忙…还剩 <Countdown key={coopHere.id} fromMs={coopHere.expiresInMs} /> 秒
+                    等同事来帮忙…还剩 <Countdown key={coopHere.id} fromMs={coopHere.expiresInMs} />{' '}
+                    秒
                   </>
                 ) : (
                   '喊同事一起抓'
@@ -1099,33 +1121,41 @@ export function EncounterPage({ location }: EncounterPageProps) {
           </div>
         ) : (
           <div className={styles.ctrl}>
-            <div>{ruler}</div>
+            <div className={styles.capture}>{phase === 'ready' ? tray : bar}</div>
             <div className={styles.acts}>
-              <Button
-                variant="primary"
-                disabled={phase === 'animating' || hidden}
-                onClick={handlePrimary}
-              >
-                {phase === 'aiming' ? '停笔' : '捕捉'}
-              </Button>
-              <Button
-                disabled={phase === 'animating' || hidden || teamSize === 0}
-                onClick={startBattleAction}
-              >
-                战斗
-              </Button>
-              <Button disabled={phase === 'animating'} onClick={requestLeave}>
-                离开
-              </Button>
+              {phase === 'ready' ? (
+                <>
+                  <Button variant="primary" disabled={hidden} onClick={handlePrimary}>
+                    捕捉
+                  </Button>
+                  <Button disabled={hidden || teamSize === 0} onClick={startBattleAction}>
+                    战斗
+                  </Button>
+                  <Button onClick={requestLeave}>离开</Button>
+                </>
+              ) : (
+                <>
+                  <Button
+                    variant="primary"
+                    disabled={phase === 'animating' || hidden}
+                    onClick={handlePrimary}
+                  >
+                    打断点
+                  </Button>
+                  <Button disabled={phase === 'animating'} onClick={cancelAim}>
+                    取消
+                  </Button>
+                </>
+              )}
             </div>
           </div>
         )}
 
         <div className={cx(styles.log, view !== null && styles.battleLog)}>
           {view !== null ? (
-            battleLog.slice(-BATTLE_LOG_LINES).map((line, index) => (
-              <div key={index}>&gt; {line}</div>
-            ))
+            battleLog
+              .slice(-BATTLE_LOG_LINES)
+              .map((line, index) => <div key={index}>&gt; {line}</div>)
           ) : (
             <>
               {hidden ? (
@@ -1133,11 +1163,7 @@ export function EncounterPage({ location }: EncounterPageProps) {
               ) : (
                 <div>&gt; 一只野生的 {name} 出现了</div>
               )}
-              {isCoop && (
-                <div>
-                  &gt; 它们互相咬着尾巴，一个人解不开
-                </div>
-              )}
+              {isCoop && <div>&gt; 它们互相咬着尾巴，一个人解不开</div>}
               {results.map((line, index) => (
                 <div key={index}>
                   &gt;{' '}
@@ -1186,16 +1212,6 @@ export function EncounterPage({ location }: EncounterPageProps) {
         <p>逃跑后这次遭遇就结束了，{place}会重新开始刷新倒计时。</p>
       </Modal>
 
-      <CatchBlockPicker
-        open={pickerOpen}
-        rarity={shownRarity}
-        hpRatio={view === null ? 1 : view.state.wild.hp / view.state.wild.stats.hp}
-        hasStatus={view !== null && view.state.wild.statuses.length > 0}
-        value={draftBlock}
-        onChange={setDraftBlock}
-        onStart={startCapture}
-        onBack={backFromPicker}
-      />
       <SwitchDialog
         open={switchOpen}
         members={switchMembers}

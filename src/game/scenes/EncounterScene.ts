@@ -1,12 +1,16 @@
 import Phaser from 'phaser';
+import type { CatchResult } from '../../core/catch-block';
 import { createRng } from '../../core/rng';
 import { findCreature, findCreatureBySpecial } from '../../core/spawn';
 import { localParts } from '../../core/time';
+import { catchBlocks, type CatchBlockId } from '../../data/catch-blocks';
 import { locations } from '../../data/locations';
 import { sizeScale } from '../../data/sizes';
 import { fxConfig, fxOf, fxTextureNames, type FxStep } from '../../data/skill-fx';
 import type { FamilyId, LocationId, StageId } from '../../data/types';
 import { gameClock } from '../../state/game-store';
+import { preloadCatchBlocks, type CaptureHost } from '../capture/kit';
+import { playCaptureShow } from '../capture/show';
 import { ParticleBudget } from '../fx/budget';
 import { freezeFrame, type FxAnchor, type FxContext } from '../fx/context';
 import { FrameRateGovernor } from '../fx/fps';
@@ -65,27 +69,15 @@ const IDLE_SCALE_MAX = 1.03;
 const CREATURE_HEIGHT_RATIO = 0.5;
 const CREATURE_X_RATIO = 0.72;
 const CREATURE_Y_RATIO = 0.36;
-// 03 文档 3.3：捕捉演出的各个时间参数
+// 03 文档 3.3：入场、公章落下的时间；捕捉演出本身的时长在 src/game/capture/plan.ts（U3）
 const ENTRANCE_MS = 400;
-const BRACKET_FLY_MS = 400;
-const BRACKET_OPEN_MS = 200;
-const SHAKE_COUNT = 3;
-const SHAKE_HALF_MS = 250;
-/** 晃动时括号左右移动的幅度。 */
-const SHAKE_AMPLITUDE = 16;
 const SEAL_LAND_MS = 150;
 const PARTICLE_COUNT = 30;
-/** 括号里那行代码左右滚动的幅度，和括号合拢后的缝宽一起决定布局。 */
-const CODE_TRAVEL = 18;
-/** 代码和括号内边之间至少留的余量。 */
-const CODE_MARGIN = 8;
 // 闪光：色相转 150°（与样张 .shiny 的 hue-rotate(150deg) 一致）
 const SHINY_HUE_DEG = 150;
 // 天台白天的时段：06:00–18:00（M2 任务说明）
 const DAY_START_MINUTES = 6 * 60;
 const DAY_END_MINUTES = 18 * 60;
-/** 括号里滚过的代码行。 */
-const CODE_LINES = ['catch (e) {', 'e.retry();', 'return e;', 'throw e;', 'e.stack;', '// retry'];
 /** 滴答姆阶段变化 / 变身时，显示尺寸缓动的时长（M4 任务说明）。 */
 const DISPLAY_SCALE_MS = 300;
 /** 空指针的虚线圆：虚线一段一段画，段数越多线越密。 */
@@ -214,6 +206,11 @@ export class EncounterScene extends Phaser.Scene {
     for (const name of fxTextureNames) {
       this.load.image(`fx-${name}`, `/assets/fx/${name}.webp`);
     }
+    // 捕获块图标（U3）：捕捉演出里扔出去的就是它
+    preloadCatchBlocks(
+      this,
+      catchBlocks.map((block) => block.id),
+    );
 
     if (data.unknown) {
       return;
@@ -529,259 +526,85 @@ export class EncounterScene extends Phaser.Scene {
   }
 
   /**
-   * 播放捕捉演出，结束后 resolve。
-   * success 为 true 时盖章，false 时括号碎裂、精灵跳回原位。
+   * 播放捕捉演出（U3 B），结束后 resolve。演出的骨架和五个捕获块各自的手感在 src/game/capture/ 里；
+   * 这里只提供精灵本身的缩小、弹回、躲闪和公章。
    */
-  async playCapture(success: boolean, name: string): Promise<void> {
+  async playCapture(options: {
+    block: CatchBlockId;
+    result: CatchResult;
+    name: string;
+  }): Promise<void> {
     if (this.capturing) {
       return;
     }
     this.capturing = true;
     try {
-      await this.animating(() => (success ? this.playSuccess(name) : this.playFailure()));
+      await this.animating(() =>
+        playCaptureShow(this.captureHost(), { ...options, reducedMotion: prefersReducedMotion() }),
+      );
     } finally {
       this.capturing = false;
     }
   }
 
-  /** 成功：括号定住、盖章、粒子。 */
-  private async playSuccess(name: string): Promise<void> {
-    const width = this.scale.width;
-    const height = this.scale.height;
-    const centerX = width / 2;
-    const centerY = height / 2;
+  /** 捕捉演出用到的场景能力。 */
+  private captureHost(): CaptureHost {
+    return {
+      scene: this,
+      look: this.look,
+      budget: this.particles,
+      home: { x: this.creatureHome.x, y: this.creatureHome.y },
+      size: this.creatureSize,
+      stopIdle: () => this.stopWildIdle(),
+      startIdle: () => this.startIdle(),
+      shrinkCreature: (ms) => this.shrinkCreature(ms),
+      restoreCreature: (still) => this.restoreCreature(still),
+      fadeCreature: (alpha, ms) => this.fadeCreature(alpha, ms),
+      dodgeCreature: (ms) => this.dodgeCreature(ms),
+      stampSeal: (name, scale, still) => this.stampSeal(name, scale, still),
+    };
+  }
 
-    await this.bringBracketsIn();
+  /** 停掉野生精灵的待机浮动，摆回原位。 */
+  private stopWildIdle(): void {
+    this.idleTween?.stop();
+    this.idleTween = null;
+    this.creature
+      ?.setPosition(this.creatureHome.x, this.creatureHome.y)
+      .setScale(this.creatureBaseScale)
+      .setAlpha(1);
+  }
 
-    // 盖章和 caught 文字一起出现，落章后震一下
+  /** 抓到：公章和 caught 文字一起出现，落章后震一下、从精灵位置迸出粒子。still：减少动态时直接出现。 */
+  private async stampSeal(name: string, scale: number, still: boolean): Promise<void> {
+    const centerX = this.scale.width / 2;
+    const centerY = this.scale.height / 2;
     const seal = this.buildSeal(centerX, centerY);
+    if (still) {
+      seal.setScale(scale);
+      await this.flyCaughtText(name);
+      await this.wait(400);
+      return;
+    }
+    seal.setScale(1.6 * scale);
     await Promise.all([
       this.tweenAsync({
         targets: seal,
-        scaleX: 1,
-        scaleY: 1,
+        scaleX: scale,
+        scaleY: scale,
         duration: SEAL_LAND_MS,
         ease: 'Cubic.easeOut',
       }),
       this.flyCaughtText(name),
     ]);
     this.cameras.main.shake(120, 0.004);
-    // 从括号（精灵所在位置）向外迸出，层级压在公章下面
     this.burstParticles(this.creatureHome.x, this.creatureHome.y, this.creatureColor());
     // 让章和粒子停一下再结束，页面随后弹 Toast
     await this.wait(450);
   }
 
-  /** 失败：括号碎裂、弹出 Uncaught Exception、精灵跳回原位。 */
-  private async playFailure(): Promise<void> {
-    const width = this.scale.width;
-    const height = this.scale.height;
-    const centerX = width / 2;
-    const centerY = height / 2;
-
-    const brackets = await this.bringBracketsIn();
-    this.breakBrackets(brackets.left, brackets.right);
-
-    const failure = this.add
-      .text(centerX, centerY, 'Uncaught Exception', {
-        fontFamily: theme['--font-num'],
-        fontSize: theme['--fs-26'],
-        color: theme['--c-seal'],
-        fontStyle: 'bold',
-      })
-      .setOrigin(0.5)
-      .setDepth(40)
-      .setAlpha(0)
-      .setScale(0.7);
-
-    await Promise.all([
-      (async () => {
-        await this.tweenAsync({
-          targets: failure,
-          alpha: 1,
-          scaleX: 1,
-          scaleY: 1,
-          duration: 120,
-          ease: 'Back.easeOut',
-        });
-        await this.wait(480);
-        await this.tweenAsync({ targets: failure, alpha: 0, duration: 150 });
-        failure.destroy();
-      })(),
-      this.restoreCreature(),
-    ]);
-
-    this.startIdle();
-  }
-
-  /**
-   * 括号入场：从左下沿抛物线飞到精灵处（400ms），再张开框住精灵（200ms），
-   * 同时精灵缩小变亮淡出。晃动 3 次，每次 500ms，每晃一次滚过一行代码。
-   */
-  private async bringBracketsIn(): Promise<{
-    left: Phaser.GameObjects.Text;
-    right: Phaser.GameObjects.Text;
-  }> {
-    const width = this.scale.width;
-    const height = this.scale.height;
-    const centerX = this.creatureHome.x;
-    const centerY = this.creatureHome.y;
-
-    this.idleTween?.stop();
-    this.idleTween = null;
-    if (this.creature) {
-      this.creature
-        .setPosition(this.creatureHome.x, this.creatureHome.y)
-        .setScale(this.creatureBaseScale)
-        .setAlpha(1);
-    }
-
-    const style = {
-      fontFamily: theme['--font-num'],
-      fontSize: theme['--fs-120'],
-      color: theme['--c-ink'],
-      fontStyle: 'bold',
-    };
-    const left = this.add.text(0, 0, '{', style).setOrigin(0.5).setDepth(20);
-    const right = this.add.text(0, 0, '}', style).setOrigin(0.5).setDepth(20);
-
-    // 缝宽按最长的一行代码算，保证代码完整落在两个括号之间；
-    // 张开的幅度必须比合拢大，否则「合拢」会变成往外撑
-    const codeStyle = {
-      fontFamily: theme['--font-num'],
-      fontSize: theme['--fs-18'],
-      color: theme['--c-ink'],
-    };
-    const codeWidth = this.measureLongestCodeLine(codeStyle);
-    const closedOffset = Math.max(
-      left.width / 2 + CODE_MARGIN + SHAKE_AMPLITUDE + CODE_TRAVEL + codeWidth / 2,
-      this.creatureSize * 0.3,
-      54,
-    );
-    const openOffset = Math.max(
-      this.creatureSize * 0.45,
-      closedOffset + Math.max(this.creatureSize * 0.15, 28),
-    );
-
-    const startX = width * 0.14;
-    const startY = height * 0.86;
-    left.setPosition(startX - 26, startY);
-    right.setPosition(startX + 26, startY);
-
-    // 1. 抛物线飞到精灵处
-    const leftFrom = { x: left.x, y: left.y };
-    const rightFrom = { x: right.x, y: right.y };
-    const leftTo = { x: centerX - 30, y: centerY };
-    const rightTo = { x: centerX + 30, y: centerY };
-    const apexY = Math.min(startY, centerY) - 140;
-    const progress = { t: 0 };
-    await this.tweenAsync({
-      targets: progress,
-      t: 1,
-      duration: BRACKET_FLY_MS,
-      ease: 'Sine.easeOut',
-      onUpdate: () => {
-        const t = progress.t;
-        left.setPosition(
-          quadratic(leftFrom.x, (leftFrom.x + leftTo.x) / 2, leftTo.x, t),
-          quadratic(leftFrom.y, apexY, leftTo.y, t),
-        );
-        right.setPosition(
-          quadratic(rightFrom.x, (rightFrom.x + rightTo.x) / 2, rightTo.x, t),
-          quadratic(rightFrom.y, apexY, rightTo.y, t),
-        );
-      },
-    });
-
-    // 2. 括号张开框住精灵，精灵缩小变亮淡出
-    await Promise.all([
-      this.tweenAsync({
-        targets: left,
-        x: centerX - openOffset,
-        duration: BRACKET_OPEN_MS,
-        ease: 'Quad.easeOut',
-      }),
-      this.tweenAsync({
-        targets: right,
-        x: centerX + openOffset,
-        duration: BRACKET_OPEN_MS,
-        ease: 'Quad.easeOut',
-      }),
-      this.shrinkCreature(),
-    ]);
-
-    // 3. 合拢到能完整放下最长一行代码的宽度
-    await Promise.all([
-      this.tweenAsync({
-        targets: left,
-        x: centerX - closedOffset,
-        duration: 150,
-        ease: 'Quad.easeIn',
-      }),
-      this.tweenAsync({
-        targets: right,
-        x: centerX + closedOffset,
-        duration: 150,
-        ease: 'Quad.easeIn',
-      }),
-    ]);
-
-    // 4. 晃动 3 次，每次 500ms，每晃一次滚过一行代码
-    for (let i = 0; i < SHAKE_COUNT; i++) {
-      const direction = i % 2 === 0 ? -1 : 1;
-      const code = this.add
-        .text(centerX, centerY, CODE_LINES[i % CODE_LINES.length], codeStyle)
-        .setOrigin(0.5)
-        .setDepth(21)
-        .setAlpha(0);
-
-      await Promise.all([
-        this.tweenAsync({
-          targets: left,
-          x: centerX - closedOffset + direction * SHAKE_AMPLITUDE,
-          duration: SHAKE_HALF_MS,
-          yoyo: true,
-          ease: 'Sine.easeInOut',
-        }),
-        this.tweenAsync({
-          targets: right,
-          x: centerX + closedOffset + direction * SHAKE_AMPLITUDE,
-          duration: SHAKE_HALF_MS,
-          yoyo: true,
-          ease: 'Sine.easeInOut',
-        }),
-        this.rollCodeLine(code, centerX),
-      ]);
-      code.destroy();
-    }
-
-    return { left, right };
-  }
-
-  /** 量出最长一行代码的宽度，用来决定两个括号之间留多宽。 */
-  private measureLongestCodeLine(style: Phaser.Types.GameObjects.Text.TextStyle): number {
-    const longest = CODE_LINES.reduce((a, b) => (a.length >= b.length ? a : b));
-    const probe = this.add.text(0, 0, longest, style).setVisible(false);
-    const width = probe.width;
-    probe.destroy();
-    return width;
-  }
-
-  /** 括号中间滚过一行代码：从右往左滚一小段，淡入再淡出，始终落在括号之间。 */
-  private async rollCodeLine(code: Phaser.GameObjects.Text, centerX: number): Promise<void> {
-    code.setPosition(centerX + CODE_TRAVEL, code.y);
-    await this.tweenAsync({
-      targets: code,
-      alpha: 1,
-      x: centerX - CODE_TRAVEL,
-      duration: SHAKE_HALF_MS,
-      ease: 'Sine.easeInOut',
-    });
-    await this.tweenAsync({ targets: code, alpha: 0, duration: SHAKE_HALF_MS });
-  }
-
-  /** 精灵缩小到 0.3 倍、加白闪、淡出。 */
-  private async shrinkCreature(): Promise<void> {
+  /** 精灵缩小到 0.3 倍、加白闪、淡出（被吸进捕获块）。 */
+  private async shrinkCreature(ms: number): Promise<void> {
     const sprite = this.creature;
     if (!sprite) {
       return;
@@ -803,7 +626,7 @@ export class EncounterScene extends Phaser.Scene {
         scaleX: this.creatureBaseScale * 0.3,
         scaleY: this.creatureBaseScale * 0.3,
         alpha: 0,
-        duration: BRACKET_OPEN_MS,
+        duration: ms,
         ease: 'Quad.easeIn',
       }),
       this.tweenAsync({
@@ -817,10 +640,15 @@ export class EncounterScene extends Phaser.Scene {
     flash.destroy();
   }
 
-  /** 失败后精灵从 0.3 倍弹回原位。 */
-  private async restoreCreature(): Promise<void> {
+  /** 失败后精灵从 0.3 倍弹回原位。still：减少动态时原大小淡入。 */
+  private async restoreCreature(still: boolean): Promise<void> {
     const sprite = this.creature;
     if (!sprite) {
+      return;
+    }
+    if (still) {
+      sprite.setScale(this.creatureBaseScale).setPosition(this.creatureHome.x, this.creatureHome.y);
+      await this.tweenAsync({ targets: sprite, alpha: 1, duration: 250 });
       return;
     }
     sprite.setScale(this.creatureBaseScale * 0.3).setAlpha(0);
@@ -831,6 +659,36 @@ export class EncounterScene extends Phaser.Scene {
       alpha: 1,
       y: this.creatureHome.y,
       duration: 300,
+      ease: 'Back.easeOut',
+    });
+  }
+
+  /** 精灵淡到某个透明度（减少动态时代替缩小）。 */
+  private async fadeCreature(alpha: number, ms: number): Promise<void> {
+    if (!this.creature) {
+      return;
+    }
+    await this.tweenAsync({ targets: this.creature, alpha, duration: ms });
+  }
+
+  /** 断错行时精灵往旁边一闪躲开再回来。 */
+  private async dodgeCreature(ms: number): Promise<void> {
+    const sprite = this.creature;
+    if (!sprite) {
+      return;
+    }
+    await this.tweenAsync({
+      targets: sprite,
+      x: this.creatureHome.x - this.creatureSize * 0.18,
+      angle: -10,
+      duration: ms * 0.35,
+      ease: 'Quad.easeOut',
+    });
+    await this.tweenAsync({
+      targets: sprite,
+      x: this.creatureHome.x,
+      angle: 0,
+      duration: ms * 0.65,
       ease: 'Back.easeOut',
     });
   }
@@ -877,32 +735,6 @@ export class EncounterScene extends Phaser.Scene {
       .setDepth(40)
       .setAlpha(0);
     await this.tweenAsync({ targets: text, alpha: 1, duration: 150, ease: 'Quad.easeOut' });
-  }
-
-  /** 括号碎成几块向外飞散淡出。 */
-  private breakBrackets(left: Phaser.GameObjects.Text, right: Phaser.GameObjects.Text): void {
-    const color = toPhaserColor(theme['--c-ink']);
-    for (const [brace, direction] of [
-      [left, -1],
-      [right, 1],
-    ] as const) {
-      for (let i = 0; i < 3; i++) {
-        const shard = this.add
-          .rectangle(brace.x + (i - 1) * 12, brace.y + (i - 1) * 44, 12, 48, color, 1)
-          .setDepth(20);
-        this.tweens.add({
-          targets: shard,
-          x: shard.x + direction * (70 + i * 30),
-          y: shard.y + (i - 1) * 36,
-          angle: direction * (40 + i * 30),
-          alpha: 0,
-          duration: 400,
-          ease: 'Quad.easeOut',
-          onComplete: () => shard.destroy(),
-        });
-      }
-      brace.destroy();
-    }
   }
 
   /** 族群色的小方块粒子，向外飞散淡出。 */
@@ -1204,7 +1036,8 @@ export class EncounterScene extends Phaser.Scene {
     const creature = findCreature(player.creatureId);
     const key = await this.ensureTexture(player.creatureId, player.stage, player.shiny);
     const coneKey = player.stage === 'alpha' ? await this.ensureCone() : null;
-    const size = this.scale.height * CREATURE_HEIGHT_RATIO * sizeScale[creature.size] * PLAYER_SCALE;
+    const size =
+      this.scale.height * CREATURE_HEIGHT_RATIO * sizeScale[creature.size] * PLAYER_SCALE;
     this.playerHome.set(this.scale.width * PLAYER_X_RATIO, this.scale.height * PLAYER_Y_RATIO);
     this.playerSize = size;
     const sprite = this.add
@@ -1215,10 +1048,7 @@ export class EncounterScene extends Phaser.Scene {
     this.player = sprite;
     this.playerBaseScale = sprite.scaleX;
     if (coneKey !== null) {
-      const cone = this.add
-        .image(0, 0, coneKey)
-        .setOrigin(0.5, 1)
-        .setDepth(11);
+      const cone = this.add.image(0, 0, coneKey).setOrigin(0.5, 1).setDepth(11);
       this.playerCone = { sprite: cone, head: headOf(creature) };
       this.placePlayerCone();
     }
@@ -1381,7 +1211,12 @@ export class EncounterScene extends Phaser.Scene {
     }
     const angle = dir.x >= 0 ? KNOCK_DEG : -KNOCK_DEG;
     await this.tweenAsync({ targets: sprite, angle, duration: KNOCK_UP_MS, ease: 'Quad.easeOut' });
-    await this.tweenAsync({ targets: sprite, angle: 0, duration: KNOCK_BACK_MS, ease: 'Quad.easeIn' });
+    await this.tweenAsync({
+      targets: sprite,
+      angle: 0,
+      duration: KNOCK_BACK_MS,
+      ease: 'Quad.easeIn',
+    });
   }
 
   /** 回位：200ms，带轻微回弹。 */
@@ -1530,12 +1365,6 @@ function backgroundName(location: LocationId, now: number): string {
   return day ? def.background : def.nightBackground;
 }
 
-/** 二次贝塞尔曲线在 t 处的值。 */
-function quadratic(from: number, control: number, to: number, t: number): number {
-  const inverse = 1 - t;
-  return inverse * inverse * from + 2 * inverse * t * control + t * t * to;
-}
-
 function clamp255(value: number): number {
   return Math.max(0, Math.min(255, Math.round(value)));
 }
@@ -1578,4 +1407,12 @@ function dashes(steps: readonly FxStep[], family: FamilyId | 'common'): boolean 
     default:
       return false;
   }
+}
+
+/** 系统是否开了「减少动态效果」（U3 B4）。拿不到 matchMedia 时按没开。 */
+function prefersReducedMotion(): boolean {
+  return (
+    typeof window.matchMedia === 'function' &&
+    window.matchMedia('(prefers-reduced-motion: reduce)').matches
+  );
 }
