@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { Fragment, useState } from 'react';
 import { versionOf } from '../../core/individual';
 import type { Individual } from '../../core/save';
 import { findCreature } from '../../core/spawn';
@@ -6,7 +6,8 @@ import { levelCapOf } from '../../core/stage';
 import { expToNext, findSkill } from '../../core/stats';
 import { TEAM_SIZE } from '../../core/team';
 import { battleConfig } from '../../data/battle-config';
-import type { CreatureDef, SkillDef } from '../../data/types';
+import { families } from '../../data/families';
+import type { CreatureDef, FamilyId, SkillDef } from '../../data/types';
 import { useGame } from '../../state/game-store';
 import { Button } from '../components/Button';
 import { Clip } from '../components/Clip';
@@ -17,7 +18,14 @@ import { FamilyLabel } from '../components/FamilyLabel';
 import { StageStamp } from '../components/StageStamp';
 import { cx } from '../cx';
 import { skillMetaText } from '../skill-meta';
+import { FAMILY_IDS } from './dex/filters';
 import { LoadoutDialog } from './team/LoadoutDialog';
+import {
+  defaultStandbyFilter,
+  standbyCount,
+  standbyGroups,
+  type StandbyFilter,
+} from './team/standby';
 import styles from './TeamPage.module.css';
 
 /** 页签：出战队伍，或者防守队（C3，4.6）。 */
@@ -64,6 +72,7 @@ export function TeamPage() {
 
       {tab === 'team' ? (
         <Roster
+          key={tab}
           title="出战名单"
           collection={collection}
           list={team}
@@ -73,6 +82,7 @@ export function TeamPage() {
         />
       ) : (
         <Roster
+          key={tab}
           // TODO(规则待定): 文档 6 节写的标题是「防守名单」，原来代码里是「防守队」（和切换按钮重名）；照文档写。
           title="防守名单"
           emptyNote="防守队空着，同事挑战不了你"
@@ -116,9 +126,11 @@ interface RosterProps {
 function Roster({ title, emptyNote, collection, list, minSize, onSave, onEdit }: RosterProps) {
   const byUid = new Map(collection.map((item) => [item.uid, item] as const));
   const full = list.length >= TEAM_SIZE;
-  const standby = collection
-    .filter((item) => !list.includes(item.uid))
-    .sort((a, b) => b.level - a.level || a.caughtAt - b.caughtAt);
+  // 待命人员的筛选和展开状态只属于这份名单（U2）：切页签时 key 变了，组件重建，状态回到默认
+  const [filter, setFilter] = useState<StandbyFilter>(defaultStandbyFilter);
+  const [expanded, setExpanded] = useState<Set<string>>(() => new Set<string>());
+  const total = standbyCount(collection, list);
+  const groups = standbyGroups(collection, list, filter);
 
   /** 把第 index 只和它前面（delta 为 -1）或后面（delta 为 1）的一只对调。 */
   const swap = (index: number, delta: -1 | 1) => {
@@ -129,6 +141,19 @@ function Roster({ title, emptyNote, collection, list, minSize, onSave, onEdit }:
     const next = [...list];
     [next[index], next[target]] = [next[target], next[index]];
     onSave(next);
+  };
+
+  /** 展开 / 收起同种的其余几只（按 creatureId 记）。 */
+  const toggle = (creatureId: string) => {
+    setExpanded((prev) => {
+      const next = new Set(prev);
+      if (next.has(creatureId)) {
+        next.delete(creatureId);
+      } else {
+        next.add(creatureId);
+      }
+      return next;
+    });
   };
 
   return (
@@ -168,40 +193,163 @@ function Roster({ title, emptyNote, collection, list, minSize, onSave, onEdit }:
         })}
       </div>
 
-      <h4 className={styles.cap}>待命人员 · {standby.length} 只</h4>
-      {standby.length === 0 ? (
+      <h4 className={styles.cap}>待命人员 · {total} 只</h4>
+      {total === 0 ? (
         <p className={styles.noStandby}>没有待命的精灵</p>
       ) : (
-        <ul className={styles.standby}>
-          {standby.map((item) => {
-            const creature = findCreature(item.creatureId);
-            return (
-              <li key={item.uid} className={styles.row}>
-                <div className={styles.thumb}>
-                  <CreatureArt
-                    id={creature.id}
-                    size={creature.size}
-                    state="normal"
-                    shiny={item.shiny}
-                    scaleBySize={false}
-                    stage={item.stage}
-                  />
-                </div>
-                <div className={styles.rowInfo}>
-                  <div className={styles.nm}>{creature.name}</div>
-                  <div className={cx('num', styles.no)}>
-                    #{creature.id} · {versionOf(item.level, item.stage)}
-                  </div>
-                </div>
-                <Button size="sm" disabled={full} onClick={() => onSave([...list, item.uid])}>
-                  上阵
-                </Button>
-              </li>
-            );
-          })}
-        </ul>
+        <>
+          <StandbyFilterBar value={filter} onChange={setFilter} />
+          {groups.length === 0 ? (
+            <div className={styles.noMatch}>
+              <p className={styles.noStandby}>没有符合条件的待命精灵</p>
+              <Button size="sm" onClick={() => setFilter(defaultStandbyFilter())}>
+                清空筛选
+              </Button>
+            </div>
+          ) : (
+            <ul className={styles.standby}>
+              {groups.map((group) => {
+                const open = expanded.has(group.creatureId);
+                return (
+                  <Fragment key={group.creatureId}>
+                    <StandbyRow
+                      item={group.best}
+                      full={full}
+                      onAdd={() => onSave([...list, group.best.uid])}
+                      stack={
+                        group.rest.length === 0
+                          ? undefined
+                          : {
+                              rest: group.rest.length,
+                              open,
+                              onToggle: () => toggle(group.creatureId),
+                            }
+                      }
+                    />
+                    {open &&
+                      group.rest.map((item) => (
+                        <StandbyRow
+                          key={item.uid}
+                          item={item}
+                          sub
+                          full={full}
+                          onAdd={() => onSave([...list, item.uid])}
+                        />
+                      ))}
+                  </Fragment>
+                );
+              })}
+            </ul>
+          )}
+        </>
       )}
     </>
+  );
+}
+
+interface StandbyFilterBarProps {
+  value: StandbyFilter;
+  onChange: (next: StandbyFilter) => void;
+}
+
+/**
+ * 待命人员的筛选条（U2 2.2）：搜索框；族群在电脑端是五个族群标签（和图鉴检索栏一样），手机端是一个下拉框。
+ * 两套都渲染，由 CSS 媒体查询各藏一套，共用同一个 value。
+ */
+function StandbyFilterBar({ value, onChange }: StandbyFilterBarProps) {
+  /** 点一个族群：正是它就回到全部，否则只看它。 */
+  const pickFamily = (id: FamilyId) =>
+    onChange({ ...value, family: value.family === id ? 'all' : id });
+
+  return (
+    <div className={styles.filterBar}>
+      <input
+        type="search"
+        className={styles.search}
+        aria-label="搜索待命精灵"
+        placeholder="名字或编号"
+        value={value.query}
+        onChange={(event) => onChange({ ...value, query: event.currentTarget.value })}
+      />
+      <div className={styles.families} role="group" aria-label="族群">
+        {FAMILY_IDS.map((id) => (
+          <FamilyLabel
+            key={id}
+            family={id}
+            pressed={value.family === 'all' || value.family === id}
+            onToggle={() => pickFamily(id)}
+          />
+        ))}
+      </div>
+      <span className={styles.select}>
+        <select
+          aria-label="族群"
+          className={styles.native}
+          value={value.family}
+          onChange={(event) => {
+            const picked = FAMILY_IDS.find((id) => id === event.currentTarget.value);
+            onChange({ ...value, family: picked ?? 'all' });
+          }}
+        >
+          <option value="all">全部族群</option>
+          {FAMILY_IDS.map((id) => (
+            <option key={id} value={id}>
+              {families[id].name}
+            </option>
+          ))}
+        </select>
+      </span>
+    </div>
+  );
+}
+
+interface StandbyRowProps {
+  item: Individual;
+  /** 展开出来的附属行：缩进、底色不同，没有 ×N 按钮。 */
+  sub?: boolean;
+  full: boolean;
+  onAdd: () => void;
+  /** 同种还有别的个体时才有：rest 是其余几只的数量，open 表示已展开。 */
+  stack?: { rest: number; open: boolean; onToggle: () => void };
+}
+
+/** 待命人员的一行：缩略图、名字、编号和版本号；右边是 ×N（同种有多只时）和「上阵」。 */
+function StandbyRow({ item, sub = false, full, onAdd, stack }: StandbyRowProps) {
+  const creature = findCreature(item.creatureId);
+  return (
+    <li className={cx(styles.row, sub && styles.rowSub)}>
+      <div className={styles.thumb}>
+        <CreatureArt
+          id={creature.id}
+          size={creature.size}
+          state="normal"
+          shiny={item.shiny}
+          scaleBySize={false}
+          stage={item.stage}
+        />
+      </div>
+      <div className={styles.rowInfo}>
+        <div className={styles.nm}>{creature.name}</div>
+        <div className={cx('num', styles.no)}>
+          #{creature.id} · <span className={styles.ver}>{versionOf(item.level, item.stage)}</span>
+        </div>
+      </div>
+      <div className={styles.rowBtns}>
+        {stack !== undefined && (
+          <Button
+            size="sm"
+            aria-expanded={stack.open}
+            aria-label={stack.open ? '收起' : `展开另外 ${stack.rest} 只`}
+            onClick={stack.onToggle}
+          >
+            <span className="num">×{stack.rest + 1}</span>
+          </Button>
+        )}
+        <Button size="sm" disabled={full} onClick={onAdd}>
+          上阵
+        </Button>
+      </div>
+    </li>
   );
 }
 
