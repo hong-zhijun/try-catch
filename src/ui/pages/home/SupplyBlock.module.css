@@ -1,0 +1,22 @@
+/* 工作台的领用处（09 R16）。颜色、字号、间距只用样式变量。 */
+.ready,
+.quiet {
+  margin: 0;
+  font-size: var(--fs-md);
+}
+.ready {
+  color: var(--c-seal);
+}
+.quiet {
+  font-family: var(--font-hand);
+  color: var(--c-ink-3);
+}
+.stock {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--sp-1) var(--sp-3);
+  margin: var(--sp-2) 0 0;
+  font-family: var(--font-num);
+  font-size: var(--fs-xs);
+  color: var(--c-ink-2);
+}

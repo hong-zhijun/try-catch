@@ -30,6 +30,8 @@ export interface BattleControlsProps {
   onFlee: () => void;
   /** 托盘的「捕捉」：开始打断点。 */
   onAim: () => void;
+  /** 选中的捕获块没货（09 R20）：托盘的「捕捉」不可用。 */
+  aimDisabled?: boolean;
   /** 托盘的「返回」：回到技能按钮，不占回合。 */
   onBack: () => void;
   /** 打断点条的「打断点」。 */
@@ -56,6 +58,7 @@ export function BattleControls({
   onCapture,
   onFlee,
   onAim,
+  aimDisabled = false,
   onBack,
   onStop,
   onCancel,
@@ -81,7 +84,7 @@ export function BattleControls({
       <div className={styles.aim}>
         <div>{tray}</div>
         <div className={styles.acts}>
-          <Button variant="primary" disabled={busy} onClick={onAim}>
+          <Button variant="primary" disabled={busy || aimDisabled} onClick={onAim}>
             捕捉
           </Button>
           <Button disabled={busy} onClick={onBack}>

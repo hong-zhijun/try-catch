@@ -1,0 +1,10 @@
+/* 单只归档的确认框（09 R23）。颜色、字号、间距只用样式变量。 */
+.text {
+  margin: 0;
+}
+.warn {
+  margin: var(--sp-3) 0 0;
+  font-family: var(--font-hand);
+  font-size: var(--fs-md);
+  color: var(--c-seal);
+}

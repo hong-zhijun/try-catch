@@ -4,6 +4,7 @@ import { formatEvolutionCondition, habitatText } from '../../core/describe';
 import { versionOf } from '../../core/individual';
 import { mergeCandidates, mergeCostOf } from '../../core/stage';
 import { isUnidentified } from '../../core/specials';
+import { archiveBlockedReason } from '../../core/supply';
 import { findCreature } from '../../core/spawn';
 import { formatMonthDay, formatMonthDayTime, localParts } from '../../core/time';
 import { creatures } from '../../data/creatures';
@@ -24,6 +25,7 @@ import { ReviewStamp } from '../components/ReviewStamp';
 import { StageStamp } from '../components/StageStamp';
 import { cx } from '../cx';
 import { navigate } from '../router';
+import { ArchiveDialog } from './detail/ArchiveDialog';
 import { MergeDialog } from './detail/MergeDialog';
 import styles from './DetailPage.module.css';
 
@@ -46,6 +48,8 @@ export function DetailPage({ id }: DetailPageProps) {
   const firstCatches = useSession((s) => s.firstCatches);
   /** 正在合并分支的个体 uid；null 表示没有打开合并弹窗。 */
   const [mergingUid, setMergingUid] = useState<string | null>(null);
+  /** 正在确认归档的个体 uid（09 R23）；null 表示没有打开确认框。 */
+  const [archivingUid, setArchivingUid] = useState<string | null>(null);
   /** 在职记录是否展开全部。 */
   const [showAllOwned, setShowAllOwned] = useState(false);
   const creature = creatures.find((item) => item.id === id);
@@ -71,6 +75,7 @@ export function DetailPage({ id }: DetailPageProps) {
   const chain = evolutionChains().find((item) => item.includes(creature.id)) ?? [creature.id];
   const habitats = habitatText(creature);
   const merging = owned.find((individual) => individual.uid === mergingUid);
+  const archiving = owned.find((individual) => individual.uid === archivingUid);
   const ownedShown = showAllOwned ? owned : owned.slice(0, OWNED_SHOWN);
 
   return (
@@ -107,9 +112,7 @@ export function DetailPage({ id }: DetailPageProps) {
                 <span className={styles.tags}>
                   <FamilyLabel family={creature.family} />
                   <RarityStamp rarity={creature.rarity} />
-                  {caught && (
-                    <span className="muted">体型 · {sizeLabels[creature.size]}</span>
-                  )}
+                  {caught && <span className="muted">体型 · {sizeLabels[creature.size]}</span>}
                 </span>
               </td>
             </tr>
@@ -145,9 +148,7 @@ export function DetailPage({ id }: DetailPageProps) {
                       return (
                         <Fragment key={nodeId}>
                           {index > 0 && (
-                            <span className={styles.arr}>
-                              {formatEvolutionCondition(node)} →
-                            </span>
+                            <span className={styles.arr}>{formatEvolutionCondition(node)} →</span>
                           )}
                           <div className={styles.mini}>
                             {nodeStatus === 'unseen' ? (
@@ -204,6 +205,8 @@ export function DetailPage({ id }: DetailPageProps) {
                   const inDefense = save.defense.includes(individual.uid);
                   // C4：交换中的不能当目标（原因写「交换中」）
                   const isLocked = locked.includes(individual.uid);
+                  // 09 R7 ①②：只剩一只、在队伍或防守队、交换中的不能归档，按钮上写原因
+                  const archiveReason = archiveBlockedReason(save, [individual.uid], locked);
                   const reviewState = reviewStateOf(
                     individual,
                     reviewEvolutionOf(creature.id),
@@ -245,7 +248,8 @@ export function DetailPage({ id }: DetailPageProps) {
                         {caughtText(individual)}
                         {individual.received !== undefined && (
                           <span className={cx('hand', styles.received)}>
-                            从 {individual.received.from} 换来 · {formatMonthDay(individual.received.at)}
+                            从 {individual.received.from} 换来 ·{' '}
+                            {formatMonthDay(individual.received.at)}
                           </span>
                         )}
                       </td>
@@ -274,6 +278,14 @@ export function DetailPage({ id }: DetailPageProps) {
                             )}
                           </Button>
                         )}
+                        <Button
+                          size="sm"
+                          disabled={archiveReason !== null}
+                          title={archiveReason ?? '换成复用点'}
+                          onClick={() => setArchivingUid(individual.uid)}
+                        >
+                          归档
+                        </Button>
                       </td>
                     </tr>
                   );
@@ -293,12 +305,15 @@ export function DetailPage({ id }: DetailPageProps) {
           )}
         </div>
 
-        {merging !== undefined && (
-          <MergeDialog
-            key={merging.uid}
-            individual={merging}
-            onClose={() => setMergingUid(null)}
+        {archiving !== undefined && (
+          <ArchiveDialog
+            key={archiving.uid}
+            individual={archiving}
+            onClose={() => setArchivingUid(null)}
           />
+        )}
+        {merging !== undefined && (
+          <MergeDialog key={merging.uid} individual={merging} onClose={() => setMergingUid(null)} />
         )}
       </div>
     </Modal>

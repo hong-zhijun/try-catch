@@ -1,7 +1,9 @@
+import { catchBlocks, type CatchBlockId } from '../data/catch-blocks';
 import { creatures } from '../data/creatures';
 import { locations } from '../data/locations';
 import { skills } from '../data/skills';
 import { stageConfig } from '../data/stage-config';
+import { supplyConfig, type BlockBundle } from '../data/supply-config';
 import type { LocationId, StageId } from '../data/types';
 import { traitConfig } from '../data/traits';
 import { makeId, rollTraits, type Traits } from './individual';
@@ -11,7 +13,7 @@ import { defaultTeam, isValidLoadout, TEAM_SIZE } from './team';
 import { createWorld, isRecord, parseWorld, sanitizeWorld, type WorldState } from './world';
 
 /** 存档版本。数据结构变化时加一，并在 migrations 里写升级步骤。 */
-export const SAVE_VERSION = 6;
+export const SAVE_VERSION = 7;
 
 /** 事件流水最多保留的条数，超出时丢掉最旧的。 */
 export const MAX_EVENTS = 500;
@@ -83,8 +85,22 @@ export interface SaveEvent {
   location: LocationId | 'starter';
 }
 
-export interface SaveV6 {
-  version: 6;
+/**
+ * 捕获块和复用点（09 文档，R27）。
+ * blocks 记有数量的四级；拼写捕获块不限量（unlimited），它的数量不用、始终是 0。
+ */
+export interface Supplies {
+  blocks: Record<CatchBlockId, number>;
+  /** 复用点：归档精灵得到，用来兑换捕获块（R6）。 */
+  points: number;
+  /** 上次领用的那一天（core/supply.ts 的 gameDay）；从来没领过为 null。 */
+  lastClaimDay: number | null;
+  /** 到上次领用为止连续领了几天（R5、R17）；从来没领过为 0。 */
+  streak: number;
+}
+
+export interface SaveV7 {
+  version: 7;
   /** 新存档时生成的随机 ID，为以后的账号系统预留。 */
   playerId: string;
   createdAt: number;
@@ -100,6 +116,8 @@ export interface SaveV6 {
   defense: string[];
   /** 已经应用过的交付单编号（C4，S16），最近 APPLIED_DELIVERY_LIMIT 个，同一张单不应用两次。 */
   appliedDeliveries: string[];
+  /** 捕获块和复用点（R27）。 */
+  supplies: Supplies;
 }
 
 /** 一级迁移：把上一个版本的数据改写成下一个版本。返回的数据 version 必须变大。 */
@@ -112,6 +130,7 @@ export type Migration = (save: Record<string, unknown>) => Record<string, unknow
  * 3 → 4（B8）：等级 ≥ 编辑器技能等级（20）且还没学会对应编辑器技能的个体，补进 learned（D45）；loadout 不动。
  * 4 → 5（C3）：加防守队 defense，等于当时的出战队伍（S17）。
  * 5 → 6（C4）：每只个体补 reviewed: false（S27），加交付单编号表 appliedDeliveries 为空（S16）。
+ * 6 → 7（09 文档）：加 supplies，里面是入职礼包（R12），复用点 0，没领过。
  * 这里只补字段，不做校验；结构不对的留给 parseSave 判成坏档。
  * 1 → 2 用的 withSkillFields 不传个体差异（当时还没有编辑器技能），编辑器技能由 3 → 4 补上。
  */
@@ -144,6 +163,7 @@ export const migrations: Record<number, Migration> = {
       : save.collection;
     return { ...save, version: 6, collection, appliedDeliveries: [] };
   },
+  6: (save) => ({ ...save, version: 7, supplies: starterSupplies() }),
 };
 
 const STARTER_LEVEL = 5;
@@ -152,13 +172,13 @@ const TONES = new Set<LogEntry['tone']>(['ok', 'bad', 'plain']);
 const EVENT_TYPES = new Set<SaveEvent['type']>(['caught', 'escaped', 'released', 'evolved']);
 
 /** 新存档：空世界，收集里放一只开局赠送的 Hello World 蛋（Lv.5），队伍就是它。 */
-export function newSave(now: number, rng: Rng): SaveV6 {
+export function newSave(now: number, rng: Rng): SaveV7 {
   const starter = creatures.find((c) => c.special === 'starter');
   if (!starter) {
     throw new Error('找不到 special === "starter" 的精灵，检查 src/data/creatures.ts');
   }
 
-  const base: SaveV6 = {
+  const base: SaveV7 = {
     version: SAVE_VERSION,
     playerId: makeId(rng),
     createdAt: now,
@@ -171,6 +191,7 @@ export function newSave(now: number, rng: Rng): SaveV6 {
     team: [],
     defense: [],
     appliedDeliveries: [],
+    supplies: starterSupplies(),
   };
 
   const withStarter = addCaught(base, {
@@ -199,7 +220,7 @@ export function migrate(
   now: number,
   rng: Rng,
   table: Record<number, Migration> = migrations,
-): SaveV6 {
+): SaveV7 {
   return upgradeSave(raw, now, table) ?? newSave(now, rng);
 }
 
@@ -211,7 +232,7 @@ export function upgradeSave(
   raw: unknown,
   now: number,
   table: Record<number, Migration> = migrations,
-): SaveV6 | null {
+): SaveV7 | null {
   if (!isRecord(raw) || !isVersion(raw.version) || raw.version > SAVE_VERSION) {
     return null;
   }
@@ -235,7 +256,7 @@ export function upgradeSave(
 }
 
 /** 记录「遇到」：加入 dex.seen，去重、排序。已经记过时原样返回。 */
-export function markSeen(save: SaveV6, creatureId: string): SaveV6 {
+export function markSeen(save: SaveV7, creatureId: string): SaveV7 {
   if (save.dex.seen.includes(creatureId)) {
     return save;
   }
@@ -249,7 +270,7 @@ export function markSeen(save: SaveV6, creatureId: string): SaveV6 {
  * 记录图鉴「抓到」：同时写 dex.seen 和 dex.caught，但不加入收集。
  * 进化后的新形态用它（D22：图鉴里进化形态记为已捕获）。已经记过时原样返回。
  */
-export function markCaught(save: SaveV6, creatureId: string): SaveV6 {
+export function markCaught(save: SaveV7, creatureId: string): SaveV7 {
   const seen = markSeen(save, creatureId);
   if (seen.dex.caught.includes(creatureId)) {
     return seen;
@@ -264,7 +285,7 @@ export function markCaught(save: SaveV6, creatureId: string): SaveV6 {
  * 记录达到过的最高阶段（dex.bestStage，D38）：只升不降。已经记过更高的，原样返回。
  * 抓到、进化、升阶时都要调用。
  */
-export function recordBestStage(save: SaveV6, creatureId: string, stage: StageId): SaveV6 {
+export function recordBestStage(save: SaveV7, creatureId: string, stage: StageId): SaveV7 {
   const prev: StageId | undefined = save.dex.bestStage[creatureId];
   if (prev !== undefined && higherStage(prev, stage) === prev) {
     return save;
@@ -279,7 +300,7 @@ export function recordBestStage(save: SaveV6, creatureId: string, stage: StageId
  * 把一只个体放进收藏：图鉴记为抓到（seen、caught），更新 bestStage。不动队伍。
  * 开局之外的「复制」之类的调试操作用它，免得自动上阵。
  */
-export function addToCollection(save: SaveV6, ind: NewIndividual): SaveV6 {
+export function addToCollection(save: SaveV7, ind: NewIndividual): SaveV7 {
   return insertIndividual(save, individualOf(ind));
 }
 
@@ -287,7 +308,7 @@ export function addToCollection(save: SaveV6, ind: NewIndividual): SaveV6 {
  * 记录一只抓到的个体：加入 collection，写图鉴的 seen 和 caught。
  * 技能字段不传时按等级补齐（skillFieldsOf）；队伍不满 TEAM_SIZE 时自动加到队尾（D27）。
  */
-export function addCaught(save: SaveV6, ind: NewIndividual): SaveV6 {
+export function addCaught(save: SaveV7, ind: NewIndividual): SaveV7 {
   const individual = individualOf(ind);
   const added = insertIndividual(save, individual);
   const team = added.team.length < TEAM_SIZE ? [...added.team, individual.uid] : added.team;
@@ -295,12 +316,12 @@ export function addCaught(save: SaveV6, ind: NewIndividual): SaveV6 {
 }
 
 /** 追加一条事件，超过 MAX_EVENTS 时丢掉最旧的。 */
-export function appendEvent(save: SaveV6, event: SaveEvent): SaveV6 {
+export function appendEvent(save: SaveV7, event: SaveEvent): SaveV7 {
   return { ...save, events: [...save.events, event].slice(-MAX_EVENTS) };
 }
 
-/** 把存档里读出的未知数据还原成 SaveV5，结构不对返回 null。 */
-export function parseSave(value: unknown, now: number): SaveV6 | null {
+/** 把存档里读出的未知数据还原成 SaveV7，结构不对返回 null。 */
+export function parseSave(value: unknown, now: number): SaveV7 | null {
   if (
     !isRecord(value) ||
     value.version !== SAVE_VERSION ||
@@ -323,7 +344,8 @@ export function parseSave(value: unknown, now: number): SaveV6 | null {
   const team = parseTeam(value.team, collection);
   const defense = parseTeam(value.defense, collection);
   const appliedDeliveries = parseDeliveryIds(value.appliedDeliveries);
-  if (team === null || defense === null || appliedDeliveries === null) {
+  const supplies = parseSupplies(value.supplies);
+  if (team === null || defense === null || appliedDeliveries === null || supplies === null) {
     return null;
   }
 
@@ -341,7 +363,74 @@ export function parseSave(value: unknown, now: number): SaveV6 | null {
     team,
     defense,
     appliedDeliveries,
+    supplies,
   };
+}
+
+/** 一份捕获块加到数量表上（不限量的那级不记）。 */
+export function addBundle(
+  blocks: Record<CatchBlockId, number>,
+  bundle: BlockBundle,
+  times = 1,
+): Record<CatchBlockId, number> {
+  const next = { ...blocks };
+  for (const block of catchBlocks) {
+    const amount = bundle[block.id] ?? 0;
+    if (!block.unlimited && amount > 0) {
+      next[block.id] += amount * times;
+    }
+  }
+  return next;
+}
+
+/** 全部为 0 的数量表。 */
+export function emptyBlocks(): Record<CatchBlockId, number> {
+  const blocks = {} as Record<CatchBlockId, number>;
+  for (const block of catchBlocks) {
+    blocks[block.id] = 0;
+  }
+  return blocks;
+}
+
+/** 新存档、旧存档升级时的 supplies：入职礼包（R12），复用点 0，没领过。 */
+export function starterSupplies(): Supplies {
+  return {
+    blocks: addBundle(emptyBlocks(), supplyConfig.starterPack),
+    points: 0,
+    lastClaimDay: null,
+    streak: 0,
+  };
+}
+
+/** supplies 的结构检查（R27）：各级数量、复用点、连续天数都是不小于 0 的整数。结构不对返回 null。 */
+function parseSupplies(value: unknown): Supplies | null {
+  if (!isRecord(value) || !isRecord(value.blocks)) {
+    return null;
+  }
+  const raw = value.blocks;
+  const blocks = emptyBlocks();
+  for (const block of catchBlocks) {
+    const count = raw[block.id];
+    if (!isCount(count)) {
+      return null;
+    }
+    blocks[block.id] = block.unlimited ? 0 : count;
+  }
+  const { points, lastClaimDay, streak } = value;
+  if (!isCount(points) || !isCount(streak)) {
+    return null;
+  }
+  if (
+    lastClaimDay !== null &&
+    (typeof lastClaimDay !== 'number' || !Number.isInteger(lastClaimDay))
+  ) {
+    return null;
+  }
+  return { blocks, points, lastClaimDay, streak };
+}
+
+function isCount(value: unknown): value is number {
+  return typeof value === 'number' && Number.isInteger(value) && value >= 0;
 }
 
 /** 已应用的交付单编号：字符串数组，超过 APPLIED_DELIVERY_LIMIT 时只留最近的。结构不对返回 null。 */
@@ -363,7 +452,7 @@ function individualOf(ind: NewIndividual): Individual {
 }
 
 /** 放进收藏并写图鉴（seen、caught、bestStage），不动队伍。 */
-function insertIndividual(save: SaveV6, individual: Individual): SaveV6 {
+function insertIndividual(save: SaveV7, individual: Individual): SaveV7 {
   const withDex = recordBestStage(
     markCaught(save, individual.creatureId),
     individual.creatureId,

@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { createRng } from '../core/rng';
-import { newSave, type SaveV6 } from '../core/save';
+import { newSave, type SaveV7 } from '../core/save';
 import type { SaveGetResponse } from '../shared/api';
 import { isSignificantChange, planInitial, planPoll, summarize, type SyncMeta } from './sync-logic';
 
@@ -9,12 +9,12 @@ const USER = 7;
 const OTHER = 8;
 
 /** 一份只有开局精灵的存档（收藏 1 只）。 */
-function fresh(): SaveV6 {
+function fresh(): SaveV7 {
   return newSave(NOW, createRng(1));
 }
 
 /** 收藏 n 只的存档：复制开局那只。 */
-function withCollection(count: number): SaveV6 {
+function withCollection(count: number): SaveV7 {
   const base = fresh();
   const item = base.collection[0];
   const collection = Array.from({ length: count }, (_, i) => ({ ...item, uid: `u${i}` }));

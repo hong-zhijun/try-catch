@@ -2,11 +2,11 @@ import { describe, expect, it } from 'vitest';
 import { creatures } from '../data/creatures';
 import { dexStatus, evolutionChains, hasShiny, ltsCollected } from './dex';
 import { createRng } from './rng';
-import { newSave, type SaveV6 } from './save';
+import { newSave, type SaveV7 } from './save';
 
 const NOW = new Date(2026, 10, 26, 11, 20).getTime();
 
-function withDex(seen: string[], caught: string[]): SaveV6 {
+function withDex(seen: string[], caught: string[]): SaveV7 {
   return { ...newSave(NOW, createRng(1)), dex: { seen, caught, bestStage: {} } };
 }
 
@@ -22,7 +22,7 @@ describe('dexStatus', () => {
 describe('ltsCollected（B5：图鉴的 LTS 收集数）', () => {
   it('只数最高阶段是 LTS 的种数，其他阶段不算', () => {
     const save = withDex(['001', '002', '003'], ['001', '002', '003']);
-    const withStages: SaveV6 = {
+    const withStages: SaveV7 = {
       ...save,
       dex: {
         ...save.dex,
@@ -38,7 +38,7 @@ describe('hasShiny', () => {
   it('只要有闪光个体就为真', () => {
     const save = newSave(NOW, createRng(2));
     expect(hasShiny(save, '001')).toBe(false);
-    const withShiny: SaveV6 = {
+    const withShiny: SaveV7 = {
       ...save,
       collection: [
         ...save.collection,

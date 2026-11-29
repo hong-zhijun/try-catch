@@ -6,7 +6,7 @@ import type Database from 'better-sqlite3';
 import type { Clock } from '../src/core/clock';
 import { createRng, type Rng } from '../src/core/rng';
 import { simulatePvp, type PvpEntrant, type PvpRecord, type PvpResult } from '../src/core/pvp';
-import type { SaveV6 } from '../src/core/save';
+import type { SaveV7 } from '../src/core/save';
 import { membersOf } from '../src/core/team';
 import {
   isPvpRecord,
@@ -92,7 +92,7 @@ export function unreadBattleCount(db: Database.Database, userId: number): number
 }
 
 /** 一方的队员（按 uids 的顺序）和闪光。收藏里找不到的跳过。 */
-export function entrantsOf(save: SaveV6, uids: readonly string[]): PvpEntrant[] {
+export function entrantsOf(save: SaveV7, uids: readonly string[]): PvpEntrant[] {
   return membersOf(save, uids).map((member) => ({
     member,
     shiny: save.collection.find((item) => item.uid === member.uid)?.shiny ?? false,

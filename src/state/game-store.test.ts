@@ -75,7 +75,7 @@ describe('统一存档', () => {
 
     store.getState().tick();
     const raw = saved(storage);
-    expect(raw).toMatchObject({ version: 6, playerId: expect.any(String), updatedAt: WED_0930 });
+    expect(raw).toMatchObject({ version: 7, playerId: expect.any(String), updatedAt: WED_0930 });
     expect(raw.collection).toHaveLength(1);
   });
 
@@ -1063,5 +1063,48 @@ describe('地图区域（E1）', () => {
     store.getState().markSeen('001');
     expect(store.getState().unlockedNotice).toEqual([]);
     expect(store.getState().save.log).toEqual(logBefore);
+  });
+});
+
+describe('捕获块（09 文档）', () => {
+  it('接住才扣：抓到和挣脱扣一个，没打中不扣；不限量的不扣', () => {
+    const { store } = setup(WED_0930);
+    const runtime = () => store.getState().save.supplies.blocks.runtime;
+    const start = runtime();
+    store.getState().debug.forceSpawn('workspace', '001');
+    store.getState().attempt('workspace', false, null);
+    expect(runtime()).toBe(start);
+    store.getState().attempt('workspace', false, 'runtime');
+    expect(runtime()).toBe(start - 1);
+    store.getState().attempt('workspace', true, 'runtime');
+    expect(runtime()).toBe(start - 2);
+    expect(store.getState().save.supplies.blocks.typo).toBe(0);
+  });
+
+  it('领用：一天一次，写进存档', () => {
+    const { store, storage } = setup(WED_0930);
+    const report = store.getState().claimSupplies();
+    expect(report?.days).toBe(1);
+    expect(store.getState().claimSupplies()).toBeNull();
+    const raw = saved(storage) as { supplies: { streak: number } };
+    expect(raw.supplies.streak).toBe(1);
+  });
+
+  it('归档换复用点，再兑换捕获块', () => {
+    const { store } = setup(WED_0930);
+    store.getState().debug.cloneTeamLeader(3);
+    const egg = store.getState().save.collection[0];
+    const copies = store
+      .getState()
+      .save.collection.filter((item) => item.uid !== egg.uid)
+      .map((item) => item.uid);
+    const gained = store.getState().archive(copies, []);
+    expect(gained).toBeGreaterThan(0);
+    expect(store.getState().save.collection).toHaveLength(1);
+    expect(() => store.getState().archive([egg.uid], [])).toThrow();
+    store.getState().debug.addSupplies(0, 10);
+    const before = store.getState().save.supplies.blocks.runtime;
+    store.getState().exchangeBlocks('runtime', 1);
+    expect(store.getState().save.supplies.blocks.runtime).toBe(before + 1);
   });
 });

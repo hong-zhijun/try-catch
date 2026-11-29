@@ -122,6 +122,8 @@
   display: inline-flex; align-items: center; gap: var(--sp-2); white-space: nowrap;
 }
 .merge { white-space: nowrap; }
+/* 合并分支和归档（09 R23）两个按钮之间留一点空 */
+.merge button + button { margin-left: var(--sp-2); }
 /* 在职记录里每只个体的小立绘 */
 .thumbCell { width: var(--sz-thumb); padding-right: 0; }
 .rowThumb { width: var(--sz-thumb); }

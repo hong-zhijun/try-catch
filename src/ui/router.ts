@@ -13,6 +13,8 @@ export type Route =
   | { name: 'team' }
   | { name: 'colleagues' }
   | { name: 'inbox' }
+  /** 领用处（09 文档）：工作台上的弹窗。 */
+  | { name: 'supply' }
   | { name: 'battle'; id: number }
   /** 从同事页发起挑战后看的战报：盖在同事页上，关掉回到同事页（不跳去收件箱）。 */
   | { name: 'challenge'; id: number }
@@ -47,6 +49,9 @@ export function matchRoute(path: string): Route | null {
   }
   if (clean === '/inbox') {
     return { name: 'inbox' };
+  }
+  if (clean === '/supply') {
+    return { name: 'supply' };
   }
   if (clean === ASSETS_ROUTE) {
     return { name: 'assets' };

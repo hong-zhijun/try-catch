@@ -4,7 +4,7 @@
  * loadUserSave 先按版本逐级升级再校验（upgradeSave），给 PvP 这类服务端业务用：主人还没用新版本登录过的旧存档也能读；解析不了返回 null。
  */
 import type Database from 'better-sqlite3';
-import { upgradeSave, type SaveV6 } from '../src/core/save';
+import { upgradeSave, type SaveV7 } from '../src/core/save';
 
 export interface SaveRow {
   rev: number;
@@ -21,7 +21,7 @@ export function loadUserSave(
   db: Database.Database,
   userId: number,
   now: number,
-): { rev: number; save: SaveV6 } | null {
+): { rev: number; save: SaveV7 } | null {
   const row = readSaveRow(db, userId);
   if (row === undefined) {
     return null;

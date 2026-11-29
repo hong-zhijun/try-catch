@@ -11,15 +11,52 @@ export interface CatchBlockDef {
   short: string;
   /** 等级 0–4，和稀有度的 order 对应：等级不低于稀有度序号才接得住（E20）。 */
   tier: number;
+  /** 不限量（09 文档 R1）：只有拼写捕获块。其余的有数量，存在存档的 supplies 里。 */
+  unlimited: boolean;
 }
 
 /** 五级捕获块，按等级升序（07 文档第 3 节）。 */
 export const catchBlocks: CatchBlockDef[] = [
-  { id: 'typo', name: '拼写捕获块', code: 'catch (TypoError)', short: 'Typo', tier: 0 },
-  { id: 'runtime', name: '运行时捕获块', code: 'catch (RuntimeError)', short: 'Runtime', tier: 1 },
-  { id: 'exception', name: '异常捕获块', code: 'catch (Exception)', short: 'Exception', tier: 2 },
-  { id: 'throwable', name: '全量捕获块', code: 'catch (Throwable)', short: 'Throwable', tier: 3 },
-  { id: 'catch-all', name: '万能捕获块', code: 'catch (...)', short: '...', tier: 4 },
+  {
+    id: 'typo',
+    name: '拼写捕获块',
+    code: 'catch (TypoError)',
+    short: 'Typo',
+    tier: 0,
+    unlimited: true,
+  },
+  {
+    id: 'runtime',
+    name: '运行时捕获块',
+    code: 'catch (RuntimeError)',
+    short: 'Runtime',
+    tier: 1,
+    unlimited: false,
+  },
+  {
+    id: 'exception',
+    name: '异常捕获块',
+    code: 'catch (Exception)',
+    short: 'Exception',
+    tier: 2,
+    unlimited: false,
+  },
+  {
+    id: 'throwable',
+    name: '全量捕获块',
+    code: 'catch (Throwable)',
+    short: 'Throwable',
+    tier: 3,
+    unlimited: false,
+  },
+  {
+    id: 'catch-all',
+    name: '万能捕获块',
+    code: 'catch (...)',
+    short: '...',
+    tier: 4,
+    unlimited: false,
+  },
 ];
 
 /**

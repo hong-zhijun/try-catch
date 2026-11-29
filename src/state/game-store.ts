@@ -19,12 +19,19 @@ import {
   type LogEntry,
   type NewIndividual,
   type SaveEvent,
-  type SaveV6,
+  type SaveV7,
 } from '../core/save';
 import { displayInfo, onPageHidden, onPageVisible } from '../core/specials';
 import { applyBattleGrowth, learnForLevels, type GrowthReport } from '../core/growth';
 import { applyDelivery, type Delivery, type DeliveryOutcome } from '../core/delivery';
 import { mergeBranch as mergeBranchInSave } from '../core/stage';
+import {
+  archive as archiveInSave,
+  claimSupplies as claimInSave,
+  exchange as exchangeInSave,
+  spendBlock,
+  type ClaimReport,
+} from '../core/supply';
 import { findCreature } from '../core/spawn';
 import { withDefense, withLoadout, withTeam } from '../core/team';
 import {
@@ -38,6 +45,7 @@ import {
   type WorldEvent,
 } from '../core/world';
 import type { AreaId } from '../data/areas';
+import { catchBlocks, type CatchBlockId } from '../data/catch-blocks';
 import { battleConfig } from '../data/battle-config';
 import { creatures } from '../data/creatures';
 import { locations } from '../data/locations';
@@ -64,7 +72,7 @@ export interface GameState {
   /** 游戏时间，每次 tick 更新。 */
   now: number;
   /** 统一存档：世界、日志、收集、图鉴、事件流水、队伍都在这里。 */
-  save: SaveV6;
+  save: SaveV7;
   /** 调试用：下一次生成的遭遇为闪光，用掉后自动关闭。 */
   nextShiny: boolean;
   /** 调试用：按住判定必定成功（07 E23，只替换掷骰，方便验收别的功能）。只存在内存里，不写进存档。 */
@@ -89,21 +97,30 @@ export interface GameState {
   pageVisibility(visible: boolean): RevealInfo[];
   endEncounter(location: LocationId, reason: EndReason): void;
   /**
-   * 直接捕捉的一次尝试（不进战斗）：更新遭遇；抓到则加入存档。竞态双子（B8）先抓到的那只时遭遇不结束，
+   * 直接捕捉的一次尝试（不进战斗）：更新遭遇；抓到则加入存档。spent 是这次接住时用掉的捕获块（09 R3：
+   * 只有接住才扣，没打中断点传 null）。竞态双子（B8）先抓到的那只时遭遇不结束，
    * 另一只留下（作息相反），捕捉机会重置。返回本次结果；'caught' 时遭遇可能还在，看 world 里还有没有。
    */
-  attempt(location: LocationId, hit: boolean): AttemptOutcome;
+  attempt(location: LocationId, hit: boolean, spent?: CatchBlockId | null): AttemptOutcome;
   /**
    * 战斗中的一次捕捉（B8）：引擎已经结算成 next（resolveTurn 的返回值）。hit 时抓到的入库；
    * 战斗还没结束（竞态双子的替补接着上场）时遭遇换成替补、捕捉机会重置；战斗结束（抓到、逃跑）时遭遇结束。
-   * 没中且没有逃跑：只更新剩余次数。
+   * 没中且没有逃跑：只更新剩余次数。spent 同 attempt（接住才扣）。
    */
-  battleCapture(location: LocationId, hit: boolean, next: BattleState): void;
+  battleCapture(
+    location: LocationId,
+    hit: boolean,
+    next: BattleState,
+    spent?: CatchBlockId | null,
+  ): void;
   /**
    * 战斗中野生方换上替补（B8，竞态双子：在场的那只倒下）：遭遇换成替补的精灵，遭遇里只剩它一只。
    * 捕捉机会不动（只有抓到时才重置）。
    */
-  battleWildSwitch(location: LocationId, wild: Pick<WildSpec, 'creatureId' | 'level' | 'traits'>): void;
+  battleWildSwitch(
+    location: LocationId,
+    wild: Pick<WildSpec, 'creatureId' | 'level' | 'traits'>,
+  ): void;
   /**
    * 整份换掉存档（云端拉下来的，C2 3.4）：用 migrate 解析（旧版本会升级，坏的返回新存档），写本地，
    * 清空 viewedEncounterIds 和 nextShiny。不改其他动作的行为。
@@ -129,6 +146,15 @@ export interface GameState {
    * 规则和校验在 core/stage.ts；材料不合法时抛错，由界面提示。
    */
   mergeBranch(targetUid: string, materialUids: string[]): void;
+  /** 每日领用（09 R4、R5）：能领时领掉并返回报告，不能领返回 null。 */
+  claimSupplies(): ClaimReport | null;
+  /** 用复用点兑换捕获块（R14）。点数不够等不合法时抛错，由界面提示。 */
+  exchangeBlocks(id: CatchBlockId, count: number): void;
+  /**
+   * 归档（R6、R7）：这些个体从收藏里消失，换成复用点，不能撤销。返回得到的复用点。
+   * locked 是交换中的个体（S23）。不合法时抛错，由界面提示。
+   */
+  archive(uids: string[], locked: readonly string[]): number;
   /** 把当前所有遭遇记为已看（楼层页可见时调用），没有变化时不更新状态。 */
   markEncountersViewed(): void;
   /**
@@ -156,6 +182,10 @@ export interface GameState {
     cloneTeamLeader(count: number): void;
     /** 图鉴全部记为已捕获（调试用，用来凑够区域的解锁门槛）。 */
     markAllCaught(): void;
+    /** 调试用：每级有数量的捕获块各加 count 个、复用点加 points（09 文档）。 */
+    addSupplies(count: number, points: number): void;
+    /** 调试用：清掉「今天领过」，可以再领一次（上次领用记成前一天）。 */
+    resetClaim(): void;
     resetSave(): void;
   };
 }
@@ -184,7 +214,7 @@ export function createGameStore(deps: GameStoreDeps): StoreApi<GameState> {
   const loaded = loadSave(storage, clock.now(), rng, () => reportSaveError(clock.now()));
 
   return createStore<GameState>()((set, get) => {
-    const persist = (save: SaveV6): void => {
+    const persist = (save: SaveV7): void => {
       try {
         writeSave(storage, save);
       } catch (error) {
@@ -197,7 +227,7 @@ export function createGameStore(deps: GameStoreDeps): StoreApi<GameState> {
      * 用一个新存档替换当前存档，更新 updatedAt 并写入。所有写存档的路径都从这里过：
      * 图鉴已捕获种数增加时，看有没有区域刚好在这次解锁（07 E1、E6），有就写一条日志，并记进 unlockedNotice。
      */
-    const replaceSave = (next: SaveV6, now: number): void => {
+    const replaceSave = (next: SaveV7, now: number): void => {
       const opened = newlyUnlocked(get().save.dex.caught.length, next.dex.caught.length);
       const notices = opened.map((area): LogEntry => ({
         at: now,
@@ -216,7 +246,9 @@ export function createGameStore(deps: GameStoreDeps): StoreApi<GameState> {
 
     /** 合并一处改动，日志按「本次新增在前」排列，并写入。 */
     const commit = (
-      patch: Partial<Pick<SaveV6, 'world' | 'collection' | 'dex' | 'events' | 'team' | 'defense'>>,
+      patch: Partial<
+        Pick<SaveV7, 'world' | 'collection' | 'dex' | 'events' | 'team' | 'defense' | 'supplies'>
+      >,
       now: number,
       extraLog: LogEntry[] = [],
     ): void => {
@@ -352,14 +384,17 @@ export function createGameStore(deps: GameStoreDeps): StoreApi<GameState> {
         const result = endInWorld(get().save.world, location, now, reason);
         commit({ world: result.world }, now, eventsToLog(result.events));
       },
-      attempt(location, hit) {
+      attempt(location, hit, spent = null) {
         const now = clock.now();
-        const save = get().save;
-        const encounter = save.world.locations[location].encounter;
+        const before = get().save;
+        const encounter = before.world.locations[location].encounter;
         if (encounter === null) {
           // 页面停留期间遭遇被 tick 收走时，点击已经没有意义，按没中处理，什么也不改。
           return 'miss';
         }
+        // 09 R3：接住了才扣捕获块（抓到、挣脱都扣），和这次尝试一起写进存档
+        const save = spent === null ? before : spendBlock(before, spent);
+        const supplies = { supplies: save.supplies };
         const result = applyAttempt(encounter, hit);
 
         if (result.outcome === 'caught') {
@@ -407,6 +442,7 @@ export function createGameStore(deps: GameStoreDeps): StoreApi<GameState> {
                 dex: withCaught.dex,
                 team: withCaught.team,
                 events: appendEvent(save, event).events,
+                ...supplies,
               },
               now,
               [outcomeLog('caught', encounter, now, save.dex.caught)],
@@ -421,6 +457,7 @@ export function createGameStore(deps: GameStoreDeps): StoreApi<GameState> {
               dex: withCaught.dex,
               team: withCaught.team,
               events: appendEvent(save, event).events,
+              ...supplies,
             },
             now,
             [outcomeLog('caught', encounter, now, save.dex.caught)],
@@ -433,22 +470,30 @@ export function createGameStore(deps: GameStoreDeps): StoreApi<GameState> {
             creatureId: encounter.creatureId,
             location,
           };
-          commit({ world: ended.world, events: appendEvent(save, event).events }, now, [
-            outcomeLog('escaped', encounter, now, save.dex.caught),
-          ]);
+          commit(
+            { world: ended.world, events: appendEvent(save, event).events, ...supplies },
+            now,
+            [outcomeLog('escaped', encounter, now, save.dex.caught)],
+          );
         } else {
           // 失败一次：只更新剩余次数，遭遇留在原地。
-          commit({ world: replaceEncounter(save.world, location, result.encounter) }, now);
+          commit(
+            { world: replaceEncounter(save.world, location, result.encounter), ...supplies },
+            now,
+          );
         }
         return result.outcome;
       },
-      battleCapture(location, hit, next) {
+      battleCapture(location, hit, next, spent = null) {
         const now = clock.now();
-        const save = get().save;
-        const encounter = save.world.locations[location].encounter;
+        const before = get().save;
+        const encounter = before.world.locations[location].encounter;
         if (encounter === null) {
           return;
         }
+        // 09 R3：接住了才扣捕获块
+        const save = spent === null ? before : spendBlock(before, spent);
+        const supplies = { supplies: save.supplies };
         if (hit) {
           // 引擎把抓到的那只记在 wildDone 里（B8），个体按它建
           const record = next.wildDone.filter((item) => item.captured).at(-1);
@@ -481,6 +526,7 @@ export function createGameStore(deps: GameStoreDeps): StoreApi<GameState> {
             dex: withCaught.dex,
             team: withCaught.team,
             events: appendEvent(save, event).events,
+            ...supplies,
           };
           const log = [outcomeLog('caught', encounter, now, save.dex.caught)];
           if (next.result === null) {
@@ -494,7 +540,11 @@ export function createGameStore(deps: GameStoreDeps): StoreApi<GameState> {
               attemptsLeft: spawnConfig.attempts,
               twins: { left: 1, firstSchedule: record.traits.schedule },
             };
-            commit({ ...common, world: replaceEncounter(save.world, location, remaining) }, now, log);
+            commit(
+              { ...common, world: replaceEncounter(save.world, location, remaining) },
+              now,
+              log,
+            );
             return;
           }
           const ended = endInWorld(save.world, location, now, 'caught');
@@ -509,9 +559,11 @@ export function createGameStore(deps: GameStoreDeps): StoreApi<GameState> {
             creatureId: encounter.creatureId,
             location,
           };
-          commit({ world: ended.world, events: appendEvent(save, event).events }, now, [
-            outcomeLog('escaped', encounter, now, save.dex.caught),
-          ]);
+          commit(
+            { world: ended.world, events: appendEvent(save, event).events, ...supplies },
+            now,
+            [outcomeLog('escaped', encounter, now, save.dex.caught)],
+          );
           return;
         }
         // 没中：这一下只减剩余次数，遭遇留在原地
@@ -521,6 +573,7 @@ export function createGameStore(deps: GameStoreDeps): StoreApi<GameState> {
               ...encounter,
               attemptsLeft: next.attemptsLeft,
             }),
+            ...supplies,
           },
           now,
         );
@@ -613,6 +666,25 @@ export function createGameStore(deps: GameStoreDeps): StoreApi<GameState> {
       mergeBranch(targetUid, materialUids) {
         const now = clock.now();
         replaceSave(mergeBranchInSave(get().save, targetUid, materialUids, now), now);
+      },
+      claimSupplies() {
+        const now = clock.now();
+        const result = claimInSave(get().save, now);
+        if (result === null) {
+          return null;
+        }
+        replaceSave(result.save, now);
+        return result.report;
+      },
+      exchangeBlocks(id, count) {
+        const now = clock.now();
+        replaceSave(exchangeInSave(get().save, id, count, now), now);
+      },
+      archive(uids, locked) {
+        const now = clock.now();
+        const result = archiveInSave(get().save, uids, now, locked);
+        replaceSave(result.save, now);
+        return result.points;
       },
       markEncountersViewed() {
         const ids = encounterIds(get().save.world);
@@ -741,6 +813,29 @@ export function createGameStore(deps: GameStoreDeps): StoreApi<GameState> {
           if (next !== save) {
             replaceSave(next, now);
           }
+        },
+        addSupplies(count, points) {
+          const now = clock.now();
+          const save = get().save;
+          const blocks = { ...save.supplies.blocks };
+          for (const block of catchBlocks) {
+            if (!block.unlimited) {
+              blocks[block.id] += count;
+            }
+          }
+          commit(
+            { supplies: { ...save.supplies, blocks, points: save.supplies.points + points } },
+            now,
+          );
+        },
+        resetClaim() {
+          const now = clock.now();
+          const save = get().save;
+          const last = save.supplies.lastClaimDay;
+          if (last === null) {
+            return;
+          }
+          commit({ supplies: { ...save.supplies, lastClaimDay: last - 1 } }, now);
         },
         resetSave() {
           const now = clock.now();

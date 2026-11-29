@@ -17,7 +17,7 @@ import {
   type Individual,
   type LogEntry,
   type SaveEvent,
-  type SaveV6,
+  type SaveV7,
 } from './save';
 import { findCreature } from './spawn';
 import { skillFieldsOf } from './stats';
@@ -60,7 +60,7 @@ export interface CoopDelivery {
 export type Delivery = TradeDelivery | CoopDelivery;
 
 export interface DeliveryOutcome {
-  save: SaveV6;
+  save: SaveV7;
   /** 这张单本身（提示文案按它区分交换和协作）。 */
   delivery: Delivery;
   /** 得到的个体当场进化了（S27）：进化前后的编号，界面弹进化演出。 */
@@ -77,7 +77,7 @@ export interface DeliveryOutcome {
  * 2. 交换（C4）走 applyTrade，协作捕捉（C6）走 applyCoop。两者都会把 id 记进 appliedDeliveries（只留最近 200 个）。
  */
 export function applyDelivery(
-  save: SaveV6,
+  save: SaveV7,
   delivery: Delivery,
   now: number,
   rng: Rng,
@@ -99,7 +99,7 @@ export function applyDelivery(
  * 4. 日志一条：`traded: {名} ← {from}`，tone ok。
  * 5. appliedDeliveries 追加 id，只留最近 200 个。
  */
-function applyTrade(save: SaveV6, delivery: TradeDelivery, now: number, rng: Rng): DeliveryOutcome {
+function applyTrade(save: SaveV7, delivery: TradeDelivery, now: number, rng: Rng): DeliveryOutcome {
   // 拿走的那只：收藏、出战队伍、防守队里都去掉
   const gone = delivery.remove;
   const collection = save.collection.filter((item) => item.uid !== gone);
@@ -122,7 +122,7 @@ function applyTrade(save: SaveV6, delivery: TradeDelivery, now: number, rng: Rng
   }
 
   // 加进收藏；队伍不满时加到队尾；图鉴记为遇到和已捕获（不写 caught 事件）
-  let next: SaveV6 = {
+  let next: SaveV7 = {
     ...save,
     collection: [...collection, incoming],
     team: team.length < TEAM_SIZE ? [...team, incoming.uid] : team,
@@ -161,7 +161,7 @@ function applyTrade(save: SaveV6, delivery: TradeDelivery, now: number, rng: Rng
  * 个体差异：带着的就用它（发起人那张）；为 null 的（帮忙的人那张）用自己的随机数生成。
  * encounterId 对得上世界里某个地点的当前遭遇时，那个遭遇按 caught 结束，该地点开始下一轮倒计时（S34）。
  */
-function applyCoop(save: SaveV6, delivery: CoopDelivery, now: number, rng: Rng): DeliveryOutcome {
+function applyCoop(save: SaveV7, delivery: CoopDelivery, now: number, rng: Rng): DeliveryOutcome {
   const traits = delivery.traits ?? rollTraits(rng);
   let uid = makeId(rng);
   while (save.collection.some((item) => item.uid === uid)) {
@@ -207,7 +207,7 @@ function applyCoop(save: SaveV6, delivery: CoopDelivery, now: number, rng: Rng):
     text: `caught: ${findCreature(delivery.creatureId).name} @${locations[delivery.location].name}（和 ${delivery.partner} 一起）`,
     tone: 'ok',
   };
-  const next: SaveV6 = {
+  const next: SaveV7 = {
     ...appendEvent({ ...added, world }, event),
     log: [entry, ...added.log].slice(0, LOG_LIMIT),
     appliedDeliveries: [...save.appliedDeliveries, delivery.id].slice(-APPLIED_DELIVERY_LIMIT),

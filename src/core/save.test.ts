@@ -18,7 +18,7 @@ import {
   SAVE_VERSION,
   type Individual,
   type SaveEvent,
-  type SaveV6,
+  type SaveV7,
 } from './save';
 import { defaultLoadout, expToNext, skillFieldsOf, skillsKnownAt } from './stats';
 
@@ -51,7 +51,7 @@ function individual(overrides: Partial<Individual> = {}): Individual {
 }
 
 /** 把 v3 存档还原成 v1 的样子：没有 team 和 bestStage，个体没有 learned / loadout，版本号是 1。 */
-function asV1(save: SaveV6): Record<string, unknown> {
+function asV1(save: SaveV7): Record<string, unknown> {
   const raw: Record<string, unknown> = JSON.parse(JSON.stringify(save));
   raw.version = 1;
   delete raw.team;
@@ -67,7 +67,7 @@ function asV1(save: SaveV6): Record<string, unknown> {
 }
 
 /** 把 v3 存档还原成 v2 的样子：版本号是 2，图鉴没有 bestStage（个体本来就带 stage）。 */
-function asV2(save: SaveV6): Record<string, unknown> {
+function asV2(save: SaveV7): Record<string, unknown> {
   const raw = rawOf(save);
   raw.version = 2;
   delete (raw.dex as Record<string, unknown>).bestStage;
@@ -75,7 +75,7 @@ function asV2(save: SaveV6): Record<string, unknown> {
 }
 
 /** 当前版本存档的可变副本，用来改坏某个字段后再 parseSave。 */
-function rawOf(save: SaveV6): Record<string, unknown> {
+function rawOf(save: SaveV7): Record<string, unknown> {
   return JSON.parse(JSON.stringify(save)) as Record<string, unknown>;
 }
 
@@ -256,7 +256,7 @@ describe('migrate', () => {
 
   it('v1 存档升到当前版本：每只补 learned / loadout，队伍是等级最高的 3 只（D26），图鉴补 bestStage', () => {
     const base = newSave(NOW, rng());
-    const save: SaveV6 = {
+    const save: SaveV7 = {
       ...base,
       collection: [
         base.collection[0],
@@ -543,15 +543,15 @@ function event(at: number): SaveEvent {
 
 describe('v3 → v4 迁移（B8）', () => {
   /** v3 存档：和 v4 的结构一样，只是 version 是 3、个体没有补编辑器技能。 */
-  function asV3(save: SaveV6): Record<string, unknown> {
+  function asV3(save: SaveV7): Record<string, unknown> {
     const raw = rawOf(save);
     raw.version = 3;
     return raw;
   }
 
-  it('SAVE_VERSION 是 6（C4 起）', () => {
-    expect(SAVE_VERSION).toBe(6);
-    expect(newSave(NOW, rng()).version).toBe(6);
+  it('SAVE_VERSION 是 7（09 文档起）', () => {
+    expect(SAVE_VERSION).toBe(7);
+    expect(newSave(NOW, rng()).version).toBe(7);
   });
 
   it('等级 ≥ 20 且还没学会编辑器技能的个体，补进 learned 末尾；loadout 不动', () => {
@@ -644,7 +644,7 @@ describe('编辑器技能：新抓到的个体（B8）', () => {
 });
 
 /** 把当前版本存档还原成 v4 的样子：版本号是 4，没有防守队（C3）。 */
-function asV4(save: SaveV6): Record<string, unknown> {
+function asV4(save: SaveV7): Record<string, unknown> {
   const raw = rawOf(save);
   raw.version = 4;
   delete raw.defense;
@@ -656,7 +656,7 @@ describe('v4 → v5 迁移（C3，S17）', () => {
     const base = newSave(NOW, rng());
     const withCaught = addCaught(base, individual({ uid: 'cccccccccccc', creatureId: '002', level: 22 }));
     const migrated = migrate(asV4(withCaught), NOW, rng());
-    expect(migrated.version).toBe(6);
+    expect(migrated.version).toBe(SAVE_VERSION);
     expect(migrated.team).toEqual(withCaught.team);
     expect(migrated.defense).toEqual(withCaught.team);
   });
@@ -689,7 +689,7 @@ describe('v4 → v5 迁移（C3，S17）', () => {
 });
 
 /** 把当前存档改回 v5 的样子：没有 appliedDeliveries，个体没有 reviewed、received。 */
-function asV5(save: SaveV6): Record<string, unknown> {
+function asV5(save: SaveV7): Record<string, unknown> {
   const raw = rawOf(save);
   raw.version = 5;
   delete raw.appliedDeliveries;
@@ -707,7 +707,7 @@ describe('v5 → v6 迁移（C4，S16、S27）', () => {
     const base = newSave(NOW, rng());
     const withCaught = addCaught(base, individual({ uid: 'cccccccccccc', creatureId: '002', level: 22 }));
     const migrated = migrate(asV5(withCaught), NOW, rng());
-    expect(migrated.version).toBe(6);
+    expect(migrated.version).toBe(SAVE_VERSION);
     expect(migrated.appliedDeliveries).toEqual([]);
     expect(migrated.collection.map((item) => item.reviewed)).toEqual([false, false]);
     expect(migrated.collection[1].uid).toBe('cccccccccccc');

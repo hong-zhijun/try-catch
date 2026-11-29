@@ -51,6 +51,23 @@
   font-size: var(--fs-xs);
   font-weight: 700;
 }
+/* 数量（09 R20）：等宽小字；没货写印章红 */
+.count {
+  font-family: var(--font-num);
+  font-size: var(--fs-10);
+  line-height: 1;
+  color: var(--c-ink-2);
+}
+.none {
+  color: var(--c-seal);
+}
+/* 选中的没货时的提示行 */
+.empty {
+  margin: var(--sp-1) 0 0;
+  font-family: var(--font-hand);
+  font-size: var(--fs-md);
+  color: var(--c-seal);
+}
 /* 选中：笔色描边、便签底，图标放大一点 */
 .selected {
   color: var(--c-pen);
@@ -152,6 +169,12 @@
   }
   .short {
     font-size: var(--fs-10);
+  }
+  .count {
+    font-size: var(--fs-8);
+  }
+  .empty {
+    font-size: var(--fs-sm);
   }
   .tag {
     top: 0;

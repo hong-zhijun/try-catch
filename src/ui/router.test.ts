@@ -10,7 +10,10 @@ describe('matchRoute（U1 路由表，docs/tasks/U1.md 第 1.1 节）', () => {
   });
 
   it('遭遇：/encounter/:location，地点要认识', () => {
-    expect(matchRoute('/encounter/workspace')).toEqual({ name: 'encounter', location: 'workspace' });
+    expect(matchRoute('/encounter/workspace')).toEqual({
+      name: 'encounter',
+      location: 'workspace',
+    });
     expect(matchRoute('/encounter/nowhere')).toBeNull();
   });
 
@@ -26,6 +29,7 @@ describe('matchRoute（U1 路由表，docs/tasks/U1.md 第 1.1 节）', () => {
     expect(matchRoute('/colleagues/')).toEqual({ name: 'colleagues' });
     expect(matchRoute('/inbox')).toEqual({ name: 'inbox' });
     expect(matchRoute('/inbox/')).toEqual({ name: 'inbox' });
+    expect(matchRoute('/supply')).toEqual({ name: 'supply' });
   });
 
   it('战报回放：/battle/:id 盖在收件箱上，编号是数字', () => {

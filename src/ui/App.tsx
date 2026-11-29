@@ -25,6 +25,7 @@ import { FloorPage } from './pages/FloorPage';
 import { HomePage } from './pages/HomePage';
 import { InboxPage } from './pages/InboxPage';
 import { LoginPage } from './pages/LoginPage';
+import { SupplyPage } from './pages/SupplyPage';
 import { TeamPage } from './pages/TeamPage';
 import { matchRoute, navigate, useHashRoute, type Route } from './router';
 import styles from './App.module.css';
@@ -315,6 +316,14 @@ function overlayOf(route: Route) {
           <Suspense fallback={null}>
             <ReplayPage key={route.id} id={route.id} backTo="/colleagues" />
           </Suspense>
+        </>
+      );
+    case 'supply':
+      return (
+        <>
+          <HubDialog title="领用处">
+            <SupplyPage />
+          </HubDialog>
         </>
       );
     case 'inbox':

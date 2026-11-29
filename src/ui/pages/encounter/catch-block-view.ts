@@ -1,7 +1,12 @@
 /**
  * 捕获块面板的文字和颜色（E3 3.1）。纯函数，不碰 DOM；数字来自 src/data/catch-blocks.ts。
  */
-import { captureBalance, type CatchBlockDef } from '../../../data/catch-blocks';
+import {
+  captureBalance,
+  catchBlocks,
+  type CatchBlockDef,
+  type CatchBlockId,
+} from '../../../data/catch-blocks';
 import { rarities } from '../../../data/rarities';
 import type { RarityId } from '../../../data/types';
 import { rarityColor } from '../../theme';
@@ -40,4 +45,34 @@ export function holdPercentText(chance: number | null): string {
 export function blockColor(block: CatchBlockDef): string {
   const found = Object.values(rarities).find((item) => item.order === block.tier);
   return found === undefined ? rarityColor.debug : rarityColor[found.id];
+}
+
+/** 托盘里一个捕获块现在有几个（09 R20）：不限量的为 Infinity。 */
+export type BlockCounter = (id: CatchBlockId) => number;
+
+/**
+ * 托盘该选中哪个（09 R20、R21）：
+ * - 选过的还有货，就用选过的；
+ * - 稀有度不知道（空指针没抓到过）：有货的最高一级；
+ * - 否则：刚好够用、而且有货的最低一级；都没货时选刚好够用的那一级（界面置灰，不能捕捉）。
+ */
+export function pickBlock(
+  rarity: RarityId | null,
+  count: BlockCounter,
+  remembered: CatchBlockId | null,
+): CatchBlockId {
+  if (remembered !== null && count(remembered) > 0) {
+    return remembered;
+  }
+  if (rarity === null) {
+    const stocked = catchBlocks.filter((block) => count(block.id) > 0);
+    return (stocked.at(-1) ?? catchBlocks[catchBlocks.length - 1]).id;
+  }
+  const usable = catchBlocks.filter((block) => block.tier >= rarities[rarity].order);
+  return (usable.find((block) => count(block.id) > 0) ?? usable[0]).id;
+}
+
+/** 数量的文字：不限量写 ∞（09 R20）。 */
+export function countText(count: number): string {
+  return Number.isFinite(count) ? `×${count}` : '∞';
 }

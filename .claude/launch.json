@@ -1,12 +1,36 @@
 {
   "version": "0.0.1",
   "configurations": [
-    { "name": "dev", "runtimeExecutable": "npm", "runtimeArgs": ["run", "dev"], "port": 5173 },
+    {
+      "name": "dev",
+      "runtimeExecutable": "npm",
+      "runtimeArgs": [
+        "run",
+        "dev"
+      ],
+      "port": 5173
+    },
     {
       "name": "review",
       "runtimeExecutable": "node",
-      "runtimeArgs": ["node_modules/vite/bin/vite.js", "--port=5181", "--strictPort", "--bypass-lock"],
+      "runtimeArgs": [
+        "node_modules/vite/bin/vite.js",
+        "--port=5181",
+        "--strictPort",
+        "--bypass-lock"
+      ],
       "port": 5181
+    },
+    {
+      "name": "supply",
+      "runtimeExecutable": "node",
+      "runtimeArgs": [
+        "node_modules/vite/bin/vite.js",
+        "--port=5183",
+        "--strictPort",
+        "--bypass-lock"
+      ],
+      "port": 5183
     }
   ]
 }

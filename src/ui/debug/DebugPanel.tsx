@@ -284,6 +284,16 @@ function Panel() {
         </button>
       </div>
 
+      {/* 09 文档：捕获块和领用的调试 */}
+      <div className={styles.row}>
+        <button type="button" onClick={act(() => debug.addSupplies(10, 100))}>
+          捕获块各 +10、复用点 +100
+        </button>
+        <button type="button" onClick={act(() => debug.resetClaim())}>
+          今天可以再领一次
+        </button>
+      </div>
+
       <Modal
         open={resetOpen}
         onClose={() => setResetOpen(false)}

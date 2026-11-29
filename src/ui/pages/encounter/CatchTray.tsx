@@ -9,7 +9,14 @@ import {
 import type { RarityId } from '../../../data/types';
 import { LockIcon } from '../../components/LockIcon';
 import { cx } from '../../cx';
-import { blockColor, holdPercentText, overTierShort, overTierTag } from './catch-block-view';
+import {
+  blockColor,
+  countText,
+  holdPercentText,
+  overTierShort,
+  overTierTag,
+  type BlockCounter,
+} from './catch-block-view';
 import styles from './CatchTray.module.css';
 
 export interface CatchTrayProps {
@@ -24,6 +31,8 @@ export interface CatchTrayProps {
   onChange(block: CatchBlockId): void;
   attemptsLeft: number;
   attemptsTotal: number;
+  /** 每个捕获块现在有几个（09 R20）：不限量的为 Infinity。 */
+  count: BlockCounter;
   /** 演出中等：整个托盘不能点。 */
   disabled?: boolean;
 }
@@ -31,6 +40,7 @@ export interface CatchTrayProps {
 /**
  * 捕获块托盘（U3，取代选择弹窗）：五个捕获块一排，图标 + 短名；接不住的置灰挂锁，范围太宽的角上标扣减。
  * 下面一行写当前选中的代码写法、按住概率和剩余次数。选中的值由调用方保存（同一个遭遇里记住）。
+ * 每格写数量（09 R20）：没货的置灰写「没货」，不能选；选中的没货时下面多一行提示去领用处。
  */
 export function CatchTray({
   rarity,
@@ -40,12 +50,14 @@ export function CatchTray({
   onChange,
   attemptsLeft,
   attemptsTotal,
+  count,
   disabled = false,
 }: CatchTrayProps) {
   const idBase = useId();
   const selected = findCatchBlock(value);
   const chance =
     rarity === null ? null : holdChance({ rarity, hpRatio, hasStatus, block: selected });
+  const outOfStock = count(value) <= 0;
   const tries = Array.from({ length: attemptsTotal }, (_, index) =>
     index < attemptsLeft ? '☐' : '☒',
   ).join(' ');
@@ -54,7 +66,10 @@ export function CatchTray({
     <div className={styles.tray}>
       <div role="radiogroup" aria-label="捕获块" className={styles.cells}>
         {catchBlocks.map((item) => {
-          const reason = rarity === null ? null : blockBlockedReason(item, rarity);
+          const have = count(item.id);
+          const reason =
+            (rarity === null ? null : blockBlockedReason(item, rarity)) ??
+            (have <= 0 ? `${item.name}没货了` : null);
           const tag = overTierShort(item, rarity);
           const isSelected = item.id === value;
           const reasonId = `${idBase}-${item.id}`;
@@ -78,6 +93,9 @@ export function CatchTray({
             >
               <img className={styles.icon} src={catchBlockIcon(item.id)} alt="" draggable={false} />
               <span className={styles.short}>{item.short}</span>
+              <span className={cx(styles.count, have <= 0 && styles.none)}>
+                {have <= 0 ? '没货' : countText(have)}
+              </span>
               {reason !== null && (
                 <>
                   <LockIcon className={styles.lock} />
@@ -99,6 +117,11 @@ export function CatchTray({
         </span>
         <span className={styles.tries}>剩余 {tries}</span>
       </p>
+      {outOfStock && (
+        <p className={styles.empty} role="status">
+          没有够用的捕获块了，去工作台的领用处看看
+        </p>
+      )}
     </div>
   );
 }

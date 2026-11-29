@@ -1,7 +1,7 @@
 import type Database from 'better-sqlite3';
 import { afterEach, describe, expect, it } from 'vitest';
 import { createManualClock, type ManualClock } from '../src/core/clock';
-import { addCaught, newSave, type Individual, type SaveV6 } from '../src/core/save';
+import { addCaught, newSave, type Individual, type SaveV7 } from '../src/core/save';
 import { createRng } from '../src/core/rng';
 import { defaultLoadout, skillsKnownAt } from '../src/core/stats';
 import type { TradeView } from '../src/shared/api';
@@ -74,12 +74,12 @@ function individual(uid: string, creatureId: string, level: number): Individual 
 }
 
 /** 新存档（开局那只蛋）加上这些个体。 */
-function saveWith(...items: Individual[]): SaveV6 {
+function saveWith(...items: Individual[]): SaveV7 {
   return items.reduce((save, item) => addCaught(save, item), newSave(NOW, createRng(2)));
 }
 
 /** 按当前的 rev 上传整份存档（第一次传 rev 为 0）。 */
-async function upload(app: App, token: string, save: SaveV6): Promise<void> {
+async function upload(app: App, token: string, save: SaveV7): Promise<void> {
   const current = await app.handle(request('GET', '/api/save', { token }));
   const rev = (current.body as { rev: number }).rev;
   const res = await app.handle(

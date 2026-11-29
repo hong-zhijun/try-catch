@@ -33,6 +33,7 @@ import { findSkill } from '../../core/stats';
 import { battleWildSpecs } from '../../core/twins';
 import type { Encounter } from '../../core/world';
 import { findCatchBlock, type CatchBlockDef, type CatchBlockId } from '../../data/catch-blocks';
+import { blockCount } from '../../core/supply';
 import { coopConfig } from '../../data/coop-config';
 import { locations } from '../../data/locations';
 import { spawnConfig } from '../../data/spawn-config';
@@ -62,6 +63,7 @@ import { navigate } from '../router';
 import { BattleControls } from './encounter/BattleControls';
 import { BreakpointBar, type BreakpointBarHandle } from './encounter/BreakpointBar';
 import { CatchTray } from './encounter/CatchTray';
+import { pickBlock } from './encounter/catch-block-view';
 import { formatGrowth, growthNotice } from './encounter/battle-log';
 import { canSwitch, fieldTags, hpViewOf, statusTags, type HpView } from './encounter/battle-view';
 import { playBattleEvents } from './encounter/play-events';
@@ -122,11 +124,6 @@ function directAim(params: CaptureParams): AimState {
   return { params, zone: rollZone(params.zoneWidth * captureZoneFactor(1), rng) };
 }
 
-/** 托盘的默认选中：刚好够用的那一级；稀有度不知道（空指针没抓到过）时是万能捕获块（E3 3.1）。 */
-function defaultBlockIdOf(rarity: RarityId | null): CatchBlockId {
-  return rarity === null ? 'catch-all' : defaultBlock(rarity).id;
-}
-
 /** 没抓到的结果文字：断错行（U3）；挣脱了；接不住（等级不够，按住直接失败）。 */
 function missText(note: StrikeNote, name: string, attemptsLeft: number): string {
   switch (note.result) {
@@ -137,6 +134,11 @@ function missText(note: StrikeNote, name: string, attemptsLeft: number): string 
     default:
       return `断错行了，还剩 ${attemptsLeft} 次机会`;
   }
+}
+
+/** 这次停笔用掉的捕获块（09 R3、R21）：接住了（抓到、挣脱）才扣；没打中、接不住不扣。 */
+function spentBy(result: CatchResult, block: CatchBlockId): CatchBlockId | null {
+  return result === 'caught' || result === 'broke-free' ? block : null;
 }
 
 /** 抓到后停留多久再回楼层。 */
@@ -158,6 +160,8 @@ export function EncounterPage({ location }: EncounterPageProps) {
   const now = useGame((s) => s.now);
   const caughtIds = useGame((s) => s.save.dex.caught);
   const teamSize = useGame((s) => s.save.team.length);
+  /** 捕获块数量（09 R20）：托盘显示、默认选中、能不能捕捉都看它。 */
+  const supplies = useGame((s) => s.save.supplies);
   const attempt = useGame((s) => s.attempt);
   const battleCapture = useGame((s) => s.battleCapture);
   const forceHold = useGame((s) => s.forceHold);
@@ -201,8 +205,13 @@ export function EncounterPage({ location }: EncounterPageProps) {
     encounter === null || displayInfo(encounter, caughtIds).unknown
       ? null
       : findCreature(encounter.creatureId).rarity;
-  /** 现在选中的捕获块：选过的，或者刚好够用的那一级。 */
-  const chosenBlock: CatchBlockId = remembered ?? defaultBlockIdOf(shownRarity);
+  /** 每个捕获块现在有几个：不限量的为 Infinity。 */
+  const countOf = (id: CatchBlockId): number =>
+    findCatchBlock(id).unlimited ? Infinity : supplies.blocks[id];
+  /** 现在选中的捕获块（09 R20、R21）：选过的还有货就用它，否则刚好够用、有货的最低一级。 */
+  const chosenBlock: CatchBlockId = pickBlock(shownRarity, countOf, remembered);
+  /** 选中的捕获块没货：不能开始打断点。 */
+  const noStock = countOf(chosenBlock) <= 0;
   /** 战斗里点了「捕捉」、托盘开着（U3 A3.4）。 */
   const [battleTray, setBattleTray] = useState(false);
   /** 打完断点后断点行的标记：命中闪黄。回到就绪时清掉。 */
@@ -523,7 +532,8 @@ export function EncounterPage({ location }: EncounterPageProps) {
         rng,
       );
       setMark(result === 'zone-miss' ? 'miss' : 'hit');
-      const outcome = attempt(location, result === 'caught');
+      // 09 R3、R21：接住了才扣捕获块（抓到、挣脱）；没打中、接不住都不扣
+      const outcome = attempt(location, result === 'caught', spentBy(result, block.id));
       // 失败时 store 里的遭遇换了（剩余次数减一），页面跟着换
       const latest = gameStore.getState().save.world.locations[location].encounter;
       if (outcome === 'miss' && latest !== null) {
@@ -548,6 +558,10 @@ export function EncounterPage({ location }: EncounterPageProps) {
       return;
     }
     if (phase === 'ready') {
+      // 09 R20：选中的捕获块没货时不能开始
+      if (blockCount(gameStore.getState().save, chosenBlock) <= 0) {
+        return;
+      }
       setMark(null);
       setPhase('aiming');
       return;
@@ -756,6 +770,10 @@ export function EncounterPage({ location }: EncounterPageProps) {
     if (current === null || busyRef.current || phase !== 'ready') {
       return;
     }
+    // 09 R20：选中的捕获块没货时不能开始
+    if (blockCount(gameStore.getState().save, chosenBlock) <= 0) {
+      return;
+    }
     const params = captureParams(encounter, gameStore.getState().now);
     setAim({ params, zone: rollZone(captureZoneWidth(params.zoneWidth, current), rng) });
     setMark(null);
@@ -805,7 +823,7 @@ export function EncounterPage({ location }: EncounterPageProps) {
     // TODO(规则待定): 战斗里接不住（只有空指针没抓到过时会遇到）也写「挣脱了」；文档 3.3 只写了挣脱。
     const brokeFree = result === 'broke-free' || result === 'too-small';
     const { state, events } = resolveTurn(current, { kind: 'capture', hit, brokeFree }, rng);
-    battleCapture(location, hit, state);
+    battleCapture(location, hit, state, spentBy(result, block.id));
     // 战斗还没结束（没抓到，或竞态双子的替补接着上场）时遭遇还在，不算「已经结束」
     resolvingRef.current = state.result !== null;
     void playEvents(current, state, events, block);
@@ -1037,6 +1055,7 @@ export function EncounterPage({ location }: EncounterPageProps) {
       onChange={chooseBlock}
       attemptsLeft={attemptsLeft}
       attemptsTotal={spawnConfig.attempts}
+      count={countOf}
       disabled={phase === 'animating' || hidden}
     />
   );
@@ -1092,6 +1111,7 @@ export function EncounterPage({ location }: EncounterPageProps) {
               onCapture={startBattleCapture}
               onFlee={requestLeave}
               onAim={aimInBattle}
+              aimDisabled={noStock}
               onBack={backFromCapture}
               onStop={() => barRef.current?.stop()}
               onCancel={cancelAim}
@@ -1125,7 +1145,7 @@ export function EncounterPage({ location }: EncounterPageProps) {
             <div className={styles.acts}>
               {phase === 'ready' ? (
                 <>
-                  <Button variant="primary" disabled={hidden} onClick={handlePrimary}>
+                  <Button variant="primary" disabled={hidden || noStock} onClick={handlePrimary}>
                     捕捉
                   </Button>
                   <Button disabled={hidden || teamSize === 0} onClick={startBattleAction}>

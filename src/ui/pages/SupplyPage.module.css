@@ -1,0 +1,198 @@
+/*
+ * 领用处（09 文档）：工作台上的弹窗正文。标题线、白纸、列表的样子照收件箱。
+ * 颜色、字号、间距只用样式变量。
+ */
+.page {
+  min-width: 0;
+}
+.cap {
+  font-family: var(--font-title);
+  font-weight: 900;
+  font-size: var(--fs-17);
+  letter-spacing: 0.1em;
+  border-bottom: 1px solid var(--c-ink);
+  padding-bottom: var(--sp-1);
+  margin: 0 0 var(--sp-3);
+}
+.capGap {
+  margin-top: var(--sp-6);
+}
+
+/* 一张白纸：领用、归档两块 */
+.sheet {
+  padding: var(--sp-4);
+  background: var(--c-sheet);
+  box-shadow: var(--shadow-file);
+}
+.claimRow {
+  display: flex;
+  align-items: center;
+  gap: var(--sp-4);
+}
+.claimText {
+  flex: 1;
+  min-width: 0;
+  margin: 0;
+  font-size: var(--fs-md);
+}
+.ready,
+.done {
+  margin: 0;
+}
+.done {
+  font-family: var(--font-hand);
+  color: var(--c-ink-2);
+}
+.streak {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--sp-1) var(--sp-2);
+  margin: var(--sp-2) 0 0;
+  font-size: var(--fs-sm);
+  color: var(--c-ink-2);
+}
+.cells {
+  display: inline-flex;
+  gap: var(--sp-1);
+  font-family: var(--font-hand);
+  font-size: var(--fs-18);
+  color: var(--c-ink-3);
+}
+.on {
+  color: var(--c-pen);
+}
+.note {
+  margin: var(--sp-3) 0 0;
+  padding-top: var(--sp-2);
+  border-top: 1px dashed var(--c-line);
+  font-size: var(--fs-sm);
+  color: var(--c-ink-3);
+}
+
+/* 库存：五个捕获块 + 复用点，一排等宽 */
+.stock {
+  display: grid;
+  grid-template-columns: repeat(6, minmax(0, 1fr));
+  gap: var(--sp-2);
+}
+.stockCell {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: var(--sp-1);
+  min-width: 0;
+  padding: var(--sp-2) var(--sp-1);
+  background: var(--c-sheet);
+  box-shadow: var(--shadow-file);
+}
+.icon {
+  width: var(--sz-block-icon);
+  height: var(--sz-block-icon);
+  object-fit: contain;
+}
+.short {
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-family: var(--font-num);
+  font-size: var(--fs-xs);
+  font-weight: 700;
+}
+.count {
+  font-family: var(--font-num);
+  font-size: var(--fs-sm);
+  color: var(--c-pen);
+}
+.empty .icon {
+  filter: grayscale(1);
+  opacity: 0.45;
+}
+.empty .count {
+  color: var(--c-seal);
+}
+.pointsNum {
+  font-family: var(--font-num);
+  font-size: var(--fs-xl);
+  font-weight: 700;
+  line-height: var(--sz-block-icon);
+  color: var(--c-pen);
+}
+
+/* 兑换列表 */
+.list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  background: var(--c-sheet);
+  box-shadow: var(--shadow-file);
+}
+.list li + li {
+  border-top: 1px dashed var(--c-line);
+}
+.row {
+  display: flex;
+  align-items: center;
+  gap: var(--sp-3);
+  min-height: var(--touch);
+  padding: var(--sp-2) var(--sp-4);
+}
+.rowIcon {
+  width: var(--sz-block-icon-sm);
+  height: var(--sz-block-icon-sm);
+  object-fit: contain;
+  flex: none;
+}
+.rowName {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 0 var(--sp-2);
+}
+.code {
+  font-family: var(--font-num);
+  font-size: var(--fs-xs);
+  color: var(--c-ink-2);
+}
+.price {
+  white-space: nowrap;
+  font-size: var(--fs-sm);
+  color: var(--c-ink-2);
+}
+
+/* 一键归档的确认清单 */
+.planList {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  max-height: 40vh;
+  overflow-y: auto;
+}
+.planList li {
+  display: flex;
+  justify-content: space-between;
+  gap: var(--sp-3);
+  padding: var(--sp-1) 0;
+  border-bottom: 1px dashed var(--c-line);
+}
+.planTotal {
+  margin: var(--sp-3) 0 0;
+}
+
+@media (max-width: 768px) {
+  .claimRow {
+    flex-direction: column;
+    align-items: stretch;
+  }
+  .stock {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+  .row {
+    padding: var(--sp-2) var(--sp-3);
+    gap: var(--sp-2);
+  }
+}

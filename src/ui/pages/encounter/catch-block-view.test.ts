@@ -1,6 +1,13 @@
 import { describe, expect, it } from 'vitest';
 import { catchBlocks } from '../../../data/catch-blocks';
-import { blockColor, holdPercentText, overTierShort, overTierTag } from './catch-block-view';
+import {
+  blockColor,
+  countText,
+  holdPercentText,
+  overTierShort,
+  overTierTag,
+  pickBlock,
+} from './catch-block-view';
 import { rarityColor } from '../../theme';
 
 const block = (id: string) => {
@@ -60,5 +67,38 @@ describe('overTierShort', () => {
     expect(overTierShort(block('typo'), 'debug')).toBeNull();
     expect(overTierShort(block('typo'), 'error')).toBeNull();
     expect(overTierShort(block('catch-all'), null)).toBeNull();
+  });
+});
+
+describe('pickBlock（09 R20、R21）', () => {
+  const stock =
+    (counts: Record<string, number>) =>
+    (id: string): number =>
+      id === 'typo' ? Infinity : (counts[id] ?? 0);
+
+  it('选过的还有货就用选过的', () => {
+    expect(pickBlock('info', stock({ exception: 1 }), 'exception')).toBe('exception');
+  });
+
+  it('选过的没货了，回到刚好够用、有货的最低一级', () => {
+    expect(pickBlock('info', stock({ runtime: 0, exception: 2 }), 'runtime')).toBe('exception');
+  });
+
+  it('DEBUG 永远有拼写捕获块', () => {
+    expect(pickBlock('debug', stock({}), null)).toBe('typo');
+  });
+
+  it('都没货时选刚好够用的那一级', () => {
+    expect(pickBlock('error', stock({ runtime: 3 }), null)).toBe('throwable');
+  });
+
+  it('稀有度不知道：有货的最高一级', () => {
+    expect(pickBlock(null, stock({ runtime: 1, throwable: 1 }), null)).toBe('throwable');
+    expect(pickBlock(null, stock({}), null)).toBe('typo');
+  });
+
+  it('countText：不限量写 ∞', () => {
+    expect(countText(Infinity)).toBe('∞');
+    expect(countText(3)).toBe('×3');
   });
 });
