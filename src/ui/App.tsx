@@ -1,4 +1,4 @@
-import { lazy, Suspense, useEffect } from 'react';
+import { lazy, Suspense, useEffect, type ReactNode } from 'react';
 import { findCreature } from '../core/spawn';
 import { areas } from '../data/areas';
 import { locations } from '../data/locations';
@@ -8,8 +8,9 @@ import { evolutionQueue, useEvolutionQueue } from '../state/evolution-queue';
 import { gameStore, useGame } from '../state/game-store';
 import { subscribeSaveError } from '../state/save-error';
 import { useSession } from '../state/session-store';
-import { AppShell, type ShellTab } from './layout/AppShell';
+import { AppShell } from './layout/AppShell';
 import { BossKey } from './boss/BossKey';
+import { Modal } from './components/Modal';
 import { ToastProvider } from './components/toast/ToastProvider';
 import { useToast } from './components/toast/useToast';
 import { DebugPanel } from './debug/DebugPanel';
@@ -21,6 +22,7 @@ import { DexPage } from './pages/DexPage';
 import { DetailPage } from './pages/DetailPage';
 import { EvolutionDialog } from './pages/encounter/EvolutionDialog';
 import { FloorPage } from './pages/FloorPage';
+import { HomePage } from './pages/HomePage';
 import { InboxPage } from './pages/InboxPage';
 import { LoginPage } from './pages/LoginPage';
 import { TeamPage } from './pages/TeamPage';
@@ -212,9 +214,9 @@ function VisibilityWatcher() {
 }
 
 /**
- * 楼层、图鉴、队伍是底层页面；遭遇、精灵详情是盖在底层上面的弹窗。
- * 底层的 AppShell 和页面在树里的位置、类型固定，打开或关闭弹窗时不会重新挂载，
- * 图鉴的筛选、进化链分组开关和滚动位置都保留。
+ * 底层页面只有三种：工作台（/）、楼层（/floor）、图鉴（/dex）。遭遇、精灵履历表是盖在底层上面的弹窗；
+ * 队伍、同事、收件箱是工作台上的弹窗（U1 第 6 节）。底层的 AppShell 和页面在树里的位置、类型固定，
+ * 打开或关闭弹窗时不会重新挂载，图鉴的筛选和滚动位置都保留。
  */
 function renderRoute(route: Route | null) {
   if (route === null) {
@@ -223,50 +225,59 @@ function renderRoute(route: Route | null) {
   if (route.name === 'assets') {
     return <AssetsPage />;
   }
-  const base = baseOf(route);
   return (
     <>
-      <AppShell active={base}>{pageOf(base)}</AppShell>
+      <AppShell>{pageOf(baseOf(route))}</AppShell>
       {overlayOf(route)}
     </>
   );
 }
 
-/** 路由属于哪个底层页签：精灵详情盖在图鉴上，遭遇盖在楼层上。 */
-function baseOf(route: Route): ShellTab {
+/** 底层页面。 */
+type BasePage = 'home' | 'floor' | 'dex';
+
+/** 路由属于哪个底层页面：精灵履历表盖在图鉴上，遭遇盖在楼层上，其余的弹窗都盖在工作台上。 */
+function baseOf(route: Route): BasePage {
   switch (route.name) {
     case 'dex':
     case 'detail':
       return 'dex';
-    case 'team':
-      return 'team';
-    case 'colleagues':
-    case 'challenge':
-      return 'colleagues';
-    case 'inbox':
-    case 'battle':
-      return 'inbox';
-    default:
+    case 'floor':
+    case 'encounter':
       return 'floor';
+    default:
+      return 'home';
   }
 }
 
-function pageOf(base: ShellTab) {
+function pageOf(base: BasePage) {
   switch (base) {
-    case 'dex':
-      return <DexPage />;
-    case 'team':
-      return <TeamPage />;
-    case 'colleagues':
-      return <ColleaguesPage />;
-    case 'inbox':
-      return <InboxPage />;
+    case 'home':
+      return <HomePage />;
     case 'floor':
       return <FloorPage />;
+    case 'dex':
+      return <DexPage />;
   }
 }
 
-/** 底层页面上面的弹窗；没有弹窗的路由返回 null。 */
+/**
+ * 工作台上的弹窗（队伍、同事、收件箱）：宽弹窗，关掉回到工作台。
+ * 弹窗里的页面不再有大标题，弹窗标题替代它。
+ */
+function HubDialog({ title, children }: { title: string; children: ReactNode }) {
+  return (
+    <Modal open size="wide" title={title} onClose={() => navigate('/')}>
+      {children}
+    </Modal>
+  );
+}
+
+/**
+ * 盖在底层上面的弹窗；没有弹窗的路由返回空的 Fragment。
+ * 每个分支都返回 Fragment、并且弹窗在同一个位置：从同事页挑战时，同事弹窗不会被卸载，
+ * 回放弹窗叠在它上面，关掉回放后同事弹窗的状态还在（队伍、收件箱同理）。
+ */
 function overlayOf(route: Route) {
   switch (route.name) {
     case 'detail':
@@ -278,21 +289,55 @@ function overlayOf(route: Route) {
           <EncounterPage location={route.location} />
         </Suspense>
       );
-    case 'battle':
-      // 战报回放盖在收件箱上（C3）；换了战报就整个换掉，画布和状态从头来
+    case 'team':
       return (
-        <Suspense fallback={null}>
-          <ReplayPage key={route.id} id={route.id} backTo="/inbox" />
-        </Suspense>
+        <>
+          <HubDialog title="队伍">
+            <TeamPage />
+          </HubDialog>
+        </>
+      );
+    case 'colleagues':
+      return (
+        <>
+          <HubDialog title="同事">
+            <ColleaguesPage />
+          </HubDialog>
+        </>
       );
     case 'challenge':
-      // 从同事页挑战：同一个回放弹窗，盖在同事页上，关掉回同事页
+      // 从同事页挑战：同事弹窗还在下面，战报盖在上面；换了战报就整个换掉，画布和状态从头来
       return (
-        <Suspense fallback={null}>
-          <ReplayPage key={route.id} id={route.id} backTo="/colleagues" />
-        </Suspense>
+        <>
+          <HubDialog title="同事">
+            <ColleaguesPage />
+          </HubDialog>
+          <Suspense fallback={null}>
+            <ReplayPage key={route.id} id={route.id} backTo="/colleagues" />
+          </Suspense>
+        </>
+      );
+    case 'inbox':
+      return (
+        <>
+          <HubDialog title="收件箱">
+            <InboxPage />
+          </HubDialog>
+        </>
+      );
+    case 'battle':
+      // 收件箱里看战报：收件箱弹窗还在下面，战报盖在上面（C3）
+      return (
+        <>
+          <HubDialog title="收件箱">
+            <InboxPage />
+          </HubDialog>
+          <Suspense fallback={null}>
+            <ReplayPage key={route.id} id={route.id} backTo="/inbox" />
+          </Suspense>
+        </>
       );
     default:
-      return null;
+      return <></>;
   }
 }

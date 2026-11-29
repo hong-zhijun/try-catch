@@ -1,0 +1,71 @@
+import { useEffect } from 'react';
+import { ltsCollected } from '../../core/dex';
+import { creatures } from '../../data/creatures';
+import { useGame } from '../../state/game-store';
+import { useSession } from '../../state/session-store';
+import { CoopBanner } from './floor/CoopBanner';
+import { DeskBlock } from './home/DeskBlock';
+import { DexBlock } from './home/DexBlock';
+import { FloorBlock } from './home/FloorBlock';
+import { InboxBlock } from './home/InboxBlock';
+import { TeamBlock } from './home/TeamBlock';
+import { encounterCountByArea } from './home/summary';
+import styles from './HomePage.module.css';
+
+/**
+ * 工作台（U1 3）：登录后的首页，各功能是这里的区块。
+ * 电脑端两列：左边楼层巡查（跨两行），右边图鉴和出战名单，最下面一行同事、收件箱各占一半；
+ * 手机端单列：协作求助、楼层巡查、收件箱、图鉴、出战名单、同事。
+ * 协作求助横条放在最上面（楼层页也保留一份）。工作台可见时，遭遇算已看（同楼层页）。
+ */
+export function HomePage() {
+  const save = useGame((s) => s.save);
+  const markEncountersViewed = useGame((s) => s.markEncountersViewed);
+  const broadcasts = useSession((s) => s.broadcasts);
+  const unread = useSession((s) => s.unreadBattles);
+  const pendingTrades = useSession((s) => s.pendingTrades);
+
+  // 工作台显示了每个区域的遭遇数，算已看；切到后台时不记（同楼层页）
+  useEffect(() => {
+    if (!document.hidden) {
+      markEncountersViewed();
+    }
+  });
+
+  const caughtCount = save.dex.caught.length;
+  const encounters = encounterCountByArea(save.world, caughtCount);
+  // 出战队伍按出场顺序取出个体；找不到的当作空位
+  const members = save.team.map((uid) => save.collection.find((item) => item.uid === uid));
+
+  return (
+    <div className={styles.home}>
+      <div className={styles.coop}>
+        <CoopBanner />
+      </div>
+      <FloorBlock
+        className={styles.floor}
+        caughtCount={caughtCount}
+        encounters={encounters}
+        broadcasts={broadcasts}
+        log={save.log}
+      />
+      <DexBlock
+        className={styles.dex}
+        caught={caughtCount}
+        lts={ltsCollected(save)}
+        total={creatures.length}
+      />
+      <TeamBlock className={styles.team} members={members} defenseCount={save.defense.length} />
+      <div className={styles.pair}>
+        <DeskBlock className={styles.colleagues} title="同事" href="#/colleagues" hint="打开 →">
+          <p className={styles.note}>挑战同事 · 交换精灵 · 本周排行</p>
+        </DeskBlock>
+        <InboxBlock
+          className={styles.inbox}
+          unread={unread}
+          pendingTrades={pendingTrades}
+        />
+      </div>
+    </div>
+  );
+}

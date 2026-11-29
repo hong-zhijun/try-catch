@@ -6,6 +6,7 @@ import { Button } from '../components/Button';
 import { Clip } from '../components/Clip';
 import { TextField } from '../components/TextField';
 import { cx } from '../cx';
+import { navigate } from '../router';
 import styles from './LoginPage.module.css';
 
 type Mode = 'login' | 'register';
@@ -43,7 +44,8 @@ export function LoginPage() {
       } else {
         await account.login(req);
       }
-      // 成功后界面切到游戏，这个页面会被卸载
+      // 登录后进工作台（U1 1.1）；成功后界面切到游戏，这个页面会被卸载
+      navigate('/');
     } catch (caught) {
       setError(messageOf(caught));
       setBusy(false);

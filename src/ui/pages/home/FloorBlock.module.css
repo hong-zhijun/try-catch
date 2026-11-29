@@ -1,0 +1,94 @@
+/* 工作台的楼层巡查（U1 3.3）：区域格子。颜色、字号、间距只用样式变量。 */
+
+/* 格子：电脑 3 列、手机 2 列；每格最小高度 --touch */
+.cells {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: var(--sp-3);
+}
+.cell {
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  gap: var(--sp-1);
+  min-width: 0;
+  min-height: var(--touch);
+  padding: var(--sp-2) var(--sp-3);
+  background: var(--c-sheet);
+  border: 1px solid var(--c-line);
+  color: var(--c-ink);
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+.cell:hover {
+  background: var(--c-sheet-hover);
+}
+/* 未开放：虚线框 */
+.locked {
+  background: transparent;
+  border: 1.5px dashed var(--c-ink-3);
+  color: var(--c-ink-3);
+}
+.name {
+  font-family: var(--font-title);
+  font-weight: 900;
+  font-size: var(--fs-sm);
+  overflow-wrap: anywhere;
+}
+/* 有遭遇：印章红楷体，「有动静」底下一道荧光笔（同平面图的写法） */
+.hot {
+  font-family: var(--font-hand);
+  font-size: var(--fs-md);
+  color: var(--c-seal);
+}
+.hot mark {
+  background: var(--c-marker);
+  color: inherit;
+  padding: 0 var(--sp-1);
+}
+.quiet {
+  font-family: var(--font-hand);
+  font-size: var(--fs-md);
+  color: var(--c-ink-3);
+}
+.progress {
+  display: flex;
+  align-items: center;
+  gap: var(--sp-1);
+  font-family: var(--font-num);
+  font-size: var(--fs-xs);
+  color: var(--c-ink-3);
+  white-space: nowrap;
+}
+/* 「已收集」三个字：手机格子窄，只留数字 */
+.wide {
+  white-space: pre;
+}
+
+/* 「进楼层 →」：头部右边的楷体蓝笔链接 */
+.enter {
+  font-family: var(--font-hand);
+  font-size: var(--fs-md);
+  color: var(--c-pen);
+  text-decoration: none;
+}
+.enter:hover {
+  text-decoration: underline;
+}
+
+@media (max-width: 768px) {
+  .cells {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: var(--sp-2);
+  }
+  .wide {
+    display: none;
+  }
+  /* AGENTS 规则 9：手机端点击区域至少 44px */
+  .enter {
+    min-height: var(--touch);
+    display: inline-flex;
+    align-items: center;
+  }
+}

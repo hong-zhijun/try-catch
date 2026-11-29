@@ -146,12 +146,8 @@ export function InboxPage() {
     .sort((a, b) => (b.resolvedAt ?? 0) - (a.resolvedAt ?? 0));
 
   return (
-    <section className={styles.page} aria-labelledby="inbox-title">
-      <h2 id="inbox-title" className={styles.title}>
-        收件箱
-      </h2>
-
-      <h3 className={styles.cap}>交换请求</h3>
+    <section className={styles.page} aria-label="收件箱">
+      <h4 className={styles.cap}>交换请求</h4>
       {trades.status === 'loading' && <p className={styles.notice}>正在读取…</p>}
       {trades.status === 'error' && <p className={styles.notice}>{trades.message}</p>}
       {trades.status === 'ready' && (
@@ -273,7 +269,7 @@ export function InboxPage() {
         </>
       )}
 
-      <h3 className={styles.cap}>战报</h3>
+      <h4 className={cx(styles.cap, styles.capGap)}>战报</h4>
       {state.status === 'loading' && <p className={styles.notice}>正在读取…</p>}
       {state.status === 'error' && (
         <p className={styles.notice}>

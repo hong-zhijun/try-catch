@@ -1,29 +1,31 @@
-/* 同事页（C3，4.3）：档案卡（白纸、回形针、表格线）。颜色、字号、间距只用样式变量。 */
+/* 同事（C3，U1 6：弹窗里的正文）：档案卡（白纸、回形针、表格线）。颜色、字号、间距只用样式变量。 */
 .page {
-  padding-top: var(--sp-6);
+  min-width: 0;
 }
-.title {
-  font-family: var(--font-title);
-  font-weight: 900;
-  font-size: var(--fs-26);
-  margin: 0 0 var(--sp-2);
+
+/* 第一行：挑战次数在左，刷新在右，中间不留大块空白 */
+.toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--sp-2) var(--sp-3);
+  margin-bottom: var(--sp-3);
 }
 .lead {
+  margin: 0;
   font-family: var(--font-hand);
   font-size: var(--fs-17);
   color: var(--c-pen);
-  margin: 0 0 var(--sp-3);
 }
-.toolbar {
-  display: flex;
-  justify-content: flex-end;
-  margin-bottom: var(--sp-3);
+.refresh {
+  margin-left: auto;
 }
+
 .notice {
   font-family: var(--font-hand);
   font-size: var(--fs-17);
   color: var(--c-ink-2);
-  padding: var(--sp-6) 0;
+  padding: var(--sp-4) 0;
   text-align: center;
 }
 .grid {

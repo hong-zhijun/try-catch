@@ -28,6 +28,14 @@ export interface AreaDef {
   locations: LocationId[];
   /** 通用平面图的房间框。floor-3 用手绘平面图，不需要。 */
   layout?: Partial<Record<LocationId, AreaBox>>;
+  /** 电梯按钮上的编号。 */
+  code: string;
+  /** 和编号放在一起时用的短名字（去掉名字里本来就有的编号），电梯面板用。 */
+  label: string;
+  /** building 实体楼层；virtual 虚拟空间。电梯面板按组分开。 */
+  group: 'building' | 'virtual';
+  /** 组内的高低：数字大的在上（竖排）/ 在右（横排）。 */
+  rank: number;
 }
 
 // 通用平面图的四个房间框：左上、右上、左下、右下，按 locations 的顺序放。右侧 790–1020 留给图签。
@@ -36,7 +44,7 @@ const RIGHT_TOP: AreaBox = { x: 390, y: 20, width: 370, height: 210 };
 const LEFT_BOTTOM: AreaBox = { x: 20, y: 250, width: 370, height: 200 };
 const RIGHT_BOTTOM: AreaBox = { x: 390, y: 250, width: 370, height: 200 };
 
-/** 区域的顺序就是区域标签的顺序。 */
+/** 区域的顺序就是工作台楼层巡查格子的顺序。 */
 export const areas: AreaDef[] = [
   {
     id: 'floor-3',
@@ -45,6 +53,10 @@ export const areas: AreaDef[] = [
     unlockAt: 0,
     levelBonus: 0,
     locations: ['meeting-room', 'workspace', 'pantry', 'server-room', 'rooftop'],
+    code: '3F',
+    label: '研发部',
+    group: 'building',
+    rank: 3,
   },
   {
     id: 'ide',
@@ -59,6 +71,10 @@ export const areas: AreaDef[] = [
       debugger: LEFT_BOTTOM,
       'plugin-market': RIGHT_BOTTOM,
     },
+    code: 'IDE',
+    label: 'IDE 内部',
+    group: 'virtual',
+    rank: 1,
   },
   {
     id: 'browser',
@@ -73,6 +89,10 @@ export const areas: AreaDef[] = [
       cache: LEFT_BOTTOM,
       'page-404': RIGHT_BOTTOM,
     },
+    code: 'WEB',
+    label: '浏览器',
+    group: 'virtual',
+    rank: 2,
   },
   {
     id: 'cloud',
@@ -87,6 +107,10 @@ export const areas: AreaDef[] = [
       database: LEFT_BOTTOM,
       'load-balancer': RIGHT_BOTTOM,
     },
+    code: '云',
+    label: '云上数据中心',
+    group: 'virtual',
+    rank: 3,
   },
   {
     id: 'startup',
@@ -101,6 +125,10 @@ export const areas: AreaDef[] = [
       'nap-pod': LEFT_BOTTOM,
       'snack-bar': RIGHT_BOTTOM,
     },
+    code: '18F',
+    label: '隔壁创业公司',
+    group: 'building',
+    rank: 18,
   },
   {
     id: 'legacy',
@@ -115,5 +143,9 @@ export const areas: AreaDef[] = [
       'comment-graveyard': LEFT_BOTTOM,
       'monolith-core': RIGHT_BOTTOM,
     },
+    code: 'B2',
+    label: '祖传系统',
+    group: 'building',
+    rank: -2,
   },
 ];

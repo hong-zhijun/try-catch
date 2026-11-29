@@ -42,7 +42,7 @@ export function TeamPage() {
   const editing = collection.find((item) => item.uid === editingUid);
 
   return (
-    <section className={styles.page} aria-labelledby="roster-title">
+    <section className={styles.page} aria-label="队伍">
       <div className={styles.tabs} role="group" aria-label="队伍页签">
         <Button
           size="sm"
@@ -73,7 +73,8 @@ export function TeamPage() {
         />
       ) : (
         <Roster
-          title="防守队"
+          // TODO(规则待定): 文档 6 节写的标题是「防守名单」，原来代码里是「防守队」（和切换按钮重名）；照文档写。
+          title="防守名单"
           emptyNote="防守队空着，同事挑战不了你"
           collection={collection}
           list={defense}
@@ -132,9 +133,8 @@ function Roster({ title, emptyNote, collection, list, minSize, onSave, onEdit }:
 
   return (
     <>
-      <h2 id="roster-title" className={styles.title}>
-        {title}
-      </h2>
+      {/* 区块小标题（弹窗的标题已经是「队伍」，这里不再用大标题） */}
+      <h4 className={styles.title}>{title}</h4>
       {emptyNote !== undefined && list.length === 0 && (
         <p className={styles.lead}>{emptyNote}</p>
       )}
@@ -168,7 +168,7 @@ function Roster({ title, emptyNote, collection, list, minSize, onSave, onEdit }:
         })}
       </div>
 
-      <h3 className={styles.cap}>待命人员 · {standby.length} 只</h3>
+      <h4 className={styles.cap}>待命人员 · {standby.length} 只</h4>
       {standby.length === 0 ? (
         <p className={styles.noStandby}>没有待命的精灵</p>
       ) : (

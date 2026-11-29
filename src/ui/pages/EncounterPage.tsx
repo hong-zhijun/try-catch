@@ -283,7 +283,7 @@ export function EncounterPage({ location }: EncounterPageProps) {
     }
     redirectedRef.current = true;
     toast({ type: 'info', title: '这里已经没有动静了' });
-    navigate('/');
+    navigate('/floor');
   }, [liveEncounter, toast]);
 
   // 精灵真正显示出来（名字不是未知、也没有隐身）时，记入图鉴「遇到」
@@ -326,7 +326,7 @@ export function EncounterPage({ location }: EncounterPageProps) {
       setResults([{ tone: 'ok', keyword: 'caught:', text: ` ${name}` }]);
       timerRef.current = window.setTimeout(() => {
         if (aliveRef.current) {
-          navigate('/');
+          navigate('/floor');
         }
       }, BACK_DELAY_MS);
     },
@@ -452,7 +452,7 @@ export function EncounterPage({ location }: EncounterPageProps) {
         setResults([{ tone: 'ok', keyword: 'caught:', text: ` ${name}` }]);
         timerRef.current = window.setTimeout(() => {
           if (aliveRef.current) {
-            navigate('/');
+            navigate('/floor');
           }
         }, BACK_DELAY_MS);
         return;
@@ -463,7 +463,7 @@ export function EncounterPage({ location }: EncounterPageProps) {
           return;
         }
         setResults([{ tone: 'bad', keyword: 'escaped:', text: ` ${name}` }]);
-        navigate('/');
+        navigate('/floor');
         return;
       }
       // 失败：动画期间遭遇可能又变了（滴答姆变身、被 tick 收走），演出结束后重新读一次
@@ -474,7 +474,7 @@ export function EncounterPage({ location }: EncounterPageProps) {
       if (latest === null) {
         // 瞄准期间遭遇被 tick 收走了：按「没有动静」收尾，别把页面卡在演出中
         toast({ type: 'info', title: '这里已经没有动静了' });
-        navigate('/');
+        navigate('/floor');
         return;
       }
       setResults([{ tone: 'plain', text: missText(note, name, latest.attemptsLeft) }]);
@@ -551,7 +551,7 @@ export function EncounterPage({ location }: EncounterPageProps) {
     resolvingRef.current = true;
     release(location);
     setLeaveOpen(false);
-    navigate('/');
+    navigate('/floor');
   };
 
   /**
@@ -960,7 +960,7 @@ export function EncounterPage({ location }: EncounterPageProps) {
     // TODO(规则待定): 只升级、没有进化时没有可以「等弹窗关闭」的窗口，这里仍是 1.2 秒后回楼层，升级的日志行可能来不及看。
     timerRef.current = window.setTimeout(() => {
       if (aliveRef.current) {
-        navigate('/');
+        navigate('/floor');
       }
     }, BACK_DELAY_MS);
   };
@@ -970,7 +970,7 @@ export function EncounterPage({ location }: EncounterPageProps) {
     const rest = evolutions.slice(1);
     setEvolutions(rest);
     if (rest.length === 0 && aliveRef.current) {
-      navigate('/');
+      navigate('/floor');
     }
   };
 

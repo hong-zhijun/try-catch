@@ -3,7 +3,7 @@
  * 电脑端两张表并排，手机端（768px 及以下）上下排。
  */
 .board {
-  margin-bottom: var(--sp-5);
+  margin-bottom: var(--sp-6);
   padding: var(--sp-4);
   background: var(--c-sheet);
   box-shadow: var(--shadow-file);
@@ -79,6 +79,9 @@
 }
 
 @media (max-width: 768px) {
+  .board {
+    margin-bottom: var(--sp-5);
+  }
   .tables {
     grid-template-columns: minmax(0, 1fr);
   }

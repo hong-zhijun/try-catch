@@ -1,0 +1,15 @@
+/* 工作台的收件箱（U1 3.6）。颜色、字号、间距只用样式变量。 */
+.lines {
+  display: grid;
+  gap: var(--sp-2);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  font-size: var(--fs-md);
+}
+.quiet {
+  margin: 0;
+  font-family: var(--font-hand);
+  font-size: var(--fs-md);
+  color: var(--c-ink-3);
+}

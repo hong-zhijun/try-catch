@@ -1,7 +1,6 @@
-/* 手机端地点登记表（样张 1 的 .rooms）。电脑端不显示。 */
+/* 手机端地点登记表（样张 1 的 .rooms）。电脑端不显示。间距由楼层页的布局给。 */
 .rooms {
   display: none;
-  margin-top: 14px;
   background: var(--c-sheet);
   border: 1.5px solid var(--c-ink);
 }

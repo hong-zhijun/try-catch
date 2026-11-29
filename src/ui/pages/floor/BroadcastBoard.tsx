@@ -6,7 +6,7 @@ import { broadcastText } from '../../broadcast-text';
 import styles from './BroadcastBoard.module.css';
 
 /**
- * 楼层页的「全楼广播」栏（C5，2.3）：动态日志上方一张贴在公告栏上的便条，最近的几条，新的在前。
+ * 工作台的楼层巡查里的「全楼广播」栏（C5，2.3）：动态日志上方一张贴在公告栏上的便条，最近的几条，新的在前。
  * 每行 HH:mm + 文案，最新一条前面一个印章红小点。没有广播时整栏不显示。
  */
 export function BroadcastBoard({ items }: { items: BroadcastItem[] }) {
@@ -17,7 +17,7 @@ export function BroadcastBoard({ items }: { items: BroadcastItem[] }) {
   }
   return (
     <section className={styles.board} aria-label="全楼广播">
-      <h2 className={styles.cap}>全楼广播</h2>
+      <h3 className={styles.cap}>全楼广播</h3>
       <ol className={styles.list}>
         {items.map((item, index) => (
           <li key={item.id} className={styles.row}>

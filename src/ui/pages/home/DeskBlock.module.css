@@ -1,0 +1,86 @@
+/* 工作台的区块（U1 3.2）：一张白纸，左上角夹回形针。颜色、字号、间距只用样式变量。 */
+.block {
+  position: relative;
+  display: block;
+  min-width: 0;
+  /* 上边多留一点，回形针不压住标题 */
+  padding: var(--sp-6) var(--sp-5) var(--sp-5);
+  background: var(--c-sheet);
+  box-shadow: var(--shadow-paper);
+  color: var(--c-ink);
+  text-decoration: none;
+}
+.clip {
+  top: calc(-1 * var(--sp-3));
+  left: var(--sp-5);
+}
+
+/* 整个区块是链接：悬停时纸张轻微上浮（同档案卡的悬停）；键盘焦点用全站的虚线焦点框 */
+.link {
+  transition: transform 0.12s;
+}
+.link:hover {
+  transform: translateY(-3px) rotate(-0.5deg);
+}
+
+/* 头部：标题 + 徽标 + 小字，下面一条分隔线，和内容之间 --sp-3 */
+.head {
+  display: flex;
+  align-items: center;
+  gap: var(--sp-2);
+  margin-bottom: var(--sp-3);
+  padding-bottom: var(--sp-2);
+  border-bottom: 1px solid var(--c-line);
+}
+.title {
+  margin: 0;
+  font-family: var(--font-title);
+  font-weight: 900;
+  font-size: var(--fs-md);
+  letter-spacing: 0.1em;
+}
+/* 印章红数字徽标（样式照原来顶栏收件箱的 .badge） */
+.badge {
+  display: inline-block;
+  min-width: var(--sz-badge);
+  height: var(--sz-badge);
+  padding: 0 var(--sp-1);
+  border-radius: calc(var(--sz-badge) / 2);
+  background: var(--c-seal);
+  color: var(--c-paper);
+  font-family: var(--font-num);
+  font-size: var(--fs-11);
+  font-weight: 700;
+  line-height: var(--sz-badge);
+  text-align: center;
+  letter-spacing: 0;
+}
+.aside {
+  display: flex;
+  align-items: center;
+  gap: var(--sp-3);
+  margin-left: auto;
+  font-size: var(--fs-sm);
+  color: var(--c-ink-2);
+  white-space: nowrap;
+}
+
+.body {
+  min-width: 0;
+}
+
+/* 标题行右边的去向提示，楷体蓝笔（样张的手写批注）；和「进楼层 →」同一个位置 */
+.hint {
+  margin-left: auto;
+  white-space: nowrap;
+  font-family: var(--font-hand);
+  font-size: var(--fs-md);
+  color: var(--c-pen);
+}
+
+/* 手机端内边距 --sp-4 */
+@media (max-width: 768px) {
+  .block {
+    padding: var(--sp-6) var(--sp-4) var(--sp-4);
+  }
+}

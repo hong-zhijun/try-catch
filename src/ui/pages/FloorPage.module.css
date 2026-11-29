@@ -1,0 +1,61 @@
+/*
+ * 楼层页布局（U1 4.2、4.3）。
+ * 电脑端（>768px）：左边电梯面板（sticky，贴着顶栏下面），右边协作横条、平面图。
+ * 手机端：竖排，顺序是协作横条、电梯横条、平面图、地点登记表。.main 在手机端「透明」，它的子元素直接排在外层。
+ */
+.layout {
+  display: flex;
+  flex-direction: column;
+  gap: var(--sp-4);
+}
+.main {
+  display: contents;
+}
+.coop {
+  order: 1;
+}
+.coop:empty {
+  display: none;
+}
+.side {
+  order: 2;
+  min-width: 0;
+}
+.plan {
+  order: 3;
+  min-width: 0;
+}
+.rooms {
+  order: 4;
+}
+
+@media (min-width: 769px) {
+  .layout {
+    display: grid;
+    grid-template-columns: var(--sz-elevator) minmax(0, 1fr);
+    gap: var(--sp-5);
+    align-items: start;
+  }
+  .main {
+    display: flex;
+    flex-direction: column;
+    gap: var(--sp-5);
+    min-width: 0;
+  }
+  /* 电脑端不用手机端的 order（grid 和 flex 的排位都看 order）：按 DOM 顺序排，电梯在左、主区在右 */
+  .coop,
+  .side,
+  .plan,
+  .rooms {
+    order: 0;
+  }
+  /* 电梯面板跟着页面往下走，停在顶栏下面 */
+  .side {
+    position: sticky;
+    top: calc(var(--sz-topbar) + var(--sp-4));
+  }
+  /* 手机端的地点登记表电脑端不显示（它自己的 CSS 也是这样） */
+  .rooms {
+    display: none;
+  }
+}

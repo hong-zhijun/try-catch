@@ -8,3 +8,25 @@
 .office { --fam: var(--c-office); }
 .life { --fam: var(--c-life); }
 .mystic { --fam: var(--c-mystic); }
+
+/* 图鉴检索栏里的按钮（U1 5.1）：长得和标签一样，可以按；没选中的文字和色条变灰、边框虚线 */
+.toggle {
+  margin: 0;
+  color: var(--c-ink);
+  cursor: pointer;
+  text-align: left;
+}
+.off {
+  color: var(--c-ink-3);
+  border-color: var(--c-ink-3);
+  border-style: dashed;
+  border-left-style: solid;
+  border-left-color: var(--c-ink-3);
+}
+
+/* AGENTS 规则 9：手机端点击区域至少 44px */
+@media (max-width: 768px) {
+  .toggle {
+    min-height: var(--touch);
+  }
+}

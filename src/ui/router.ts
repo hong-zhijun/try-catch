@@ -7,6 +7,7 @@ import type { LocationId } from '../data/types';
 export const ASSETS_ROUTE = '/dev/assets';
 
 export type Route =
+  | { name: 'home' }
   | { name: 'floor' }
   | { name: 'dex' }
   | { name: 'team' }
@@ -25,11 +26,14 @@ function isLocationId(value: string): value is LocationId {
 
 /**
  * 把 hash 路径（不含 #）映射到页面。
- * 不认识的路径返回 null，由 App 跳转到 '/'。
+ * 不认识的路径返回 null，由 App 跳转到 '/'（工作台）。
  */
 export function matchRoute(path: string): Route | null {
   const clean = path.length > 1 && path.endsWith('/') ? path.slice(0, -1) : path;
   if (clean === '' || clean === '/') {
+    return { name: 'home' };
+  }
+  if (clean === '/floor') {
     return { name: 'floor' };
   }
   if (clean === '/dex') {

@@ -1,0 +1,46 @@
+/* 工作台的出战名单（U1 3.5）。颜色、字号、间距只用样式变量。 */
+.cells {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: var(--sp-2);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.cell {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: var(--sp-1);
+  min-width: 0;
+}
+.art {
+  width: var(--sz-thumb);
+  height: var(--sz-thumb);
+}
+.name {
+  font-family: var(--font-title);
+  font-weight: 900;
+  font-size: var(--fs-sm);
+  text-align: center;
+  overflow-wrap: anywhere;
+}
+.ver {
+  font-size: var(--fs-xs);
+  color: var(--c-ink-2);
+}
+/* 空位：虚线框，写「空位」 */
+.empty {
+  display: grid;
+  place-items: center;
+  min-height: calc(var(--sz-thumb) + var(--sp-6));
+  border: 1.5px dashed var(--c-ink-3);
+  font-family: var(--font-hand);
+  font-size: var(--fs-md);
+  color: var(--c-ink-3);
+}
+.defense {
+  margin: var(--sp-3) 0 0;
+  font-size: var(--fs-sm);
+  color: var(--c-ink-2);
+}

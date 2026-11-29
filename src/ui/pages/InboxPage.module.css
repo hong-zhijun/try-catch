@@ -1,12 +1,9 @@
-/* 收件箱（C3，4.4）：战报列表，每行一个可以点的按钮（高度至少 44px）。颜色、字号、间距只用样式变量。 */
+/*
+ * 收件箱（C3，4.4；U1 6：弹窗里的正文）：战报列表，每行一个可以点的按钮（高度至少 44px）。
+ * 颜色、字号、间距只用样式变量。
+ */
 .page {
-  padding-top: var(--sp-6);
-}
-.title {
-  font-family: var(--font-title);
-  font-weight: 900;
-  font-size: var(--fs-26);
-  margin: 0 0 var(--sp-4);
+  min-width: 0;
 }
 .cap {
   font-family: var(--font-title);
@@ -15,13 +12,17 @@
   letter-spacing: 0.1em;
   border-bottom: 1px solid var(--c-ink);
   padding-bottom: var(--sp-1);
-  margin: 0 0 var(--sp-2);
+  margin: 0 0 var(--sp-3);
+}
+/* 「战报」和上面「交换请求」之间是「两个大区块之间」的距离（手机 --sp-5） */
+.capGap {
+  margin-top: var(--sp-6);
 }
 .notice {
   font-family: var(--font-hand);
   font-size: var(--fs-17);
   color: var(--c-ink-2);
-  padding: var(--sp-5) 0;
+  padding: var(--sp-4) 0;
   text-align: center;
 }
 .list {
@@ -135,10 +136,11 @@
   min-width: var(--touch);
   min-height: var(--touch);
 }
+/* 「查看最近结束的」：上下内容各留 --sp-3 */
 .toggle {
   display: block;
   min-height: var(--touch);
-  margin: var(--sp-2) 0;
+  margin: var(--sp-3) 0;
   padding: 0 var(--sp-2);
   background: transparent;
   border: 0;
@@ -169,4 +171,10 @@
 .result {
   flex: none;
   color: var(--c-ink-2);
+}
+
+@media (max-width: 768px) {
+  .capGap {
+    margin-top: var(--sp-5);
+  }
 }

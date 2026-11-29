@@ -1,37 +1,4 @@
-/* 样张 3：图鉴。档案卡本身是公共组件 FileCard。 */
-.top {
-  display: flex;
-  align-items: center;
-  gap: var(--sp-4) var(--sp-5);
-  flex-wrap: wrap;
-  margin-bottom: var(--sp-26);
-}
-.prog {
-  display: flex;
-  align-items: center;
-  gap: var(--sp-3);
-  font-family: var(--font-title);
-  font-weight: 900;
-}
-.bar {
-  width: var(--sz-progress-bar);
-  height: var(--sz-progress-height);
-  border: 1.5px solid var(--c-ink);
-  background: var(--c-sheet);
-  position: relative;
-}
-.bar i {
-  position: absolute;
-  left: 0;
-  top: calc(var(--sp-1) / 2);
-  bottom: calc(var(--sp-1) / 2);
-  background: var(--c-marker);
-}
-.filters {
-  display: flex;
-  gap: var(--sp-2);
-  flex-wrap: wrap;
-}
+/* 图鉴页（样张 3）：检索栏在 DexToolbar.module.css，档案卡本身是公共组件 FileCard。 */
 .files {
   display: grid;
   grid-template-columns: repeat(auto-fill, minmax(var(--sz-file-min), 1fr));
@@ -63,21 +30,29 @@
   font-size: var(--fs-lg);
 }
 
+/* 族群全部取消勾选时 */
+.empty {
+  margin: 0;
+  color: var(--c-ink-3);
+}
+
+/* 手机端页头右边的「筛选」按钮（电脑端检索栏就在下面，不需要） */
+.filterBtn {
+  display: none;
+}
+
 @media (max-width: 768px) {
   .files {
     grid-template-columns: 1fr 1fr;
     gap: var(--sp-5) var(--sp-3);
   }
-  .bar {
-    width: var(--sz-progress-bar-sm);
-  }
   .chainItem {
     width: calc(50% - var(--sp-5));
   }
-}
-
-/* 族群全部取消勾选时 */
-.empty {
-  margin: 0;
-  color: var(--c-ink-3);
+  .filterBtn {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    min-height: var(--touch);
+  }
 }

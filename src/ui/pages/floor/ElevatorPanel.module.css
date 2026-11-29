@@ -1,0 +1,337 @@
+/*
+ * 电梯按钮面板（U1 4.2）：整块不锈钢面板，全部用 CSS 画。颜色、尺寸、间距都用样式变量。
+ * 电脑端竖排（左边一列）；手机端横条（页头下面）：第一行显示屏和全名，第二行两组按钮横排、中间一条竖线。
+ */
+.panel {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  gap: var(--sp-4);
+  width: var(--sz-elevator);
+  padding: var(--sp-5) var(--sp-4) var(--sp-4);
+  background: var(--c-steel);
+  border: 1.5px solid var(--c-steel-d);
+  border-radius: var(--radius);
+  box-shadow: var(--shadow-paper);
+}
+
+/* 四角各一颗螺丝 */
+.screw {
+  position: absolute;
+  width: var(--sz-screw);
+  height: var(--sz-screw);
+  border-radius: 50%;
+  background: var(--c-steel-d);
+}
+.tl {
+  top: var(--sp-1);
+  left: var(--sp-1);
+}
+.tr {
+  top: var(--sp-1);
+  right: var(--sp-1);
+}
+.bl {
+  bottom: var(--sp-1);
+  left: var(--sp-1);
+}
+.br {
+  bottom: var(--sp-1);
+  right: var(--sp-1);
+}
+
+/* 显示屏和下面的全名 */
+.display {
+  display: grid;
+  gap: var(--sp-2);
+}
+.lcd {
+  position: relative;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  height: var(--sz-lcd-h);
+  padding: 0 var(--sp-3);
+  background: var(--c-lcd);
+  color: var(--c-lcd-text);
+  border-radius: var(--radius-sm);
+  font-family: var(--font-num);
+  font-weight: 700;
+  font-size: var(--fs-lg);
+}
+/* 编号的窗口：旧的和新的都在里面，窗口外面裁掉，做滚动 */
+.digits {
+  position: relative;
+  display: block;
+  height: 100%;
+  min-width: 2.8em;
+  overflow: hidden;
+  text-align: center;
+}
+.in,
+.out {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+.rolling {
+  animation: lcd-in 300ms ease-out;
+}
+.out {
+  animation: lcd-out 300ms ease-in forwards;
+}
+@keyframes lcd-in {
+  from {
+    transform: translateY(100%);
+  }
+  to {
+    transform: translateY(0);
+  }
+}
+@keyframes lcd-out {
+  from {
+    transform: translateY(0);
+  }
+  to {
+    transform: translateY(-100%);
+  }
+}
+.arrow {
+  position: absolute;
+  right: var(--sp-3);
+  top: 50%;
+  transform: translateY(-50%);
+  font-family: var(--font-num);
+  font-size: var(--fs-sm);
+}
+/* 减少动态效果：不滚动，旧的编号直接不显示 */
+@media (prefers-reduced-motion: reduce) {
+  .out {
+    display: none;
+  }
+}
+
+.current {
+  margin: 0;
+  font-family: var(--font-title);
+  font-weight: 900;
+  font-size: var(--fs-sm);
+  text-align: center;
+  color: var(--c-ink);
+}
+
+/* 两组按钮 */
+.groups {
+  display: flex;
+  flex-direction: column;
+  gap: var(--sp-3);
+}
+.group {
+  display: grid;
+  gap: var(--sp-2);
+}
+.groupTitle {
+  margin: 0;
+  font-family: var(--font-hand);
+  font-size: var(--fs-sm);
+  color: var(--c-ink-2);
+}
+.divider {
+  height: 1px;
+  background: var(--c-steel-d);
+}
+.list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  gap: var(--sp-2);
+}
+
+/* 整行可点：按钮 + 名字。AGENTS 规则 9：手机端点击区域至少 44px */
+.row {
+  display: flex;
+  align-items: center;
+  gap: var(--sp-3);
+  width: 100%;
+  min-height: var(--touch);
+  padding: 0;
+  border: 0;
+  background: none;
+  font: inherit;
+  color: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+.row:hover .btn {
+  background: var(--c-sheet-hover);
+}
+.row:active .btn {
+  transform: translateY(2px);
+  box-shadow: none;
+}
+
+/* 圆形按钮：白底，墨线，底部实色阴影（同按钮组件） */
+.btn {
+  position: relative;
+  flex: none;
+  display: grid;
+  place-items: center;
+  width: var(--sz-elevator-btn);
+  height: var(--sz-elevator-btn);
+  border-radius: 50%;
+  background: var(--c-sheet);
+  border: 1.5px solid var(--c-ink);
+  box-shadow: var(--shadow-btn);
+  font-family: var(--font-num);
+  font-weight: 700;
+  font-size: var(--fs-sm);
+  color: var(--c-ink);
+  transition:
+    transform 0.06s,
+    box-shadow 0.06s;
+}
+/* 当前区域：双圈，像按亮的电梯按钮 */
+.on {
+  border: 2px solid var(--c-seal);
+  color: var(--c-seal);
+  box-shadow:
+    0 0 0 2px var(--c-sheet),
+    0 0 0 4px var(--c-seal);
+}
+/* 未开放：虚线描边，没有阴影，右下角一把小挂锁 */
+.locked {
+  border: 1.5px dashed var(--c-ink-3);
+  color: var(--c-ink-3);
+  box-shadow: none;
+}
+.lock {
+  position: absolute;
+  right: calc(-1 * var(--sp-1));
+  bottom: calc(-1 * var(--sp-1));
+  background: var(--c-sheet);
+  border-radius: 50%;
+}
+/* 有遭遇：印章红数字圆点（样式照原来的区域标签） */
+.dot {
+  position: absolute;
+  top: calc(-1 * var(--sp-2));
+  right: calc(-1 * var(--sp-1));
+  display: grid;
+  place-items: center;
+  min-width: var(--sz-tab-dot);
+  height: var(--sz-tab-dot);
+  padding: 0 var(--sp-1);
+  border-radius: calc(var(--sz-tab-dot) / 2);
+  background: var(--c-seal);
+  color: var(--c-sheet);
+  font-family: var(--font-num);
+  font-size: var(--fs-xs);
+  font-weight: 700;
+  line-height: 1;
+  box-shadow: 0 0 0 2px var(--c-sheet);
+}
+
+.text {
+  display: grid;
+  gap: var(--sp-1);
+  min-width: 0;
+}
+.name {
+  font-family: var(--font-title);
+  font-weight: 900;
+  font-size: var(--fs-sm);
+  line-height: 1.35;
+  color: var(--c-ink);
+  overflow-wrap: anywhere;
+}
+.rowLocked .name {
+  color: var(--c-ink-3);
+}
+.progress {
+  font-family: var(--font-num);
+  font-size: var(--fs-xs);
+  color: var(--c-ink-3);
+}
+
+/* 手机端：横条。显示屏和全名一行，两组按钮一行（中间一条竖线），名字和进度不显示 */
+@media (max-width: 768px) {
+  .panel {
+    width: 100%;
+    gap: var(--sp-2);
+    padding: var(--sp-2);
+  }
+  .tl,
+  .tr,
+  .bl,
+  .br {
+    width: var(--sp-1);
+    height: var(--sp-1);
+  }
+  .tl {
+    top: var(--sp-1);
+    left: var(--sp-1);
+  }
+  .tr {
+    top: var(--sp-1);
+    right: var(--sp-1);
+  }
+  .bl {
+    bottom: var(--sp-1);
+    left: var(--sp-1);
+  }
+  .br {
+    bottom: var(--sp-1);
+    right: var(--sp-1);
+  }
+
+  .display {
+    display: flex;
+    align-items: center;
+    gap: var(--sp-3);
+  }
+  .lcd {
+    flex: none;
+    gap: var(--sp-1);
+    padding: 0 var(--sp-3);
+  }
+  .arrow {
+    position: static;
+    transform: none;
+  }
+  .current {
+    flex: 1;
+    min-width: 0;
+    text-align: left;
+  }
+
+  /* 按钮横排：6 个按钮 + 两组之间一条竖线，360px 宽时放得下，不横向滚动 */
+  .groups {
+    flex-direction: row;
+    align-items: center;
+    justify-content: center;
+    gap: var(--sp-1);
+  }
+  .group {
+    display: flex;
+  }
+  .groupTitle,
+  .text {
+    display: none;
+  }
+  .list {
+    display: flex;
+    gap: var(--sp-2);
+  }
+  .row {
+    width: auto;
+    min-height: 0;
+  }
+  .divider {
+    width: 1px;
+    height: var(--touch);
+    flex: none;
+  }
+}

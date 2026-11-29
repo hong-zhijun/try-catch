@@ -4,7 +4,7 @@
  */
 .board {
   position: relative;
-  margin: var(--sp-5) 0 0;
+  margin: var(--sp-4) 0 0;
   padding: var(--sp-4) var(--sp-4) var(--sp-3);
   background: var(--c-toast);
   box-shadow: var(--shadow-paper);

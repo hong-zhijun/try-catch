@@ -1,0 +1,18 @@
+/* 荧光笔进度条（样张 3 的 .prog .bar）。宽度默认 --sz-progress-bar，页面里要窄的时候换 className。 */
+.bar {
+  position: relative;
+  display: inline-block;
+  flex: none;
+  width: var(--sz-progress-bar);
+  height: var(--sz-progress-height);
+  border: 1.5px solid var(--c-ink);
+  background: var(--c-sheet);
+}
+
+.bar i {
+  position: absolute;
+  left: 0;
+  top: calc(var(--sp-1) / 2);
+  bottom: calc(var(--sp-1) / 2);
+  background: var(--c-marker);
+}

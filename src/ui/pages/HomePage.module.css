@@ -1,0 +1,83 @@
+/*
+ * 工作台的布局（U1 3.1）。
+ * 电脑端（>768px）：两列网格 2fr / 1fr。协作横条占满一行；楼层巡查跨两行；图鉴、出战名单在右边；
+ *   同事、收件箱在最下面一行，各占一半（.pair 是一个两列的子网格）。
+ * 手机端：单列，顺序是协作横条、楼层巡查、收件箱、图鉴、出战名单、同事。.pair 在手机端「透明」，它的子元素直接排在外层。
+ */
+.home {
+  display: flex;
+  flex-direction: column;
+  gap: var(--sp-4);
+}
+.pair {
+  display: contents;
+}
+
+/* 没有协作求助时整条不占位置（CoopBanner 没有内容） */
+.coop {
+  order: 0;
+}
+.coop:empty {
+  display: none;
+}
+.floor {
+  order: 1;
+}
+.inbox {
+  order: 2;
+}
+.dex {
+  order: 3;
+}
+.team {
+  order: 4;
+}
+.colleagues {
+  order: 5;
+}
+
+.note {
+  margin: 0;
+  font-size: var(--fs-sm);
+  color: var(--c-ink-2);
+}
+
+@media (min-width: 769px) {
+  .home {
+    display: grid;
+    grid-template-columns: minmax(0, 2fr) minmax(0, 1fr);
+    gap: var(--sp-5);
+    align-items: stretch;
+  }
+  /*
+   * 电脑端不用手机端的 order（grid 的自动排位也看 order，不关掉会排乱）：按 DOM 顺序排。
+   * 不写死行号：没有协作求助时第一行不存在，其余区块自动往上排（否则会空出一行的间距）。
+   */
+  .coop,
+  .floor,
+  .inbox,
+  .dex,
+  .team,
+  .colleagues {
+    order: 0;
+  }
+  .coop {
+    grid-column: 1 / -1;
+  }
+  .floor {
+    grid-column: 1;
+    grid-row: span 2;
+  }
+  .dex {
+    grid-column: 2;
+  }
+  .team {
+    grid-column: 2;
+  }
+  .pair {
+    display: grid;
+    grid-column: 1 / -1;
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+    gap: var(--sp-5);
+  }
+}

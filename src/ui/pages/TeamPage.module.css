@@ -1,15 +1,23 @@
-/* 队伍页（B4）：档案室风格，白纸卡片、表格线、荧光笔标题线；手机端三个格子竖排 */
+/* 队伍（B4，U1 6：弹窗里的正文）：档案室风格，白纸卡片、表格线；手机端三个格子竖排。 */
 .page {
   min-width: 0;
 }
+
+/* 出战队伍 / 防守队 两个切换按钮，放在正文最上面；和下面的区块小标题之间 --sp-5（手机 --sp-4） */
+.tabs {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--sp-2);
+  margin-bottom: var(--sp-5);
+}
+
+/* 区块小标题：宋体加粗 --fs-md（弹窗标题已经是「队伍」，这里不用大标题） */
 .title {
   margin: 0;
-  padding-bottom: var(--sp-2);
   font-family: var(--font-title);
   font-weight: 900;
-  font-size: var(--fs-xl);
-  letter-spacing: 0.2em;
-  border-bottom: 3px double var(--c-ink);
+  font-size: var(--fs-md);
+  letter-spacing: 0.1em;
 }
 .lead {
   margin: var(--sp-3) 0 0;
@@ -17,9 +25,9 @@
   color: var(--c-seal);
 }
 
-/* 出战名单：三个格子 */
+/* 出战名单：三个格子。小标题和格子之间 --sp-3 */
 .slots {
-  margin-top: var(--sp-5);
+  margin-top: var(--sp-3);
   display: grid;
   grid-template-columns: repeat(3, minmax(0, 1fr));
   align-items: stretch;
@@ -136,14 +144,14 @@
   flex: 1 1 auto;
 }
 
-/* 待命人员 */
+/* 待命人员：和上面的格子之间是「两个大区块之间」的距离（手机 --sp-5） */
 .cap {
-  margin: var(--sp-9) 0 var(--sp-3);
+  margin: var(--sp-6) 0 var(--sp-3);
   font-family: var(--font-title);
-  font-weight: 700;
-  font-size: var(--fs-13);
-  letter-spacing: 0.2em;
-  color: var(--c-ink-2);
+  font-weight: 900;
+  font-size: var(--fs-md);
+  letter-spacing: 0.1em;
+  color: var(--c-ink);
 }
 .noStandby {
   margin: 0;
@@ -187,18 +195,14 @@
 }
 
 @media (max-width: 768px) {
-  .title {
-    font-size: var(--fs-lg);
+  .tabs {
+    margin-bottom: var(--sp-4);
   }
   .slots {
     grid-template-columns: minmax(0, 1fr);
     gap: var(--sp-4);
   }
-}
-
-.tabs {
-  display: flex;
-  flex-wrap: wrap;
-  gap: var(--sp-2);
-  margin-bottom: var(--sp-3);
+  .cap {
+    margin: var(--sp-5) 0 var(--sp-3);
+  }
 }

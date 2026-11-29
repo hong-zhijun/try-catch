@@ -95,15 +95,18 @@ export function ColleaguesPage() {
   };
 
   return (
-    <section className={styles.page} aria-labelledby="colleagues-title">
-      <h2 id="colleagues-title" className={styles.title}>
-        同事
-      </h2>
-      {state.status === 'ready' && (
-        <p className={styles.lead}>今天还能发起 {state.data.challengesLeft} 次挑战</p>
-      )}
+    <section className={styles.page} aria-label="同事">
+      {/* 第一行：左边的挑战次数，右边「刷新」（同一行，手机上也一样） */}
       <div className={styles.toolbar}>
-        <Button size="sm" onClick={refresh} disabled={state.status === 'loading'}>
+        {state.status === 'ready' && (
+          <p className={styles.lead}>今天还能发起 {state.data.challengesLeft} 次挑战</p>
+        )}
+        <Button
+          size="sm"
+          className={styles.refresh}
+          onClick={refresh}
+          disabled={state.status === 'loading'}
+        >
           刷新
         </Button>
       </div>

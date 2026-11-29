@@ -1,0 +1,16 @@
+/* 挂锁（原在 AreaTabs 里，U1 挪成公共组件）。颜色跟着文字色走。 */
+.lock {
+  flex: none;
+  width: var(--sz-lock);
+  height: var(--sz-lock);
+}
+
+.lock rect {
+  fill: currentColor;
+}
+
+.lock path {
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.6;
+}

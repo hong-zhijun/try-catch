@@ -1,0 +1,110 @@
+/* 图鉴的检索栏（U1 5.1）和手机端的筛选弹窗（5.2）。颜色、字号、间距只用样式变量。 */
+
+/* 检索栏：电脑端一行，放不下时换行（769–1100px 允许两行）；和下面卡片的间距 --sp-5 */
+.bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--sp-3) var(--sp-5);
+  margin-bottom: var(--sp-5);
+}
+.progress {
+  display: flex;
+  align-items: center;
+  gap: var(--sp-3);
+  font-family: var(--font-title);
+  font-weight: 900;
+}
+.prog {
+  white-space: nowrap;
+}
+.lts {
+  font-size: var(--fs-sm);
+  color: var(--c-ink-2);
+  white-space: nowrap;
+}
+.inline {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--sp-2) var(--sp-3);
+}
+
+/* 三组筛选的控件：族群标签一排，区域下拉框，按进化链分组 */
+.filters {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--sp-2) var(--sp-3);
+}
+.families {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--sp-2);
+}
+
+/* 区域下拉框：白纸底、墨线边框、宋体；右边自己画一个小三角（appearance: none） */
+.select {
+  position: relative;
+  display: inline-flex;
+}
+.native {
+  appearance: none;
+  min-height: 30px;
+  padding: var(--sp-1) var(--sp-6) var(--sp-1) var(--sp-3);
+  font-family: var(--font-title);
+  font-weight: 900;
+  font-size: var(--fs-sm);
+  color: var(--c-ink);
+  background: var(--c-sheet);
+  border: 1.5px solid var(--c-ink);
+  border-radius: var(--radius-sm);
+  cursor: pointer;
+}
+.select::after {
+  content: '';
+  position: absolute;
+  right: var(--sp-3);
+  top: 50%;
+  transform: translateY(-25%);
+  border-style: solid;
+  border-width: var(--sp-1) var(--sp-1) 0;
+  border-color: var(--c-ink) transparent transparent;
+  pointer-events: none;
+}
+
+/* 弹窗里竖排：族群标签可以换行，区域下拉框撑满宽度、高 --touch */
+.stacked {
+  flex-direction: column;
+  align-items: stretch;
+}
+.stacked .select {
+  display: flex;
+}
+.stacked .native {
+  width: 100%;
+  min-height: var(--touch);
+}
+.stacked .select::after {
+  right: var(--sp-4);
+}
+.reset {
+  margin-right: auto;
+}
+
+@media (max-width: 768px) {
+  /* 手机端页头下面只有进度：已收集 + 短进度条，下面一行 LTS；筛选在弹窗里 */
+  .bar {
+    margin-bottom: var(--sp-4);
+    gap: var(--sp-2) var(--sp-4);
+  }
+  .lts {
+    flex-basis: 100%;
+  }
+  .progress .barFit {
+    width: var(--sz-progress-bar-sm);
+  }
+  .inline {
+    display: none;
+  }
+}
