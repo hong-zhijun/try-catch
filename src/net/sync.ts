@@ -2,7 +2,7 @@ import type { StoreApi } from 'zustand/vanilla';
 import type { Clock } from '../core/clock';
 import { isRecord } from '../core/world';
 import type { Delivery, DeliveryOutcome } from '../core/delivery';
-import { migrate, newSave, SAVE_VERSION, type SaveV7 } from '../core/save';
+import { migrate, newSave, SAVE_VERSION, type SaveV8 } from '../core/save';
 import type { Rng } from '../core/rng';
 import { coopConfig } from '../data/coop-config';
 import { syncConfig } from '../data/sync-config';
@@ -302,7 +302,7 @@ export function createSyncEngine(deps: SyncEngineDeps): SyncEngine {
   /** 弹出冲突弹窗，等玩家选（S14）。已经在问时不重复弹。 */
   const askConflict = (rev: number, save: unknown): void => {
     if (session.getState().conflict !== null) return;
-    const cloudSave: SaveV7 = migrate(save, clock.now(), rng);
+    const cloudSave: SaveV8 = migrate(save, clock.now(), rng);
     const prompt: ConflictPrompt = {
       cloud: summarize(cloudSave),
       local: summarize(game.getState().save),

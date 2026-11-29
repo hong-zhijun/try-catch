@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { createRng } from '../../../core/rng';
-import { newSave, type Individual, type SaveV7 } from '../../../core/save';
+import { newSave, type Individual, type SaveV8 } from '../../../core/save';
 import { skillFieldsOf } from '../../../core/stats';
 import {
   defaultRosterFilter,
@@ -81,7 +81,7 @@ describe('rosterGroups（R30、R31）', () => {
 });
 
 describe('勾选（R33）', () => {
-  const save: SaveV7 = { ...newSave(NOW, createRng(1)), collection, team: ['a'], defense: [] };
+  const save: SaveV8 = { ...newSave(NOW, createRng(1)), collection, team: ['a'], defense: [] };
 
   it('出战队伍里的、交换中的不能勾', () => {
     expect(selectBlockedReason(save, [], 'a', [])).toBe('在出战队伍里');

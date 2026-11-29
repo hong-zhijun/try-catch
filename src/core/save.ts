@@ -1,5 +1,6 @@
 import { catchBlocks, type CatchBlockId } from '../data/catch-blocks';
 import { creatures } from '../data/creatures';
+import { GYM_IDS, type GymClear, type GymId } from '../data/gyms';
 import { locations } from '../data/locations';
 import { skills } from '../data/skills';
 import { stageConfig } from '../data/stage-config';
@@ -13,7 +14,7 @@ import { defaultTeam, isValidLoadout, TEAM_SIZE } from './team';
 import { createWorld, isRecord, parseWorld, sanitizeWorld, type WorldState } from './world';
 
 /** 存档版本。数据结构变化时加一，并在 migrations 里写升级步骤。 */
-export const SAVE_VERSION = 7;
+export const SAVE_VERSION = 8;
 
 /** 事件流水最多保留的条数，超出时丢掉最旧的。 */
 export const MAX_EVENTS = 500;
@@ -99,8 +100,22 @@ export interface Supplies {
   streak: number;
 }
 
-export interface SaveV7 {
-  version: 7;
+/**
+ * 道馆的存档（G23，10 文档）。
+ * cleared：每座道馆已经通过到第几轮（0–3）。轮次是顺序解锁的，所以「第一次通过第 t 轮」就是 cleared 从 t−1 变成 t。
+ * dayKey / dayCount：今天是哪一天（core/supply.ts 的 gameDay）、今天用了几次；weekKey / weekCount 同理（周，core/gym.ts 的 gameWeek）。
+ * 从来没挑战过是 null 和 0。
+ */
+export interface GymState {
+  cleared: Record<GymId, GymClear>;
+  dayKey: number | null;
+  dayCount: number;
+  weekKey: number | null;
+  weekCount: number;
+}
+
+export interface SaveV8 {
+  version: 8;
   /** 新存档时生成的随机 ID，为以后的账号系统预留。 */
   playerId: string;
   createdAt: number;
@@ -118,6 +133,8 @@ export interface SaveV7 {
   appliedDeliveries: string[];
   /** 捕获块和复用点（R27）。 */
   supplies: Supplies;
+  /** 道馆（G23）：通过到第几轮、今天和本周用了几次。 */
+  gym: GymState;
 }
 
 /** 一级迁移：把上一个版本的数据改写成下一个版本。返回的数据 version 必须变大。 */
@@ -131,6 +148,7 @@ export type Migration = (save: Record<string, unknown>) => Record<string, unknow
  * 4 → 5（C3）：加防守队 defense，等于当时的出战队伍（S17）。
  * 5 → 6（C4）：每只个体补 reviewed: false（S27），加交付单编号表 appliedDeliveries 为空（S16）。
  * 6 → 7（09 文档）：加 supplies，里面是入职礼包（R12），复用点 0，没领过。
+ * 7 → 8（10 文档 G23）：加 gym，全部道馆没通过、今天和本周都没挑战过。
  * 这里只补字段，不做校验；结构不对的留给 parseSave 判成坏档。
  * 1 → 2 用的 withSkillFields 不传个体差异（当时还没有编辑器技能），编辑器技能由 3 → 4 补上。
  */
@@ -164,6 +182,7 @@ export const migrations: Record<number, Migration> = {
     return { ...save, version: 6, collection, appliedDeliveries: [] };
   },
   6: (save) => ({ ...save, version: 7, supplies: starterSupplies() }),
+  7: (save) => ({ ...save, version: 8, gym: emptyGym() }),
 };
 
 const STARTER_LEVEL = 5;
@@ -172,13 +191,13 @@ const TONES = new Set<LogEntry['tone']>(['ok', 'bad', 'plain']);
 const EVENT_TYPES = new Set<SaveEvent['type']>(['caught', 'escaped', 'released', 'evolved']);
 
 /** 新存档：空世界，收集里放一只开局赠送的 Hello World 蛋（Lv.5），队伍就是它。 */
-export function newSave(now: number, rng: Rng): SaveV7 {
+export function newSave(now: number, rng: Rng): SaveV8 {
   const starter = creatures.find((c) => c.special === 'starter');
   if (!starter) {
     throw new Error('找不到 special === "starter" 的精灵，检查 src/data/creatures.ts');
   }
 
-  const base: SaveV7 = {
+  const base: SaveV8 = {
     version: SAVE_VERSION,
     playerId: makeId(rng),
     createdAt: now,
@@ -192,6 +211,7 @@ export function newSave(now: number, rng: Rng): SaveV7 {
     defense: [],
     appliedDeliveries: [],
     supplies: starterSupplies(),
+    gym: emptyGym(),
   };
 
   const withStarter = addCaught(base, {
@@ -220,7 +240,7 @@ export function migrate(
   now: number,
   rng: Rng,
   table: Record<number, Migration> = migrations,
-): SaveV7 {
+): SaveV8 {
   return upgradeSave(raw, now, table) ?? newSave(now, rng);
 }
 
@@ -232,7 +252,7 @@ export function upgradeSave(
   raw: unknown,
   now: number,
   table: Record<number, Migration> = migrations,
-): SaveV7 | null {
+): SaveV8 | null {
   if (!isRecord(raw) || !isVersion(raw.version) || raw.version > SAVE_VERSION) {
     return null;
   }
@@ -256,7 +276,7 @@ export function upgradeSave(
 }
 
 /** 记录「遇到」：加入 dex.seen，去重、排序。已经记过时原样返回。 */
-export function markSeen(save: SaveV7, creatureId: string): SaveV7 {
+export function markSeen(save: SaveV8, creatureId: string): SaveV8 {
   if (save.dex.seen.includes(creatureId)) {
     return save;
   }
@@ -270,7 +290,7 @@ export function markSeen(save: SaveV7, creatureId: string): SaveV7 {
  * 记录图鉴「抓到」：同时写 dex.seen 和 dex.caught，但不加入收集。
  * 进化后的新形态用它（D22：图鉴里进化形态记为已捕获）。已经记过时原样返回。
  */
-export function markCaught(save: SaveV7, creatureId: string): SaveV7 {
+export function markCaught(save: SaveV8, creatureId: string): SaveV8 {
   const seen = markSeen(save, creatureId);
   if (seen.dex.caught.includes(creatureId)) {
     return seen;
@@ -285,7 +305,7 @@ export function markCaught(save: SaveV7, creatureId: string): SaveV7 {
  * 记录达到过的最高阶段（dex.bestStage，D38）：只升不降。已经记过更高的，原样返回。
  * 抓到、进化、升阶时都要调用。
  */
-export function recordBestStage(save: SaveV7, creatureId: string, stage: StageId): SaveV7 {
+export function recordBestStage(save: SaveV8, creatureId: string, stage: StageId): SaveV8 {
   const prev: StageId | undefined = save.dex.bestStage[creatureId];
   if (prev !== undefined && higherStage(prev, stage) === prev) {
     return save;
@@ -300,7 +320,7 @@ export function recordBestStage(save: SaveV7, creatureId: string, stage: StageId
  * 把一只个体放进收藏：图鉴记为抓到（seen、caught），更新 bestStage。不动队伍。
  * 开局之外的「复制」之类的调试操作用它，免得自动上阵。
  */
-export function addToCollection(save: SaveV7, ind: NewIndividual): SaveV7 {
+export function addToCollection(save: SaveV8, ind: NewIndividual): SaveV8 {
   return insertIndividual(save, individualOf(ind));
 }
 
@@ -308,7 +328,7 @@ export function addToCollection(save: SaveV7, ind: NewIndividual): SaveV7 {
  * 记录一只抓到的个体：加入 collection，写图鉴的 seen 和 caught。
  * 技能字段不传时按等级补齐（skillFieldsOf）；队伍不满 TEAM_SIZE 时自动加到队尾（D27）。
  */
-export function addCaught(save: SaveV7, ind: NewIndividual): SaveV7 {
+export function addCaught(save: SaveV8, ind: NewIndividual): SaveV8 {
   const individual = individualOf(ind);
   const added = insertIndividual(save, individual);
   const team = added.team.length < TEAM_SIZE ? [...added.team, individual.uid] : added.team;
@@ -316,12 +336,12 @@ export function addCaught(save: SaveV7, ind: NewIndividual): SaveV7 {
 }
 
 /** 追加一条事件，超过 MAX_EVENTS 时丢掉最旧的。 */
-export function appendEvent(save: SaveV7, event: SaveEvent): SaveV7 {
+export function appendEvent(save: SaveV8, event: SaveEvent): SaveV8 {
   return { ...save, events: [...save.events, event].slice(-MAX_EVENTS) };
 }
 
-/** 把存档里读出的未知数据还原成 SaveV7，结构不对返回 null。 */
-export function parseSave(value: unknown, now: number): SaveV7 | null {
+/** 把存档里读出的未知数据还原成 SaveV8，结构不对返回 null。 */
+export function parseSave(value: unknown, now: number): SaveV8 | null {
   if (
     !isRecord(value) ||
     value.version !== SAVE_VERSION ||
@@ -345,7 +365,14 @@ export function parseSave(value: unknown, now: number): SaveV7 | null {
   const defense = parseTeam(value.defense, collection);
   const appliedDeliveries = parseDeliveryIds(value.appliedDeliveries);
   const supplies = parseSupplies(value.supplies);
-  if (team === null || defense === null || appliedDeliveries === null || supplies === null) {
+  const gym = parseGym(value.gym);
+  if (
+    team === null ||
+    defense === null ||
+    appliedDeliveries === null ||
+    supplies === null ||
+    gym === null
+  ) {
     return null;
   }
 
@@ -364,6 +391,7 @@ export function parseSave(value: unknown, now: number): SaveV7 | null {
     defense,
     appliedDeliveries,
     supplies,
+    gym,
   };
 }
 
@@ -433,6 +461,50 @@ function isCount(value: unknown): value is number {
   return typeof value === 'number' && Number.isInteger(value) && value >= 0;
 }
 
+/** 道馆的初始存档（G23）：没通过过，今天和本周都没挑战过。新存档、7 → 8 迁移用。 */
+export function emptyGym(): GymState {
+  const cleared = {} as Record<GymId, GymClear>;
+  for (const id of GYM_IDS) {
+    cleared[id] = 0;
+  }
+  return { cleared, dayKey: null, dayCount: 0, weekKey: null, weekCount: 0 };
+}
+
+/**
+ * 道馆的结构检查（G23）：每座道馆都有、等级是 0–3 的整数（多出来的未知道馆忽略）；
+ * 计数是不小于 0 的整数，日期编号是整数或 null。结构不对返回 null。
+ */
+function parseGym(value: unknown): GymState | null {
+  if (!isRecord(value) || !isRecord(value.cleared)) {
+    return null;
+  }
+  const raw = value.cleared;
+  const cleared = {} as Record<GymId, GymClear>;
+  // TODO(规则待定): cleared 里多出来的未知道馆直接忽略，不让老存档因为道馆被删而整份作废；文档没写。
+  for (const id of GYM_IDS) {
+    const level = raw[id];
+    if (!isGymClear(level)) {
+      return null;
+    }
+    cleared[id] = level;
+  }
+  const { dayKey, dayCount, weekKey, weekCount } = value;
+  if (!isKeyOrNull(dayKey) || !isCount(dayCount) || !isKeyOrNull(weekKey) || !isCount(weekCount)) {
+    return null;
+  }
+  return { cleared, dayKey, dayCount, weekKey, weekCount };
+}
+
+/** 徽章等级：0–3 的整数（G11）。 */
+export function isGymClear(value: unknown): value is GymClear {
+  return isCount(value) && value <= 3;
+}
+
+/** 日期编号：整数，或者 null（从来没挑战过）。 */
+function isKeyOrNull(value: unknown): value is number | null {
+  return value === null || (typeof value === 'number' && Number.isInteger(value));
+}
+
 /** 已应用的交付单编号：字符串数组，超过 APPLIED_DELIVERY_LIMIT 时只留最近的。结构不对返回 null。 */
 function parseDeliveryIds(value: unknown): string[] | null {
   if (!Array.isArray(value) || !value.every((id) => typeof id === 'string')) {
@@ -452,7 +524,7 @@ function individualOf(ind: NewIndividual): Individual {
 }
 
 /** 放进收藏并写图鉴（seen、caught、bestStage），不动队伍。 */
-function insertIndividual(save: SaveV7, individual: Individual): SaveV7 {
+function insertIndividual(save: SaveV8, individual: Individual): SaveV8 {
   const withDex = recordBestStage(
     markCaught(save, individual.creatureId),
     individual.creatureId,

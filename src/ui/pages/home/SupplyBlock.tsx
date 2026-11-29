@@ -1,11 +1,11 @@
 import { blockCount, claimableDays } from '../../../core/supply';
-import type { SaveV7 } from '../../../core/save';
+import type { SaveV8 } from '../../../core/save';
 import { catchBlocks } from '../../../data/catch-blocks';
 import { DeskBlock } from './DeskBlock';
 import styles from './SupplyBlock.module.css';
 
 export interface SupplyBlockProps {
-  save: SaveV7;
+  save: SaveV8;
   now: number;
   className?: string;
 }

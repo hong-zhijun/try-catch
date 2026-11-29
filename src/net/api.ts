@@ -1,5 +1,7 @@
 import type { Delivery } from '../core/delivery';
+import { isGymClear } from '../core/save';
 import { isRecord } from '../core/world';
+import { GYM_IDS, type GymClear, type GymId } from '../data/gyms';
 import { syncConfig } from '../data/sync-config';
 import {
   isCoopDelivery,
@@ -500,13 +502,34 @@ function asPlayerCard(value: unknown): PlayerCard | null {
   if (defense.length !== value.defense.length) {
     return null;
   }
+  const badges = asBadges(value.badges);
+  if (badges === null) {
+    return null;
+  }
   return {
     id: value.id,
     name: value.name,
     caught: value.caught,
     defense,
     challengesLeftVs: value.challengesLeftVs,
+    badges,
   };
+}
+
+/** 道馆徽章（G21）：每座道馆都有、等级是 0–3 的整数；缺了或者不对返回 null。 */
+function asBadges(value: unknown): Record<GymId, GymClear> | null {
+  if (!isRecord(value)) {
+    return null;
+  }
+  const badges = {} as Record<GymId, GymClear>;
+  for (const id of GYM_IDS) {
+    const level = value[id];
+    if (!isGymClear(level)) {
+      return null;
+    }
+    badges[id] = level;
+  }
+  return badges;
 }
 
 function asPlayersResponse(value: unknown): PlayersResponse | null {

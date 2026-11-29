@@ -19,7 +19,7 @@ import {
   type LogEntry,
   type NewIndividual,
   type SaveEvent,
-  type SaveV7,
+  type SaveV8,
 } from '../core/save';
 import { displayInfo, onPageHidden, onPageVisible } from '../core/specials';
 import { applyBattleGrowth, learnForLevels, type GrowthReport } from '../core/growth';
@@ -35,6 +35,15 @@ import {
 import { findCreature } from '../core/spawn';
 import { withDefense, withLoadout, withTeam } from '../core/team';
 import {
+  canChallenge,
+  challengeLogText,
+  gymOpponents,
+  resultLogText,
+  settleGym,
+  startGymChallenge,
+  type GymReport,
+} from '../core/gym';
+import {
   LOCATION_IDS,
   endEncounter as endInWorld,
   forceSpawn as spawnInWorld,
@@ -48,6 +57,7 @@ import type { AreaId } from '../data/areas';
 import { catchBlocks, type CatchBlockId } from '../data/catch-blocks';
 import { battleConfig } from '../data/battle-config';
 import { creatures } from '../data/creatures';
+import type { GymId, GymTier } from '../data/gyms';
 import { locations } from '../data/locations';
 import { spawnConfig } from '../data/spawn-config';
 import type { LocationId } from '../data/types';
@@ -72,7 +82,7 @@ export interface GameState {
   /** 游戏时间，每次 tick 更新。 */
   now: number;
   /** 统一存档：世界、日志、收集、图鉴、事件流水、队伍都在这里。 */
-  save: SaveV7;
+  save: SaveV8;
   /** 调试用：下一次生成的遭遇为闪光，用掉后自动关闭。 */
   nextShiny: boolean;
   /** 调试用：按住判定必定成功（07 E23，只替换掷骰，方便验收别的功能）。只存在内存里，不写进存档。 */
@@ -91,6 +101,21 @@ export interface GameState {
   finishBattle(location: LocationId, result: BattleResult, battle: BattleState): GrowthReport[];
   /** 离开战斗画面但没有分出结果（页面卸载）：只解除冻结，遭遇保留。 */
   cancelBattle(): void;
+  /**
+   * 开始道馆挑战（G2、G6、G12）：检查能不能挑战，扣一次次数，写「gym: 挑战」日志，用随机数源生成馆主的 3 只返回给界面开战。
+   * 不能挑战时返回 { error }，存档不变。不设置 battling（道馆不影响楼层，G5）。
+   */
+  beginGym(gymId: GymId, tier: GymTier): { opponents: WildSpec[] } | { error: string };
+  /**
+   * 道馆战斗结束（G4、G12）：先结算道馆（赢了加复用点，第一次通过发首通奖励和徽章），再按打倒的馆主精灵给经验
+   * （applyBattleGrowth，赢了算「赢一场」），最后写结果日志。返回结算报告和成长报告给界面。
+   */
+  finishGym(
+    gymId: GymId,
+    tier: GymTier,
+    result: BattleResult,
+    battle: BattleState,
+  ): { report: GymReport; growth: GrowthReport[] };
   /** 用游戏时钟取当前时间，推进世界，写日志，存档。 */
   tick(): void;
   /** 页面前后台切换：让海森堡虫累计后台时长，返回本次现身的遭遇。 */
@@ -186,6 +211,8 @@ export interface GameState {
     addSupplies(count: number, points: number): void;
     /** 调试用：清掉「今天领过」，可以再领一次（上次领用记成前一天）。 */
     resetClaim(): void;
+    /** 调试用：重置道馆次数（G8），只清今天和本周的计数，通过记录不动。 */
+    resetGymUsage(): void;
     resetSave(): void;
   };
 }
@@ -214,7 +241,7 @@ export function createGameStore(deps: GameStoreDeps): StoreApi<GameState> {
   const loaded = loadSave(storage, clock.now(), rng, () => reportSaveError(clock.now()));
 
   return createStore<GameState>()((set, get) => {
-    const persist = (save: SaveV7): void => {
+    const persist = (save: SaveV8): void => {
       try {
         writeSave(storage, save);
       } catch (error) {
@@ -227,7 +254,7 @@ export function createGameStore(deps: GameStoreDeps): StoreApi<GameState> {
      * 用一个新存档替换当前存档，更新 updatedAt 并写入。所有写存档的路径都从这里过：
      * 图鉴已捕获种数增加时，看有没有区域刚好在这次解锁（07 E1、E6），有就写一条日志，并记进 unlockedNotice。
      */
-    const replaceSave = (next: SaveV7, now: number): void => {
+    const replaceSave = (next: SaveV8, now: number): void => {
       const opened = newlyUnlocked(get().save.dex.caught.length, next.dex.caught.length);
       const notices = opened.map((area): LogEntry => ({
         at: now,
@@ -247,7 +274,10 @@ export function createGameStore(deps: GameStoreDeps): StoreApi<GameState> {
     /** 合并一处改动，日志按「本次新增在前」排列，并写入。 */
     const commit = (
       patch: Partial<
-        Pick<SaveV7, 'world' | 'collection' | 'dex' | 'events' | 'team' | 'defense' | 'supplies'>
+        Pick<
+          SaveV8,
+          'world' | 'collection' | 'dex' | 'events' | 'team' | 'defense' | 'supplies' | 'gym'
+        >
       >,
       now: number,
       extraLog: LogEntry[] = [],
@@ -338,6 +368,37 @@ export function createGameStore(deps: GameStoreDeps): StoreApi<GameState> {
       },
       cancelBattle() {
         set({ battling: null });
+      },
+      beginGym(gymId, tier) {
+        const now = clock.now();
+        const save = get().save;
+        const reason = canChallenge(save, gymId, tier, now);
+        if (reason !== null) {
+          return { error: reason };
+        }
+        const started = startGymChallenge(save, gymId, tier, now);
+        commit({ gym: started.gym }, now, [
+          { at: now, text: challengeLogText(gymId, tier), tone: 'plain' },
+        ]);
+        return { opponents: gymOpponents(gymId, tier, rng) };
+      },
+      finishGym(gymId, tier, result, battle) {
+        const now = clock.now();
+        const won = result === 'win';
+        const settled = settleGym(get().save, gymId, tier, won);
+        // 结果日志先写，成长（进化）的日志排在它上面，同 finishBattle
+        const entry: LogEntry = {
+          at: now,
+          text: resultLogText(gymId, tier, settled.report),
+          tone: won ? 'ok' : 'bad',
+        };
+        const withResult: SaveV8 = {
+          ...settled.save,
+          log: [entry, ...settled.save.log].slice(0, LOG_LIMIT),
+        };
+        const grown = applyBattleGrowth(withResult, battleRewards(battle), won, now);
+        replaceSave(grown.save, now);
+        return { report: settled.report, growth: grown.reports };
       },
       tick: runTick,
       pageVisibility(visible) {
@@ -836,6 +897,11 @@ export function createGameStore(deps: GameStoreDeps): StoreApi<GameState> {
             return;
           }
           commit({ supplies: { ...save.supplies, lastClaimDay: last - 1 } }, now);
+        },
+        resetGymUsage() {
+          const now = clock.now();
+          const { gym } = get().save;
+          commit({ gym: { ...gym, dayKey: null, dayCount: 0, weekKey: null, weekCount: 0 } }, now);
         },
         resetSave() {
           const now = clock.now();

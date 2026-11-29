@@ -7,7 +7,7 @@ import { randomUUID } from 'node:crypto';
 import type Database from 'better-sqlite3';
 import type { Clock } from '../src/core/clock';
 import type { Delivery, TradeDelivery } from '../src/core/delivery';
-import type { Individual, SaveV7 } from '../src/core/save';
+import type { Individual, SaveV8 } from '../src/core/save';
 import {
   isDelivery,
   isTradeStatus,
@@ -348,11 +348,11 @@ function deliveryOf(payload: string): Delivery {
 }
 
 /** 读某人现在的云端存档（没有或解析不了为 null）。 */
-type SaveReader = (userId: number) => SaveV7 | null;
+type SaveReader = (userId: number) => SaveV8 | null;
 
 /** 返回一个读存档的函数：同一个请求里同一个人的存档只读一次。 */
 function saveReader(db: Database.Database, now: number): SaveReader {
-  const cache = new Map<number, SaveV7 | null>();
+  const cache = new Map<number, SaveV8 | null>();
   return (userId) => {
     const hit = cache.get(userId);
     if (hit !== undefined) {
@@ -379,7 +379,7 @@ function viewOf(row: TradeRow, readSave: SaveReader): TradeView {
   };
 }
 
-function publicOf(save: SaveV7 | null, uid: string): PublicIndividual | null {
+function publicOf(save: SaveV8 | null, uid: string): PublicIndividual | null {
   const item = save?.collection.find((ind) => ind.uid === uid);
   return item === undefined ? null : publicIndividualOf(item);
 }

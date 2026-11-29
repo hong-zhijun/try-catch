@@ -3,7 +3,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { createGameClock, createManualClock, type ManualClock } from '../core/clock';
 import type { CoopDelivery, TradeDelivery } from '../core/delivery';
 import { createRng } from '../core/rng';
-import { newSave, SAVE_VERSION, type Individual, type SaveV7 } from '../core/save';
+import { newSave, SAVE_VERSION, type Individual, type SaveV8 } from '../core/save';
 import { defaultLoadout, skillsKnownAt } from '../core/stats';
 import { coopConfig } from '../data/coop-config';
 import { creatures } from '../data/creatures';
@@ -48,7 +48,7 @@ function syncMeta(ownerId: number | null, rev: number, dirty: boolean): string {
 }
 
 /** 按 JSON 往返一次：和云端存进去、读出来的样子一致。 */
-function asCloud(save: SaveV7): unknown {
+function asCloud(save: SaveV8): unknown {
   const value: unknown = JSON.parse(JSON.stringify(save));
   return value;
 }

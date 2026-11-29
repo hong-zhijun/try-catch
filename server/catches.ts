@@ -4,7 +4,7 @@
  * 服务器不改任何存档（S16）：这里只读存档、只写服务器自己的表。
  */
 import type Database from 'better-sqlite3';
-import type { SaveV7 } from '../src/core/save';
+import type { SaveV8 } from '../src/core/save';
 import { creatures } from '../src/data/creatures';
 import { serverConfig } from './config';
 
@@ -18,7 +18,7 @@ import { serverConfig } from './config';
 export function ingestCatches(
   db: Database.Database,
   userId: number,
-  save: SaveV7,
+  save: SaveV8,
   now: number,
 ): void {
   const watermark = readWatermark(db, userId);

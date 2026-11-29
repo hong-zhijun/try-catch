@@ -7,6 +7,7 @@ import type { Traits } from '../core/individual';
 import type { PvpFighterView, PvpRecord, PvpResult } from '../core/pvp';
 import { isIndividual, isStageId } from '../core/save';
 import { isRecord } from '../core/world';
+import type { GymClear, GymId } from '../data/gyms';
 import { locations } from '../data/locations';
 import type { LocationId, StageId } from '../data/types';
 
@@ -168,6 +169,8 @@ export interface PlayerCard {
   defense: PvpFighterView[];
   /** 今天还能挑战他几次（同时受每日总数限制，取两者较小，S20）。 */
   challengesLeftVs: number;
+  /** 道馆徽章（G21）：每座道馆已通过到第几轮（0 没有，1 铜，2 银，3 金）；没有存档的全 0。 */
+  badges: Record<GymId, GymClear>;
 }
 
 /** GET /api/players。 */

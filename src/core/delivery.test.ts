@@ -3,7 +3,7 @@ import { spawnConfig } from '../data/spawn-config';
 import { applyDelivery, type CoopDelivery, type TradeDelivery } from './delivery';
 import { rollTraits } from './individual';
 import { createRng } from './rng';
-import { newSave, type Individual, type SaveV7 } from './save';
+import { newSave, type Individual, type SaveV8 } from './save';
 import { defaultLoadout, skillsKnownAt } from './stats';
 import { forceSpawn } from './world';
 
@@ -35,7 +35,7 @@ function individual(overrides: Partial<Individual> = {}): Individual {
 }
 
 /** 收藏里放这些个体的存档，队伍和防守队由调用方给。 */
-function saveOf(collection: Individual[], team: string[], defense: string[] = []): SaveV7 {
+function saveOf(collection: Individual[], team: string[], defense: string[] = []): SaveV8 {
   return { ...newSave(NOW, rng()), collection, team, defense };
 }
 

@@ -2,7 +2,7 @@
  * 花名册（09 文档第 4 节）的筛选、排序、叠放和勾选规则。纯函数，不碰 DOM。
  */
 import { archiveBlockedReason } from '../../../core/supply';
-import type { Individual, SaveV7 } from '../../../core/save';
+import type { Individual, SaveV8 } from '../../../core/save';
 import { findCreature } from '../../../core/spawn';
 import { rarities } from '../../../data/rarities';
 import type { FamilyId, RarityId } from '../../../data/types';
@@ -101,7 +101,7 @@ export function speciesCount(collection: readonly Individual[]): number {
  * 没勾的，加上它以后这一批还能归档才行，否则返回原因（出战队伍、防守队、交换中、每种至少留一只）。
  */
 export function selectBlockedReason(
-  save: SaveV7,
+  save: SaveV8,
   selected: readonly string[],
   uid: string,
   locked: readonly string[],
@@ -113,7 +113,7 @@ export function selectBlockedReason(
 }
 
 /** 只保留还在收藏里的勾选（归档、交换、合并之后有的个体已经不在了）。 */
-export function liveSelection(save: SaveV7, selected: readonly string[]): string[] {
+export function liveSelection(save: SaveV8, selected: readonly string[]): string[] {
   const uids = new Set(save.collection.map((item) => item.uid));
   return selected.filter((uid) => uids.has(uid));
 }

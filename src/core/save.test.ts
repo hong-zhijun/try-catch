@@ -8,6 +8,7 @@ import {
   addCaught,
   addToCollection,
   appendEvent,
+  emptyGym,
   markCaught,
   MAX_EVENTS,
   migrate,
@@ -18,7 +19,7 @@ import {
   SAVE_VERSION,
   type Individual,
   type SaveEvent,
-  type SaveV7,
+  type SaveV8,
 } from './save';
 import { defaultLoadout, expToNext, skillFieldsOf, skillsKnownAt } from './stats';
 
@@ -51,7 +52,7 @@ function individual(overrides: Partial<Individual> = {}): Individual {
 }
 
 /** 把 v3 存档还原成 v1 的样子：没有 team 和 bestStage，个体没有 learned / loadout，版本号是 1。 */
-function asV1(save: SaveV7): Record<string, unknown> {
+function asV1(save: SaveV8): Record<string, unknown> {
   const raw: Record<string, unknown> = JSON.parse(JSON.stringify(save));
   raw.version = 1;
   delete raw.team;
@@ -67,7 +68,7 @@ function asV1(save: SaveV7): Record<string, unknown> {
 }
 
 /** 把 v3 存档还原成 v2 的样子：版本号是 2，图鉴没有 bestStage（个体本来就带 stage）。 */
-function asV2(save: SaveV7): Record<string, unknown> {
+function asV2(save: SaveV8): Record<string, unknown> {
   const raw = rawOf(save);
   raw.version = 2;
   delete (raw.dex as Record<string, unknown>).bestStage;
@@ -75,7 +76,7 @@ function asV2(save: SaveV7): Record<string, unknown> {
 }
 
 /** 当前版本存档的可变副本，用来改坏某个字段后再 parseSave。 */
-function rawOf(save: SaveV7): Record<string, unknown> {
+function rawOf(save: SaveV8): Record<string, unknown> {
   return JSON.parse(JSON.stringify(save)) as Record<string, unknown>;
 }
 
@@ -256,7 +257,7 @@ describe('migrate', () => {
 
   it('v1 存档升到当前版本：每只补 learned / loadout，队伍是等级最高的 3 只（D26），图鉴补 bestStage', () => {
     const base = newSave(NOW, rng());
-    const save: SaveV7 = {
+    const save: SaveV8 = {
       ...base,
       collection: [
         base.collection[0],
@@ -543,15 +544,15 @@ function event(at: number): SaveEvent {
 
 describe('v3 → v4 迁移（B8）', () => {
   /** v3 存档：和 v4 的结构一样，只是 version 是 3、个体没有补编辑器技能。 */
-  function asV3(save: SaveV7): Record<string, unknown> {
+  function asV3(save: SaveV8): Record<string, unknown> {
     const raw = rawOf(save);
     raw.version = 3;
     return raw;
   }
 
-  it('SAVE_VERSION 是 7（09 文档起）', () => {
-    expect(SAVE_VERSION).toBe(7);
-    expect(newSave(NOW, rng()).version).toBe(7);
+  it('SAVE_VERSION 是 8（10 文档 G23 起）', () => {
+    expect(SAVE_VERSION).toBe(8);
+    expect(newSave(NOW, rng()).version).toBe(8);
   });
 
   it('等级 ≥ 20 且还没学会编辑器技能的个体，补进 learned 末尾；loadout 不动', () => {
@@ -644,7 +645,7 @@ describe('编辑器技能：新抓到的个体（B8）', () => {
 });
 
 /** 把当前版本存档还原成 v4 的样子：版本号是 4，没有防守队（C3）。 */
-function asV4(save: SaveV7): Record<string, unknown> {
+function asV4(save: SaveV8): Record<string, unknown> {
   const raw = rawOf(save);
   raw.version = 4;
   delete raw.defense;
@@ -689,7 +690,7 @@ describe('v4 → v5 迁移（C3，S17）', () => {
 });
 
 /** 把当前存档改回 v5 的样子：没有 appliedDeliveries，个体没有 reviewed、received。 */
-function asV5(save: SaveV7): Record<string, unknown> {
+function asV5(save: SaveV8): Record<string, unknown> {
   const raw = rawOf(save);
   raw.version = 5;
   delete raw.appliedDeliveries;
@@ -751,3 +752,98 @@ describe('v5 → v6 迁移（C4，S16、S27）', () => {
     expect(parsed?.appliedDeliveries.at(-1)).toBe('d204');
   });
 });
+
+/** 7 版的存档：没有 gym 字段，版本号 7。 */
+function asV7(save: SaveV8): Record<string, unknown> {
+  const raw = rawOf(save);
+  raw.version = 7;
+  delete raw.gym;
+  return raw;
+}
+
+describe('v7 → v8 迁移（G2，10 文档 G23）', () => {
+  it('v7 存档升到 v8：道馆记录补成全 0 / null，其他字段不动', () => {
+    const base = addCaught(
+      newSave(NOW, rng()),
+      individual({ uid: 'cccccccccccc', creatureId: '002', level: 22 }),
+    );
+    const migrated = migrate(asV7(base), NOW, rng());
+    expect(migrated.version).toBe(SAVE_VERSION);
+    expect(migrated.gym).toEqual(emptyGym());
+    expect(migrated.collection).toEqual(base.collection);
+    expect(migrated.supplies).toEqual(base.supplies);
+  });
+
+  it('v1 一路迁到 v8：道馆记录补全，队伍和收藏照旧', () => {
+    const v1 = {
+      version: 1,
+      playerId: 'abcdef012345',
+      createdAt: NOW,
+      updatedAt: NOW,
+      collection: [
+        {
+          uid: 'aaaaaaaaaaaa',
+          creatureId: '030',
+          level: 5,
+          exp: 0,
+          stage: 'alpha',
+          traits: { indent: 'tab', schedule: 'night', editor: 'Emacs' },
+          shiny: false,
+          caughtAt: NOW,
+          location: 'starter',
+        },
+      ],
+      dex: { seen: ['030'], caught: ['030'] },
+      world: createWorld(NOW),
+      log: [],
+      events: [],
+    };
+    const save = migrate(v1, NOW, rng());
+    expect(save.version).toBe(SAVE_VERSION);
+    expect(save.gym).toEqual(emptyGym());
+    expect(save.collection).toHaveLength(1);
+    expect(save.team).toEqual(['aaaaaaaaaaaa']);
+  });
+
+  it('parseSave 校验 gym：每座道馆都要有、等级 0–3 的整数；计数不小于 0；日期是整数或 null', () => {
+    const save = newSave(NOW, rng());
+    const withGym = (gym: unknown) => ({ ...rawOf(save), gym });
+    const good = emptyGym();
+    expect(parseSave(withGym(good), NOW)?.gym).toEqual(good);
+    expect(parseSave({ ...rawOf(save), gym: undefined }, NOW)).toBeNull();
+    const missing = { ...good, cleared: { ...good.cleared } } as {
+      cleared: Record<string, number>;
+    };
+    delete missing.cleared.cto;
+    expect(parseSave(withGym(missing), NOW)).toBeNull();
+    expect(parseSave(withGym({ ...good, cleared: { ...good.cleared, qa: 4 } }), NOW)).toBeNull();
+    expect(parseSave(withGym({ ...good, cleared: { ...good.cleared, ops: 1.5 } }), NOW)).toBeNull();
+    expect(parseSave(withGym({ ...good, dayCount: -1 }), NOW)).toBeNull();
+    expect(parseSave(withGym({ ...good, weekCount: '3' }), NOW)).toBeNull();
+    expect(parseSave(withGym({ ...good, dayKey: 'today' }), NOW)).toBeNull();
+    expect(parseSave(withGym({ ...good, weekKey: 20_000.5 }), NOW)).toBeNull();
+    const used = {
+      cleared: { ...good.cleared, qa: 3 },
+      dayKey: 20_000,
+      dayCount: 2,
+      weekKey: 2_857,
+      weekCount: 9,
+    };
+    expect(parseSave(withGym(used), NOW)?.gym).toEqual(used);
+  });
+
+  it('parseSave 忽略 cleared 里多出来的未知道馆（以后删了道馆，老存档不会整份作废）', () => {
+    const save = newSave(NOW, rng());
+    const parsed = parseSave(
+      withGymOf(save, { ...emptyGym().cleared, retired: 2 } as Record<string, number>),
+      NOW,
+    );
+    expect(parsed).not.toBeNull();
+    expect(parsed?.gym.cleared).not.toHaveProperty('retired');
+  });
+});
+
+function withGymOf(save: SaveV8, cleared: Record<string, number>): Record<string, unknown> {
+  const gym = { ...emptyGym(), cleared };
+  return { ...rawOf(save), gym };
+}

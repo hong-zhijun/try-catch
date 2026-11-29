@@ -6,6 +6,7 @@ import { creatures } from '../data/creatures';
 import { spawnConfig } from '../data/spawn-config';
 import type { Encounter } from '../core/world';
 import { defaultLoadout, expGain, skillsKnownAt } from '../core/stats';
+import { gymOpponents } from '../core/gym';
 import { teamMembers } from './team';
 import { createRng } from '../core/rng';
 import { newSave } from '../core/save';
@@ -75,7 +76,7 @@ describe('统一存档', () => {
 
     store.getState().tick();
     const raw = saved(storage);
-    expect(raw).toMatchObject({ version: 7, playerId: expect.any(String), updatedAt: WED_0930 });
+    expect(raw).toMatchObject({ version: 8, playerId: expect.any(String), updatedAt: WED_0930 });
     expect(raw.collection).toHaveLength(1);
   });
 
@@ -1106,5 +1107,124 @@ describe('捕获块（09 文档）', () => {
     const before = store.getState().save.supplies.blocks.runtime;
     store.getState().exchangeBlocks('runtime', 1);
     expect(store.getState().save.supplies.blocks.runtime).toBe(before + 1);
+  });
+});
+
+describe('道馆（10 文档第 5 节，G2、G4、G6、G12）', () => {
+  /**
+   * 一场道馆战斗的结算状态：我方是存档里的队伍，馆主 3 只里前 downed 只已经倒下（或被打倒的记入 wildDone）。
+   * finishGym 只用其中的 result、wildDone 和我方成员，所以不用真的打。
+   */
+  function gymFight(
+    store: ReturnType<typeof setup>['store'],
+    result: BattleResult,
+    downed: number,
+  ): BattleState {
+    const opponents = gymOpponents('qa', 1, createRng(2));
+    const started = startBattle(
+      teamMembers(store.getState().save),
+      opponents,
+      3,
+      store.getState().now,
+      createRng(2),
+    );
+    const wildDone = opponents.slice(0, downed).map((spec) => ({
+      creatureId: spec.creatureId,
+      level: spec.level,
+      traits: spec.traits,
+      captured: false,
+    }));
+    return { ...started, result, wildDone };
+  }
+
+  it('开打：扣一次次数、写「gym: 挑战」日志、返回馆主的 3 只，不设置战斗中（不影响楼层）', () => {
+    const { store, storage } = setup(WED_0930);
+    const begun = store.getState().beginGym('qa', 1);
+    if ('error' in begun) {
+      throw new Error(begun.error);
+    }
+    expect(begun.opponents.map((spec) => spec.creatureId)).toEqual(['001', '009', '002']);
+    const state = store.getState();
+    expect(state.save.gym).toMatchObject({ dayCount: 1, weekCount: 1 });
+    expect(state.save.log[0]).toMatchObject({ text: 'gym: 挑战 测试 一面', tone: 'plain' });
+    expect(state.battling).toBeNull();
+    expect(saved(storage).gym).toMatchObject({ dayCount: 1, weekCount: 1 });
+  });
+
+  it('次数用完、道馆没开、队伍为空时返回 error，存档一点都不变', () => {
+    const { store } = setup(WED_0930);
+    for (let i = 0; i < 3; i++) {
+      store.getState().beginGym('qa', 1);
+    }
+    const before = store.getState().save;
+    expect(store.getState().beginGym('qa', 1)).toEqual({ error: '今天的挑战次数用完了' });
+    expect(store.getState().save).toBe(before);
+    expect(store.getState().beginGym('cto', 1)).toEqual({ error: '先拿到四座一面徽章' });
+    expect(store.getState().save).toBe(before);
+  });
+
+  it('赢了：加复用点、第一次通过发首通捕获块、徽章升到铜，日志写通过和首通', () => {
+    const { store } = setup(WED_0930);
+    store.getState().beginGym('qa', 1);
+    const before = store.getState().save;
+    const { report } = store.getState().finishGym('qa', 1, 'win', gymFight(store, 'win', 3));
+
+    expect(report).toMatchObject({ won: true, points: 5, badge: 1, badgeUpgraded: true });
+    const save = store.getState().save;
+    expect(save.supplies.points).toBe(before.supplies.points + 5);
+    expect(save.supplies.blocks.exception).toBe(before.supplies.blocks.exception + 3);
+    expect(save.gym.cleared.qa).toBe(1);
+    expect(save.log.map((entry) => entry.text)).toContain(
+      'gym: 通过 测试 一面 +5 复用点 · 首通：Exception ×3 · 徽章 铜',
+    );
+  });
+
+  it('输了：不加复用点、不通过，但打倒的馆主精灵经验照算（同野战）', () => {
+    const { store } = setup(WED_0930);
+    store.getState().beginGym('qa', 1);
+    const before = store.getState().save;
+    const fight = gymFight(store, 'lose', 1);
+    const { report, growth } = store.getState().finishGym('qa', 1, 'lose', fight);
+
+    expect(report).toMatchObject({ won: false, points: 0, badge: 0 });
+    const save = store.getState().save;
+    expect(save.supplies.points).toBe(before.supplies.points);
+    expect(save.gym.cleared.qa).toBe(0);
+    expect(growth).toHaveLength(1);
+    expect(growth[0].expGained).toBeGreaterThan(0);
+    expect(save.log.map((entry) => entry.text)).toContain('gym: 没过 测试 一面');
+  });
+
+  it('再赢同一轮：只给复用点，不再发首通', () => {
+    const { store } = setup(WED_0930);
+    store.getState().beginGym('qa', 1);
+    store.getState().finishGym('qa', 1, 'win', gymFight(store, 'win', 3));
+    const afterFirst = store.getState().save;
+    store.getState().beginGym('qa', 1);
+    store.getState().finishGym('qa', 1, 'win', gymFight(store, 'win', 3));
+    const save = store.getState().save;
+    expect(save.supplies.points).toBe(afterFirst.supplies.points + 5);
+    expect(save.supplies.blocks.exception).toBe(afterFirst.supplies.blocks.exception);
+  });
+
+  it('debug.resetGymUsage：只清次数，通过记录不动，清完又能开打', () => {
+    const { store } = setup(WED_0930);
+    store.getState().beginGym('qa', 1);
+    store.getState().finishGym('qa', 1, 'win', gymFight(store, 'win', 3));
+    for (let i = 0; i < 2; i++) {
+      store.getState().beginGym('qa', 1);
+    }
+    expect(store.getState().beginGym('qa', 1)).toEqual({ error: '今天的挑战次数用完了' });
+
+    store.getState().debug.resetGymUsage();
+    const { gym } = store.getState().save;
+    expect(gym).toEqual({
+      cleared: { qa: 1, ops: 0, pm: 0, architect: 0, cto: 0 },
+      dayKey: null,
+      dayCount: 0,
+      weekKey: null,
+      weekCount: 0,
+    });
+    expect('opponents' in store.getState().beginGym('qa', 1)).toBe(true);
   });
 });

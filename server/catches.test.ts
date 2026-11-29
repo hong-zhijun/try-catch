@@ -1,7 +1,7 @@
 import type Database from 'better-sqlite3';
 import { afterEach, describe, expect, it } from 'vitest';
 import { createRng } from '../src/core/rng';
-import { newSave, type SaveEvent, type SaveV7 } from '../src/core/save';
+import { newSave, type SaveEvent, type SaveV8 } from '../src/core/save';
 import { ingestCatches, latestBroadcastId } from './catches';
 import { migrateDb, openDb, schemaMigrations } from './db';
 
@@ -32,7 +32,7 @@ function addUser(db: Database.Database, name: string): number {
 }
 
 /** 一份存档，只把事件流水换成给定的。 */
-function saveWith(events: SaveEvent[]): SaveV7 {
+function saveWith(events: SaveEvent[]): SaveV8 {
   return { ...newSave(NOW, createRng(1)), events };
 }
 

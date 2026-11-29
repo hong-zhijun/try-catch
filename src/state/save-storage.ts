@@ -1,4 +1,4 @@
-import { addCaught, migrate, newSave, LOG_LIMIT, type LogEntry, type SaveV7 } from '../core/save';
+import { addCaught, migrate, newSave, LOG_LIMIT, type LogEntry, type SaveV8 } from '../core/save';
 import { defaultTeam } from '../core/team';
 import type { Rng } from '../core/rng';
 import { isRecord, parseWorld, sanitizeWorld, type WorldState } from '../core/world';
@@ -16,7 +16,7 @@ export const LEGACY_WORLD_KEY = 'tc.world.v1';
 export const LEGACY_COLLECTION_KEY = 'tc.collection.v1';
 
 export interface LoadedSave {
-  save: SaveV7;
+  save: SaveV8;
   /** 本次启动做了旧键迁移。 */
   migratedLegacy: boolean;
 }
@@ -69,12 +69,12 @@ export function loadSave(
 }
 
 /** 写统一存档。写失败抛出，由调用方提示。 */
-export function writeSave(storage: KeyValueStorage, save: SaveV7): void {
+export function writeSave(storage: KeyValueStorage, save: SaveV8): void {
   storage.set(SAVE_KEY, JSON.stringify(save));
 }
 
 /** 以新存档为底，把 M1 的世界、日志和 M2 的收集并进来。 */
-function migrateLegacy(storage: KeyValueStorage, now: number, rng: Rng): SaveV7 {
+function migrateLegacy(storage: KeyValueStorage, now: number, rng: Rng): SaveV8 {
   const fresh = newSave(now, rng);
   let world: WorldState = fresh.world;
   let log: LogEntry[] = [];
@@ -95,7 +95,7 @@ function migrateLegacy(storage: KeyValueStorage, now: number, rng: Rng): SaveV7 
     }
   }
 
-  let save: SaveV7 = { ...fresh, world, log };
+  let save: SaveV8 = { ...fresh, world, log };
   for (const item of loadCollection(storage)) {
     // 旧数据里可能留着已经删掉的精灵编号；跳过，免得写出一份读不回来的存档。
     if (!creatures.some((creature) => creature.id === item.creatureId)) {

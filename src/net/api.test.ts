@@ -169,8 +169,9 @@ describe('createApiClient：C3 的同事、战报接口', () => {
   };
 
   it('players()：解析同事列表，防守队的每只都要完整', async () => {
+    const badges = { qa: 1, ops: 0, pm: 0, architect: 0, cto: 0 };
     const body = {
-      players: [{ id: 2, name: '乙', caught: 3, defense: [fighter], challengesLeftVs: 3 }],
+      players: [{ id: 2, name: '乙', caught: 3, defense: [fighter], challengesLeftVs: 3, badges }],
       challengesLeft: 10,
     };
     const api = createApiClient({ getToken: () => 't', fetch: vi.fn<FetchLike>(async () => jsonResponse(200, body)) });
@@ -179,6 +180,23 @@ describe('createApiClient：C3 的同事、战报接口', () => {
     const broken = { ...body, players: [{ ...body.players[0], defense: [{ uid: 'x' }] }] };
     const bad = createApiClient({ getToken: () => 't', fetch: vi.fn<FetchLike>(async () => jsonResponse(200, broken)) });
     await expect(bad.players()).rejects.toMatchObject({ code: 'bad_response' });
+
+    // 道馆徽章（G21）：缺了、或者等级不是 0–3 的整数，都是坏响应
+    const noBadges = { ...body, players: [{ ...body.players[0], badges: { qa: 1 } }] };
+    const missing = createApiClient({
+      getToken: () => 't',
+      fetch: vi.fn<FetchLike>(async () => jsonResponse(200, noBadges)),
+    });
+    await expect(missing.players()).rejects.toMatchObject({ code: 'bad_response' });
+    const outOfRange = {
+      ...body,
+      players: [{ ...body.players[0], badges: { ...badges, cto: 4 } }],
+    };
+    const high = createApiClient({
+      getToken: () => 't',
+      fetch: vi.fn<FetchLike>(async () => jsonResponse(200, outOfRange)),
+    });
+    await expect(high.players()).rejects.toMatchObject({ code: 'bad_response' });
   });
 
   it('challenge()：201 返回战报详情；次数用完时抛 429 的 ApiError', async () => {

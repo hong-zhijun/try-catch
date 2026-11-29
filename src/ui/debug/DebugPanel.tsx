@@ -294,6 +294,13 @@ function Panel() {
         </button>
       </div>
 
+      {/* 10 文档 G8：道馆次数 */}
+      <div className={styles.row}>
+        <button type="button" onClick={act(() => debug.resetGymUsage())}>
+          重置道馆次数
+        </button>
+      </div>
+
       <Modal
         open={resetOpen}
         onClose={() => setResetOpen(false)}

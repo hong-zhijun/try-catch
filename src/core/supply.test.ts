@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { supplyConfig } from '../data/supply-config';
 import { createRng } from './rng';
-import { migrate, newSave, parseSave, type Individual, type SaveV7 } from './save';
+import { migrate, newSave, parseSave, SAVE_VERSION, type Individual, type SaveV8 } from './save';
 import { skillFieldsOf } from './stats';
 import {
   archive,
@@ -43,11 +43,11 @@ function ind(overrides: Partial<Individual> & Pick<Individual, 'uid'>): Individu
   };
 }
 
-function fresh(): SaveV7 {
+function fresh(): SaveV8 {
   return newSave(NOW, createRng(7));
 }
 
-function withSupplies(save: SaveV7, patch: Partial<SaveV7['supplies']>): SaveV7 {
+function withSupplies(save: SaveV8, patch: Partial<SaveV8['supplies']>): SaveV8 {
   return { ...save, supplies: { ...save.supplies, ...patch } };
 }
 
@@ -77,7 +77,7 @@ describe('入职礼包（R12）', () => {
     const v6 = { ...fresh(), version: 6 } as Record<string, unknown>;
     delete v6.supplies;
     const migrated = migrate(v6, NOW, createRng(1));
-    expect(migrated.version).toBe(7);
+    expect(migrated.version).toBe(SAVE_VERSION);
     expect(migrated.supplies.blocks.runtime).toBe(10);
     expect(migrated.collection).toHaveLength(1);
   });
@@ -164,7 +164,7 @@ describe('兑换（R14）', () => {
 });
 
 describe('归档（R6、R7、R13、R25）', () => {
-  const base = (): SaveV7 => {
+  const base = (): SaveV8 => {
     const save = fresh();
     return {
       ...save,

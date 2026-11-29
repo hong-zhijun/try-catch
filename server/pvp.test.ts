@@ -2,7 +2,7 @@ import type Database from 'better-sqlite3';
 import { afterEach, describe, expect, it } from 'vitest';
 import { createManualClock, type ManualClock } from '../src/core/clock';
 import { createRng } from '../src/core/rng';
-import { newSave, type SaveV7 } from '../src/core/save';
+import { newSave, type SaveV8 } from '../src/core/save';
 import { createApp, type App } from './app';
 import { serverConfig } from './config';
 import { migrateDb, openDb, schemaMigrations } from './db';
@@ -57,7 +57,7 @@ async function account(app: App, name: string): Promise<Account> {
 }
 
 /** 上传一份存档（baseRev 0，第一次）。 */
-async function upload(app: App, token: string, save: SaveV7): Promise<void> {
+async function upload(app: App, token: string, save: SaveV8): Promise<void> {
   const res = await app.handle(
     request('PUT', '/api/save', {
       token,
@@ -67,7 +67,7 @@ async function upload(app: App, token: string, save: SaveV7): Promise<void> {
   expect(res.status).toBe(200);
 }
 
-function freshSave(): SaveV7 {
+function freshSave(): SaveV8 {
   return newSave(NOW, createRng(1));
 }
 
@@ -265,6 +265,38 @@ describe('GET /api/players（S22）', () => {
     };
     expect(after.players.find((p) => p.id === b.id)?.challengesLeftVs).toBe(1);
     expect(after.challengesLeft).toBe(serverConfig.pvp.dailyChallenges - 2);
+  });
+
+  it('道馆徽章（G21）：有存档的人带自己云端存档里的徽章，没有存档的人全 0', async () => {
+    const { app } = setup();
+    const a = await account(app, '甲');
+    const b = await account(app, '乙');
+    const c = await account(app, '丙');
+    await upload(app, a.token, freshSave());
+    const gymed = freshSave();
+    await upload(app, b.token, {
+      ...gymed,
+      gym: { ...gymed.gym, cleared: { qa: 3, ops: 1, pm: 0, architect: 2, cto: 0 } },
+    });
+    // 丙没有存档
+
+    const body = (await app.handle(request('GET', '/api/players', { token: a.token }))).body as {
+      players: { id: number; badges: Record<string, number> }[];
+    };
+    expect(body.players.find((p) => p.id === b.id)?.badges).toEqual({
+      qa: 3,
+      ops: 1,
+      pm: 0,
+      architect: 2,
+      cto: 0,
+    });
+    expect(body.players.find((p) => p.id === c.id)?.badges).toEqual({
+      qa: 0,
+      ops: 0,
+      pm: 0,
+      architect: 0,
+      cto: 0,
+    });
   });
 
   it('没有登录返回 401', async () => {

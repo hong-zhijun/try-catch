@@ -1,4 +1,4 @@
-import type { SaveV7 } from '../core/save';
+import type { SaveV8 } from '../core/save';
 import type { SaveGetResponse } from '../shared/api';
 import type { SaveSummary } from '../state/session-store';
 
@@ -32,7 +32,7 @@ export type InitialPlan = 'none' | 'upload-local' | 'use-cloud' | 'ask' | 'new-t
 export function planInitial(
   meta: SyncMeta,
   userId: number,
-  local: SaveV7,
+  local: SaveV8,
   cloud: SaveGetResponse,
 ): InitialPlan {
   const hasCloud = cloud.save !== null;
@@ -59,22 +59,23 @@ export function planPoll(meta: SyncMeta, serverRev: number): PollPlan {
 }
 
 /**
- * S14：两份存档之间是不是「要尽快传」的变化：收藏、图鉴、队伍、防守队（C3）、事件、捕获块和复用点（09 R28）任一引用不同。
+ * S14：两份存档之间是不是「要尽快传」的变化：收藏、图鉴、队伍、防守队（C3）、事件、捕获块和复用点（09 R28）、道馆（10 G24）任一引用不同。
  * 只有世界（遭遇、倒计时）、日志变了返回 false。
  */
-export function isSignificantChange(prev: SaveV7, next: SaveV7): boolean {
+export function isSignificantChange(prev: SaveV8, next: SaveV8): boolean {
   return (
     prev.collection !== next.collection ||
     prev.dex !== next.dex ||
     prev.team !== next.team ||
     prev.defense !== next.defense ||
     prev.events !== next.events ||
-    prev.supplies !== next.supplies
+    prev.supplies !== next.supplies ||
+    prev.gym !== next.gym
   );
 }
 
 /** 冲突弹窗上的摘要。 */
-export function summarize(save: SaveV7): SaveSummary {
+export function summarize(save: SaveV8): SaveSummary {
   return {
     collection: save.collection.length,
     caught: save.dex.caught.length,
