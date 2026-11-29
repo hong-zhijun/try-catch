@@ -1,5 +1,6 @@
 import { useStore } from 'zustand';
 import { createStore, type StoreApi } from 'zustand/vanilla';
+import { activeLocations, newlyUnlocked } from '../core/areas';
 import { battleRewards, type BattleResult, type BattleState, type WildSpec } from '../core/battle';
 import { applyAttempt, type AttemptOutcome } from '../core/capture';
 import { createGameClock, createSystemClock, type GameClock } from '../core/clock';
@@ -11,6 +12,7 @@ import {
   addToCollection,
   appendEvent,
   LOG_LIMIT,
+  markCaught,
   markSeen as markSeenInSave,
   migrate,
   newSave,
@@ -35,7 +37,9 @@ import {
   type EndReason,
   type WorldEvent,
 } from '../core/world';
+import type { AreaId } from '../data/areas';
 import { battleConfig } from '../data/battle-config';
+import { creatures } from '../data/creatures';
 import { locations } from '../data/locations';
 import { spawnConfig } from '../data/spawn-config';
 import type { LocationId } from '../data/types';
@@ -63,6 +67,8 @@ export interface GameState {
   save: SaveV6;
   /** 调试用：下一次生成的遭遇为闪光，用掉后自动关闭。 */
   nextShiny: boolean;
+  /** 调试用：按住判定必定成功（07 E23，只替换掷骰，方便验收别的功能）。只存在内存里，不写进存档。 */
+  forceHold: boolean;
   /** 已经看过的遭遇编号。只存在内存里，不写进存档。 */
   viewedEncounterIds: string[];
   /** 正在战斗的地点。只存在内存里，不写进存档；tick 时把它交给世界，战斗中不判 60 分钟超时（D11）。 */
@@ -125,6 +131,13 @@ export interface GameState {
   mergeBranch(targetUid: string, materialUids: string[]): void;
   /** 把当前所有遭遇记为已看（楼层页可见时调用），没有变化时不更新状态。 */
   markEncountersViewed(): void;
+  /**
+   * 新解锁、还没弹过提示的区域（07 E6）。只存在内存里，不写进存档。
+   * 界面弹过 Toast 之后用 dismissUnlockNotice 去掉。
+   */
+  unlockedNotice: AreaId[];
+  /** 把这几个区域从 unlockedNotice 里去掉（界面弹过提示之后调用）。 */
+  dismissUnlockNotice(areaIds: AreaId[]): void;
   debug: {
     setTime(ms: number): void;
     advance(ms: number): void;
@@ -133,12 +146,16 @@ export interface GameState {
     forceSpawn(location: LocationId, creatureId: string): void;
     clearEncounters(): void;
     setNextShiny(on: boolean): void;
+    /** 调试用：按住判定必定成功（只在内存里，刷新页面后回到关闭）。 */
+    setForceHold(on: boolean): void;
     /** 把收藏里所有个体的等级设为 level（限制在 1 到 maxLevel 之间），经验清零，中间经过的等级学会的技能补上。 */
     setCollectionLevel(level: number): void;
     /** 队伍第一只加经验（不算战斗胜利，所以附加条件的进化不会触发），返回成长报告。 */
     giveExp(amount: number): GrowthReport[];
     /** 复制队伍第一只的同种个体 count 只（1–10）：Lv.5、alpha、随机个体差异，不进队伍，用来测合并（B5）。 */
     cloneTeamLeader(count: number): void;
+    /** 图鉴全部记为已捕获（调试用，用来凑够区域的解锁门槛）。 */
+    markAllCaught(): void;
     resetSave(): void;
   };
 }
@@ -176,10 +193,24 @@ export function createGameStore(deps: GameStoreDeps): StoreApi<GameState> {
       }
     };
 
-    /** 用一个新存档替换当前存档，更新 updatedAt 并写入。 */
+    /**
+     * 用一个新存档替换当前存档，更新 updatedAt 并写入。所有写存档的路径都从这里过：
+     * 图鉴已捕获种数增加时，看有没有区域刚好在这次解锁（07 E1、E6），有就写一条日志，并记进 unlockedNotice。
+     */
     const replaceSave = (next: SaveV6, now: number): void => {
-      const save = { ...next, updatedAt: now };
-      set({ now, save });
+      const opened = newlyUnlocked(get().save.dex.caught.length, next.dex.caught.length);
+      const notices = opened.map((area): LogEntry => ({
+        at: now,
+        text: `新区域开放：${area.name}`,
+        tone: 'ok',
+      }));
+      const log = notices.length === 0 ? next.log : [...notices, ...next.log].slice(0, LOG_LIMIT);
+      const save = { ...next, log, updatedAt: now };
+      const notice =
+        opened.length === 0
+          ? {}
+          : { unlockedNotice: [...get().unlockedNotice, ...opened.map((area) => area.id)] };
+      set({ now, save, ...notice });
       persist(save);
     };
 
@@ -197,7 +228,14 @@ export function createGameStore(deps: GameStoreDeps): StoreApi<GameState> {
     const runTick = (): void => {
       const now = clock.now();
       const current = get().save;
-      const result = tickWorld(current.world, now, rng, get().battling);
+      // 07 E2：只推进已解锁区域的地点
+      const result = tickWorld(
+        current.world,
+        now,
+        rng,
+        get().battling,
+        activeLocations(current.dex.caught.length),
+      );
       let world = result.world;
       let nextShiny = get().nextShiny;
 
@@ -220,8 +258,10 @@ export function createGameStore(deps: GameStoreDeps): StoreApi<GameState> {
       now: clock.now(),
       save: loaded.save,
       nextShiny: false,
+      forceHold: false,
       viewedEncounterIds: [],
       battling: null,
+      unlockedNotice: [],
       beginBattle(location) {
         set({ battling: location });
       },
@@ -347,7 +387,12 @@ export function createGameStore(deps: GameStoreDeps): StoreApi<GameState> {
           if (encounter.twins?.left === 2) {
             // 竞态双子（B8，D41、D42）：先抓到的这只。遭遇不结束，另一只留下、作息和它相反，捕捉机会重置。
             // TODO(规则待定): 另一只沿用遭遇的 id、闪光和出现时间（60 分钟计时照常），只重新生成个体差异和等级；文档没写。
-            const second = rollSecondTwin(encounter.creatureId, encounter.traits.schedule, rng);
+            const second = rollSecondTwin(
+              encounter.creatureId,
+              encounter.traits.schedule,
+              rng,
+              location,
+            );
             const remaining: Encounter = {
               ...encounter,
               level: second.level,
@@ -503,6 +548,7 @@ export function createGameStore(deps: GameStoreDeps): StoreApi<GameState> {
       loadSave(raw) {
         const now = clock.now();
         const save = migrate(raw, now, rng);
+        // TODO(规则待定): 云端存档整份换进来时，比本地多出来的区域不弹「新区域开放」提示、也不写日志（区域照常按种数开放）；文档没写。
         set({ now, save, viewedEncounterIds: [], nextShiny: false });
         persist(save);
       },
@@ -576,6 +622,11 @@ export function createGameStore(deps: GameStoreDeps): StoreApi<GameState> {
         }
         set({ viewedEncounterIds: ids });
       },
+      dismissUnlockNotice(areaIds) {
+        set({
+          unlockedNotice: get().unlockedNotice.filter((id) => !areaIds.includes(id)),
+        });
+      },
       debug: {
         setTime(ms) {
           clock.setTime(ms);
@@ -619,6 +670,9 @@ export function createGameStore(deps: GameStoreDeps): StoreApi<GameState> {
         },
         setNextShiny(on) {
           set({ nextShiny: on });
+        },
+        setForceHold(on) {
+          set({ forceHold: on });
         },
         setCollectionLevel(level) {
           if (!Number.isFinite(level)) {
@@ -676,6 +730,17 @@ export function createGameStore(deps: GameStoreDeps): StoreApi<GameState> {
             });
           }
           commit({ collection: next.collection, dex: next.dex }, now);
+        },
+        markAllCaught() {
+          const now = clock.now();
+          const save = get().save;
+          let next = save;
+          for (const creature of creatures) {
+            next = markCaught(next, creature.id);
+          }
+          if (next !== save) {
+            replaceSave(next, now);
+          }
         },
         resetSave() {
           const now = clock.now();

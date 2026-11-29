@@ -1,0 +1,241 @@
+import { describe, expect, it } from 'vitest';
+import { captureConfig } from '../data/capture-config';
+import { catchBlocks, type CatchBlockDef, type CatchBlockId } from '../data/catch-blocks';
+import type { RarityId } from '../data/types';
+import {
+  blockBlockedReason,
+  canUseBlock,
+  captureZoneFactor,
+  defaultBlock,
+  holdChance,
+  judgeCatch,
+  rollHold,
+} from './catch-block';
+import { captureZoneWidth, type BattleState } from './battle';
+import { createRng, type Rng } from './rng';
+
+const block = (id: CatchBlockId): CatchBlockDef => {
+  const found = catchBlocks.find((item) => item.id === id);
+  if (found === undefined) throw new Error(`没有捕获块 ${id}`);
+  return found;
+};
+
+/** 不允许被调用的随机数：判定区没中或接不住时，不应该掷按住的骰子。 */
+const noRoll: Rng = {
+  next: () => {
+    throw new Error('不应该抽随机数');
+  },
+  int: () => {
+    throw new Error('不应该抽随机数');
+  },
+  pick: () => {
+    throw new Error('不应该抽随机数');
+  },
+  chance: () => {
+    throw new Error('不应该掷按住的骰子');
+  },
+};
+
+/** 掷骰的结果固定为 value 的随机数。 */
+const fixedChance = (value: boolean): Rng => ({
+  ...noRoll,
+  chance: () => value,
+});
+
+describe('canUseBlock / defaultBlock（E20、E21）', () => {
+  it('等级不低于稀有度序号才接得住', () => {
+    expect(canUseBlock(block('typo'), 'debug')).toBe(true);
+    expect(canUseBlock(block('typo'), 'info')).toBe(false);
+    expect(canUseBlock(block('throwable'), 'error')).toBe(true);
+    expect(canUseBlock(block('throwable'), 'fatal')).toBe(false);
+    expect(canUseBlock(block('catch-all'), 'fatal')).toBe(true);
+  });
+
+  it('默认选中刚好够用的那一级', () => {
+    const expected: Record<RarityId, CatchBlockId> = {
+      debug: 'typo',
+      info: 'runtime',
+      warn: 'exception',
+      error: 'throwable',
+      fatal: 'catch-all',
+    };
+    for (const rarity of Object.keys(expected) as RarityId[]) {
+      expect(defaultBlock(rarity).id).toBe(expected[rarity]);
+    }
+  });
+});
+
+describe('blockBlockedReason', () => {
+  it('能用返回 null', () => {
+    expect(blockBlockedReason(block('throwable'), 'error')).toBeNull();
+    expect(blockBlockedReason(block('catch-all'), 'debug')).toBeNull();
+  });
+
+  it('接不住时写出需要的最低一级', () => {
+    expect(blockBlockedReason(block('typo'), 'error')).toBe(
+      '接不住 ERROR 级，需要 catch (Throwable) 以上',
+    );
+  });
+});
+
+describe('captureZoneFactor（E24）', () => {
+  it('满血 0.6，半血 1.1，残血接近 1.6', () => {
+    expect(captureZoneFactor(1)).toBeCloseTo(0.6);
+    expect(captureZoneFactor(0.5)).toBeCloseTo(1.1);
+    expect(captureZoneFactor(0.025)).toBeCloseTo(1.575);
+    expect(captureZoneFactor(0)).toBeCloseTo(1.6);
+  });
+
+  it('剩余体力比例裁到 0–1', () => {
+    expect(captureZoneFactor(1.5)).toBeCloseTo(0.6);
+    expect(captureZoneFactor(-0.5)).toBeCloseTo(1.6);
+  });
+});
+
+describe('holdChance（E25）', () => {
+  const chance = (rarity: RarityId, id: CatchBlockId, hpRatio: number, hasStatus = false): number =>
+    holdChance({ rarity, hpRatio, hasStatus, block: block(id) });
+
+  it('不能用的捕获块为 0', () => {
+    expect(chance('error', 'typo', 1)).toBe(0);
+    expect(chance('fatal', 'throwable', 0, true)).toBe(0);
+  });
+
+  it('满血、刚好够用：就是稀有度的基础按住率', () => {
+    expect(chance('debug', 'typo', 1)).toBeCloseTo(0.6);
+    expect(chance('info', 'runtime', 1)).toBeCloseTo(0.5);
+    expect(chance('warn', 'exception', 1)).toBeCloseTo(0.4);
+    expect(chance('error', 'throwable', 1)).toBeCloseTo(0.3);
+    expect(chance('fatal', 'catch-all', 1)).toBeCloseTo(0.2);
+  });
+
+  it('残血加成：剩余体力越少越容易按住（+0.5 × 已损失比例）', () => {
+    // ERROR 三成血：0.3 + 0.5 × 0.7 = 0.65
+    expect(chance('error', 'throwable', 0.3)).toBeCloseTo(0.65);
+  });
+
+  it('有状态加 0.1', () => {
+    expect(chance('error', 'throwable', 1, true)).toBeCloseTo(0.4);
+  });
+
+  it('每高出一级 × 0.9', () => {
+    expect(chance('debug', 'runtime', 1)).toBeCloseTo(0.54);
+    expect(chance('debug', 'catch-all', 1)).toBeCloseTo(0.6 * 0.9 ** 4);
+  });
+
+  it('残血、有状态、高级别一起算，再乘 0.9^高出的等级', () => {
+    // (0.3 + 0.5 × 0.7 + 0.1) × 0.9 = 0.675
+    expect(chance('error', 'catch-all', 0.3, true)).toBeCloseTo(0.675);
+  });
+
+  it('上限 0.95：空血、有状态、刚好够用的 DEBUG 也不会超过', () => {
+    expect(chance('debug', 'typo', 0, true)).toBe(0.95);
+  });
+
+  it('剩余体力比例超出 0–1 时裁到 0–1', () => {
+    expect(chance('error', 'throwable', 2)).toBeCloseTo(0.3);
+    expect(chance('error', 'throwable', -1)).toBeCloseTo(0.8);
+  });
+});
+
+describe('rollHold', () => {
+  it('概率 0 必定失败，概率 1 必定成功', () => {
+    const rng = createRng(7);
+    for (let i = 0; i < 50; i += 1) {
+      expect(rollHold(0, rng)).toBe(false);
+      expect(rollHold(1, rng)).toBe(true);
+    }
+  });
+
+  it('同一个种子的结果一样', () => {
+    const first = Array.from({ length: 20 }, (_, i) => rollHold(0.5, createRng(42 + i)));
+    const second = Array.from({ length: 20 }, (_, i) => rollHold(0.5, createRng(42 + i)));
+    expect(second).toEqual(first);
+  });
+});
+
+describe('judgeCatch（E23 两步判定）', () => {
+  const base = { rarity: 'debug' as RarityId, hpRatio: 1, hasStatus: false };
+
+  it('判定区没中：不掷骰，直接没接住', () => {
+    expect(judgeCatch({ ...base, zoneHit: false, block: block('typo') }, noRoll)).toBe('zone-miss');
+  });
+
+  it('接不住（等级不够）：不掷骰，按住直接失败', () => {
+    expect(
+      judgeCatch(
+        { zoneHit: true, rarity: 'error', hpRatio: 1, hasStatus: false, block: block('typo') },
+        noRoll,
+      ),
+    ).toBe('too-small');
+  });
+
+  it('接住且按住：抓到；没按住：挣脱了', () => {
+    expect(judgeCatch({ ...base, zoneHit: true, block: block('typo') }, fixedChance(true))).toBe(
+      'caught',
+    );
+    expect(judgeCatch({ ...base, zoneHit: true, block: block('typo') }, fixedChance(false))).toBe(
+      'broke-free',
+    );
+  });
+
+  it('调试的「按住判定必定成功」：不掷骰，直接抓到；接不住的仍然不行', () => {
+    expect(judgeCatch({ ...base, zoneHit: true, block: block('typo'), forced: true }, noRoll)).toBe(
+      'caught',
+    );
+    expect(
+      judgeCatch(
+        {
+          zoneHit: true,
+          rarity: 'error',
+          hpRatio: 1,
+          hasStatus: false,
+          block: block('typo'),
+          forced: true,
+        },
+        noRoll,
+      ),
+    ).toBe('too-small');
+  });
+});
+
+describe('E28 设计目标（按每次停笔命中率 = min(1, 判定区宽度 × 3) 粗算）', () => {
+  /** 三次机会里至少抓到一次的概率：每次 = 命中率 × 按住概率，按刚好够用的捕获块算。 */
+  const threeTries = (zoneWidth: number, rarity: RarityId, hpRatio: number): number => {
+    const hit = Math.min(1, zoneWidth * 3);
+    const hold = holdChance({ rarity, hpRatio, hasStatus: false, block: defaultBlock(rarity) });
+    return 1 - (1 - hit * hold) ** 3;
+  };
+
+  /** 直接捕捉按满血算：判定区 = 基础宽度 × 满血时的体力系数。 */
+  const direct = (rarity: RarityId): number =>
+    threeTries(captureConfig[rarity].zoneWidth * captureZoneFactor(1), rarity, 1);
+
+  /** 战斗里野生方剩 hpRatio 的体力时的判定区（captureZoneWidth）。 */
+  const battleZone = (rarity: RarityId, hpRatio: number): number => {
+    const state = {
+      wild: { hp: hpRatio * 100, stats: { hp: 100 } },
+    } as BattleState;
+    return captureZoneWidth(captureConfig[rarity].zoneWidth, state);
+  };
+
+  it('满血直接抓 DEBUG：三次大约七成（0.55–0.85）', () => {
+    const p = direct('debug');
+    expect(p).toBeGreaterThan(0.55);
+    expect(p).toBeLessThan(0.85);
+  });
+
+  it('满血直接抓 WARN：大约三成（0.2–0.45）', () => {
+    const p = direct('warn');
+    expect(p).toBeGreaterThan(0.2);
+    expect(p).toBeLessThan(0.45);
+  });
+
+  it('满血直接抓 ERROR：低于两成', () => {
+    expect(direct('error')).toBeLessThan(0.2);
+  });
+
+  it('ERROR 打到三成血，用刚好够用的捕获块：六成以上', () => {
+    expect(threeTries(battleZone('error', 0.3), 'error', 0.3)).toBeGreaterThan(0.6);
+  });
+});

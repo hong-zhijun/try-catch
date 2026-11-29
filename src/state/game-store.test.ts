@@ -2,6 +2,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { createGameClock, createManualClock } from '../core/clock';
 import { resolveTurn, startBattle, type BattleResult, type BattleState } from '../core/battle';
 import { battleWildSpecs } from '../core/twins';
+import { creatures } from '../data/creatures';
 import { spawnConfig } from '../data/spawn-config';
 import type { Encounter } from '../core/world';
 import { defaultLoadout, expGain, skillsKnownAt } from '../core/stats';
@@ -1014,5 +1015,53 @@ describe('applyDeliveries（C4，S16）', () => {
     const again = store.getState().applyDeliveries([delivery]);
     expect(again.map((outcome) => outcome.applied)).toEqual([false]);
     expect(store.getState().save).toBe(save);
+  });
+});
+
+describe('地图区域（E1）', () => {
+  it('开局只有 3F 刷新，还没开放的区域没有遭遇', () => {
+    const { store } = setup(WED_0930);
+    store.getState().tick();
+    const { world } = store.getState().save;
+    for (const location of ['editor', 'cache', 'monolith-core'] as const) {
+      expect(world.locations[location].encounter).toBeNull();
+      expect(world.locations[location].empty).toBe(false);
+    }
+    const workspace = world.locations.workspace;
+    expect(workspace.encounter !== null || workspace.empty).toBe(true);
+  });
+
+  it('图鉴凑够门槛：区域进入通知，日志写「新区域开放」；解锁后第一次推进就刷新', () => {
+    const { store } = setup(WED_0930);
+    store.getState().tick();
+    store.getState().debug.markAllCaught();
+
+    expect(store.getState().save.dex.caught).toHaveLength(creatures.length);
+    expect(store.getState().unlockedNotice).toEqual(
+      expect.arrayContaining(['ide', 'browser', 'cloud', 'startup']),
+    );
+    expect(store.getState().unlockedNotice).not.toContain('floor-3');
+    const notice = store.getState().save.log.find((entry) => entry.text === '新区域开放：IDE 内部');
+    expect(notice?.tone).toBe('ok');
+
+    store.getState().tick();
+    const editor = store.getState().save.world.locations.editor;
+    expect(editor.encounter !== null || editor.empty).toBe(true);
+  });
+
+  it('dismissUnlockNotice 只去掉指定的区域，其余的留着', () => {
+    const { store } = setup(WED_0930);
+    store.getState().debug.markAllCaught();
+    const before = store.getState().unlockedNotice;
+    store.getState().dismissUnlockNotice(['ide']);
+    expect(store.getState().unlockedNotice).toEqual(before.filter((id) => id !== 'ide'));
+  });
+
+  it('图鉴已捕获种数没有增加时，不记通知也不写「新区域开放」', () => {
+    const { store } = setup(WED_0930);
+    const logBefore = store.getState().save.log;
+    store.getState().markSeen('001');
+    expect(store.getState().unlockedNotice).toEqual([]);
+    expect(store.getState().save.log).toEqual(logBefore);
   });
 });

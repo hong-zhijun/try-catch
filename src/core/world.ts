@@ -3,7 +3,8 @@ import { spawnConfig } from '../data/spawn-config';
 import { specialConfig } from '../data/special-config';
 import type { LocationId } from '../data/types';
 import type { Schedule } from '../data/traits';
-import { makeId, rollLevel, rollShiny, rollTraits, type Traits } from './individual';
+import { encounterLevel } from './areas';
+import { makeId, rollShiny, rollTraits, type Traits } from './individual';
 import type { Rng } from './rng';
 import { findCreature, findCreatureBySpecial, rollSpawn } from './spawn';
 
@@ -97,7 +98,7 @@ export function createEncounter(
     id: makeId(rng),
     creatureId,
     location,
-    level: rollLevel(creature, rng),
+    level: encounterLevel(creature, location, rng),
     traits: rollTraits(rng),
     shiny: opts?.shiny ?? rollShiny(rng),
     createdAt: now,
@@ -119,17 +120,23 @@ export function createEncounter(
  * 推进世界到 now。纯函数，不修改入参。每个地点按顺序处理：
  * 1. 有遭遇且已到 60 分钟：遭遇离开，倒计时从到期时刻起算。frozen 指定的地点（正在战斗）跳过这一条（D11）；
  * 2. 没有遭遇且到了刷新时间：刷新一次。每次 tick 每个地点最多刷一次，离线很久回来也只补一次。
+ * active 是这次要推进的地点（07 E2，没解锁的区域不刷新）；不传就是全部地点。不在 active 里的地点原样保留。
  */
 export function tick(
   world: WorldState,
   now: number,
   rng: Rng,
   frozen?: LocationId | null,
+  active?: readonly LocationId[],
 ): { world: WorldState; events: WorldEvent[] } {
   const events: WorldEvent[] = [];
   const next = {} as Record<LocationId, LocationState>;
 
   for (const location of LOCATION_IDS) {
+    if (active !== undefined && !active.includes(location)) {
+      next[location] = world.locations[location];
+      continue;
+    }
     let state = world.locations[location];
 
     const encounter = state.encounter;
@@ -202,7 +209,7 @@ function evolveTickSlime(encounter: Encounter, now: number, rng: Rng): Encounter
   return {
     ...encounter,
     creatureId: overflow.id,
-    level: rollLevel(overflow, rng),
+    level: encounterLevel(overflow, encounter.location, rng),
     origin: encounter.creatureId,
   };
 }
@@ -293,7 +300,10 @@ export function sanitizeWorld(world: WorldState, now: number): WorldState {
   return { ...world, locations: cleaned };
 }
 
-/** 把存档里读出的未知数据还原成 WorldState，结构不对返回 null。 */
+/**
+ * 把存档里读出的未知数据还原成 WorldState，结构不对返回 null。
+ * 存档里缺的地点（新加的区域，07 E8）补成空的、立即可刷新，不算坏档；不认识的地点直接丢掉。
+ */
 export function parseWorld(value: unknown): WorldState | null {
   if (!isRecord(value) || value.version !== 1 || !isRecord(value.locations)) {
     return null;
@@ -302,6 +312,10 @@ export function parseWorld(value: unknown): WorldState | null {
   const parsed = {} as Record<LocationId, LocationState>;
   for (const location of LOCATION_IDS) {
     const state = saved[location];
+    if (state === undefined) {
+      parsed[location] = { encounter: null, nextRefreshAt: 0, empty: false };
+      continue;
+    }
     if (
       !isRecord(state) ||
       typeof state.nextRefreshAt !== 'number' ||

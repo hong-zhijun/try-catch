@@ -60,7 +60,7 @@ export function replayFinal(record: PvpRecord): ReplayFrame {
       } else {
         frame = { ...frame, hp: hpAfterEvent(frame.hp, event) };
       }
-      const line = formatBattleEvent(event, namesOf(record, frame));
+      const line = formatBattleEvent(event, namesOf(record, frame), 'pvp');
       if (line !== null) {
         frame = { ...frame, log: [...frame.log, line] };
       }

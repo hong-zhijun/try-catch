@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import type { BattleEvent } from '../../../core/battle';
 import type { GrowthReport } from '../../../core/growth';
-import { formatBattleEvent, formatGrowth, type BattleNames } from './battle-log';
+import { formatBattleEvent, formatGrowth, growthNotice, type BattleNames } from './battle-log';
 
 const names: BattleNames = { player: '警告虫', wild: '缺陷甲' };
 
@@ -105,6 +105,21 @@ describe('formatBattleEvent 战斗日志文案', () => {
     );
   });
 
+  it('挣脱了写「{名字} 挣脱了 {code}！」（E3 3.3），没有剩余次数', () => {
+    expect(
+      formatBattleEvent(
+        { type: 'capture', hit: false, attemptsLeft: 2, brokeFree: true },
+        { ...names, block: 'catch (Exception)' },
+      ),
+    ).toBe('缺陷甲 挣脱了 catch (Exception)！');
+  });
+
+  it('没接住的捕捉行不带 brokeFree，仍写剩余次数', () => {
+    expect(
+      formatBattleEvent({ type: 'capture', hit: false, attemptsLeft: 2 }, { ...names, block: 'catch (...)' }),
+    ).toBe('捕捉失败，还剩 2 次机会');
+  });
+
   it('替补上场写「另一只 X 冲了上来」（B8）', () => {
     expect(formatBattleEvent({ type: 'wild-switch' }, names)).toBe('另一只 缺陷甲 冲了上来');
   });
@@ -134,6 +149,15 @@ describe('formatBattleEvent 战斗日志文案', () => {
     expect(end('lose')).toBe('我方全部倒下，缺陷甲 离开了');
     expect(end('timeout')).toBe('拖得太久，缺陷甲 离开了');
     expect(end('fled')).toBe('你逃跑了');
+  });
+
+  it('战报回放（pvp）：结尾不写「离开了」，替补写防守方换上', () => {
+    const end = (result: Extract<BattleEvent, { type: 'end' }>['result']) =>
+      formatBattleEvent({ type: 'end', result }, names, 'pvp');
+    expect(end('win')).toBe('defeated: 缺陷甲');
+    expect(end('lose')).toBe('挑战方全部倒下');
+    expect(end('timeout')).toBe('回合用完，平局');
+    expect(formatBattleEvent({ type: 'wild-switch' }, names, 'pvp')).toBe('防守方换上了 缺陷甲');
   });
 });
 
@@ -178,5 +202,15 @@ describe('formatGrowth 成长行（B4）', () => {
       '警告虫 学会了「内存泄漏」',
       '警告虫 学会了「摸鱼」',
     ]);
+  });
+
+  it('提示：只拿到经验没有提示；升级写版本号，学会的技能写在正文', () => {
+    expect(growthNotice(report({ expGained: 42 }), '警告虫')).toBeNull();
+    expect(growthNotice(report({ levelsGained: [12, 13] }), '警告虫', 'beta')).toEqual({
+      title: '警告虫 升到 v1.3-beta',
+    });
+    expect(
+      growthNotice(report({ levelsGained: [13], newSkills: ['bug-memory-leak', 'common-slack'] }), '警告虫'),
+    ).toEqual({ title: '警告虫 升到 v1.3', text: '学会了「内存泄漏」「摸鱼」' });
   });
 });

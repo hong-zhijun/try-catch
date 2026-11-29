@@ -4,7 +4,7 @@ import type {
   EncounterScene,
   EncounterSceneData,
 } from '../../../game/scenes/EncounterScene';
-import { formatBattleEvent } from './battle-log';
+import { formatBattleEvent, type LogKind } from './battle-log';
 import { hpAfterEvent, type HpView } from './battle-view';
 
 /** 画布上播放用到的演出（EncounterScene 的这几个方法；测试里可以换成假的）。 */
@@ -32,6 +32,10 @@ export interface PlaybackHooks {
    * 返回替补的体力，以及画布上替补的样子（null 时不换画布）。
    */
   wildSwitch(): { hp: number; sprite: EncounterSceneData | null };
+  /** 日志写给哪种战斗（不写时是遭遇野生精灵）。 */
+  logKind?: LogKind;
+  /** 这次捕捉用的捕获块代码写法（挣脱的日志行用）。没有捕捉时不写。 */
+  captureBlock?: string;
   /** 把这一步的战况写到界面上：体力，和一行日志（null 没有日志行）。 */
   reveal(view: HpView, line: string | null): void;
 }
@@ -59,8 +63,12 @@ export async function playBattleEvents(
     const base = hpAfterEvent(shown, event);
     const after = switched === null ? base : { ...base, wild: switched.hp };
     shown = after;
-    const names = { player: hooks.player(after.active).name, wild: hooks.wildName() };
-    const line = formatBattleEvent(event, names);
+    const names = {
+      player: hooks.player(after.active).name,
+      wild: hooks.wildName(),
+      block: hooks.captureBlock,
+    };
+    const line = formatBattleEvent(event, names, hooks.logKind);
     let revealed = false;
     const reveal = (): void => {
       if (revealed) {

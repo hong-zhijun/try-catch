@@ -1,4 +1,16 @@
 /* 换技能弹窗（B4）：一个技能一行勾选框，电脑端两列，手机端一列 */
+/* 顶上一行：左边是哪一只，右边是已选几个（满了就不能再勾，不用另写规则说明） */
+.head {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  align-items: baseline;
+  gap: var(--sp-2);
+}
+.count {
+  font-size: var(--fs-sm);
+  color: var(--c-pen);
+}
 .list {
   display: grid;
   grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);

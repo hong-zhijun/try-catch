@@ -1,6 +1,37 @@
 export type FamilyId = 'bug' | 'stack' | 'office' | 'life' | 'mystic';
 export type RarityId = 'debug' | 'info' | 'warn' | 'error' | 'fatal';
-export type LocationId = 'workspace' | 'server-room' | 'meeting-room' | 'pantry' | 'rooftop';
+/** 地点编号。前五个是 3F 研发部，其余按 07 文档第 1 节的区域分组。 */
+export type LocationId =
+  | 'workspace'
+  | 'server-room'
+  | 'meeting-room'
+  | 'pantry'
+  | 'rooftop'
+  // IDE 内部
+  | 'editor'
+  | 'terminal'
+  | 'debugger'
+  | 'plugin-market'
+  // 浏览器
+  | 'devtools-console'
+  | 'tab-sea'
+  | 'cache'
+  | 'page-404'
+  // 云上数据中心
+  | 'container-port'
+  | 'message-queue'
+  | 'database'
+  | 'load-balancer'
+  // 隔壁创业公司 18F
+  | 'open-office'
+  | 'roadshow'
+  | 'nap-pod'
+  | 'snack-bar'
+  // 祖传系统 B2
+  | 'cobol-vault'
+  | 'doc-ruins'
+  | 'comment-graveyard'
+  | 'monolith-core';
 export type SizeId = 'small' | 'medium' | 'large';
 /** 发布阶段（B5，01 文档 3.3）：alpha → beta → rc → stable → LTS。 */
 export type StageId = 'alpha' | 'beta' | 'rc' | 'stable' | 'lts';

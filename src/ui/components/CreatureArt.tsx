@@ -81,6 +81,7 @@ export function CreatureArt({
         src={src}
         alt={`精灵 ${id}`}
         draggable={false}
+        loading="lazy"
         onError={() => setFailed((prev) => [...prev, src])}
       />
       {head !== null && (

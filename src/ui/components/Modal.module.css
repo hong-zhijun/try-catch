@@ -21,7 +21,11 @@
   border-bottom: 3px double var(--c-ink);
 }
 .modal p { margin: 0; }
-.foot { display: flex; justify-content: flex-end; gap: var(--sp-3); margin-top: var(--sp-22); }
+/* 按钮区贴在纸的底边：内容再长，滚动时按钮也一直看得到 */
+.foot {
+  position: sticky; bottom: calc(-1 * var(--sp-22)); z-index: 1; display: flex; justify-content: flex-end; gap: var(--sp-3);
+  margin: var(--sp-22) 0 calc(-1 * var(--sp-22)); padding: var(--sp-3) 0 var(--sp-22); background: var(--c-sheet);
+}
 
 /* 红头文件 */
 .notice { max-width: 520px; }

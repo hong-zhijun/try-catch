@@ -17,24 +17,32 @@ function twinEncounter(schedule: 'early' | 'night', left = 2): Encounter {
 describe('竞态双子的另一只（B8，D42）', () => {
   it('作息和先抓的那只相反；个体差异和等级重新生成', () => {
     for (let seed = 1; seed <= 20; seed++) {
-      const early = rollSecondTwin('005', 'early', createRng(seed));
+      const early = rollSecondTwin('005', 'early', createRng(seed), 'workspace');
       expect(early.traits.schedule).toBe('night');
-      const night = rollSecondTwin('005', 'night', createRng(seed));
+      const night = rollSecondTwin('005', 'night', createRng(seed), 'workspace');
       expect(night.traits.schedule).toBe('early');
     }
   });
 
   it('等级按野生等级区间取（005 是 WARN，Lv.10–15）', () => {
     for (let seed = 1; seed <= 20; seed++) {
-      const { level } = rollSecondTwin('005', 'early', createRng(seed));
+      const { level } = rollSecondTwin('005', 'early', createRng(seed), 'workspace');
       expect(level).toBeGreaterThanOrEqual(10);
       expect(level).toBeLessThanOrEqual(15);
     }
   });
 
+  it('等级加上所在区域的加成（E3）：同一个随机数源下，浏览器（+4）比 3F 高 4', () => {
+    for (let seed = 1; seed <= 20; seed++) {
+      const floor = rollSecondTwin('005', 'early', createRng(seed), 'workspace').level;
+      const browser = rollSecondTwin('005', 'early', createRng(seed), 'cache').level;
+      expect(browser - floor).toBe(4);
+    }
+  });
+
   it('同一个随机数源给出同样的结果（可复现）', () => {
-    expect(rollSecondTwin('005', 'early', createRng(3))).toEqual(
-      rollSecondTwin('005', 'early', createRng(3)),
+    expect(rollSecondTwin('005', 'early', createRng(3), 'workspace')).toEqual(
+      rollSecondTwin('005', 'early', createRng(3), 'workspace'),
     );
   });
 });

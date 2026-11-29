@@ -13,6 +13,11 @@ describe('matchRoute（C3 新增的页面）', () => {
     expect(matchRoute('/battle/abc')).toBeNull();
   });
 
+  it('从同事页挑战后的战报：#/colleagues/battle/123', () => {
+    expect(matchRoute('/colleagues/battle/123')).toEqual({ name: 'challenge', id: 123 });
+    expect(matchRoute('/colleagues/battle/abc')).toBeNull();
+  });
+
   it('原来的页面不受影响', () => {
     expect(matchRoute('/team')).toEqual({ name: 'team' });
     expect(matchRoute('/')).toEqual({ name: 'floor' });

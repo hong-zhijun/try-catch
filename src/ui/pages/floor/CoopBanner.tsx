@@ -11,7 +11,7 @@ import styles from './CoopBanner.module.css';
 
 /**
  * 楼层页顶部的协作求助横条（C6，4.3，S33）：别人在某个地点遇到了死锁双蛇、挂着求助时，每个求助一行：
- * 「{owner} 在{地点}遇到了死锁双蛇，{n} 秒内点这里一起抓」+「一起抓」。倒数到 0 这一行消失。
+ * 「{owner} 在{地点}遇到了死锁双蛇 · 还剩 {n} 秒」+「一起抓」。倒数到 0 这一行消失。
  * 点「一起抓」：帮忙（服务器给两个人各一张交付单），拿到的这张立刻应用、上传、确认（和交换同意的流程一样）；
  * 成功的提示由同步引擎的 onDelivered 负责；失败弹错误提示，并把这一条从横条里去掉。
  */
@@ -80,11 +80,11 @@ function CoopRow({ view, busy, onJoin, onExpire }: CoopRowProps) {
   return (
     <li className={styles.row}>
       <p className={styles.text}>
-        {view.owner.name} 在{placeName(view.location)}遇到了{name}，
+        {view.owner.name} 在{placeName(view.location)}遇到了{name} · 还剩{' '}
         <span className={styles.secs}>
           <Countdown fromMs={view.expiresInMs} onDone={onExpire} />
         </span>{' '}
-        秒内点这里一起抓
+        秒
       </p>
       <Button variant="primary" className={styles.join} disabled={busy} onClick={onJoin}>
         一起抓

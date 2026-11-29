@@ -9,6 +9,7 @@ import { Check } from '../../components/Check';
 import { FamilyDot } from '../../components/FamilyDot';
 import { Modal } from '../../components/Modal';
 import { cx } from '../../cx';
+import { skillMetaText } from '../../skill-meta';
 import styles from './LoadoutDialog.module.css';
 
 export interface LoadoutDialogProps {
@@ -48,10 +49,14 @@ export function LoadoutDialog({ individual, onClose, onSave }: LoadoutDialogProp
         </>
       }
     >
-      <p>
-        {creature.name}{' '}
-        <span className="num">{versionOf(individual.level, individual.stage)}</span> 最多带{' '}
-        {battleConfig.loadoutSize} 个技能，至少 1 个。
+      <p className={styles.head}>
+        <span>
+          {creature.name}{' '}
+          <span className="num">{versionOf(individual.level, individual.stage)}</span>
+        </span>
+        <span className={cx('num', styles.count)}>
+          已选 {selected.length} / {battleConfig.loadoutSize}
+        </span>
       </p>
       <div className={styles.list}>
         {individual.learned.map((id) => {
@@ -65,7 +70,7 @@ export function LoadoutDialog({ individual, onClose, onSave }: LoadoutDialogProp
                 <span className={styles.name}>{skill.name}</span>
                 <span className={cx('num', styles.meta)}>
                   <FamilyDot family={skill.family} />
-                  {skill.power === 0 ? '回复' : `威力 ${skill.power} · 命中 ${skill.accuracy}`}
+                  {skillMetaText(skill)}
                 </span>
               </Check>
             </div>

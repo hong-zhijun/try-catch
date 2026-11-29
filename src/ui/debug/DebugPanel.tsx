@@ -1,5 +1,6 @@
 import { useEffect, useState, useSyncExternalStore } from 'react';
 import { creatures } from '../../data/creatures';
+import { areas } from '../../data/areas';
 import { locations } from '../../data/locations';
 import type { LocationId } from '../../data/types';
 import { versionOf } from '../../core/individual';
@@ -46,6 +47,7 @@ export function DebugPanel() {
 function Panel() {
   const now = useGame((s) => s.now);
   const nextShiny = useGame((s) => s.nextShiny);
+  const forceHold = useGame((s) => s.forceHold);
   const debug = useGame((s) => s.debug);
   const toast = useToast();
   // 时间输入框：没有编辑时跟随游戏时间，编辑后保留输入，点 set 或做其他动作后回到跟随
@@ -59,7 +61,6 @@ function Panel() {
 
   const speed = gameClock.getSpeed();
   const timeValue = draft ?? `${localParts(now).date}T${formatClock(now)}`;
-  const placeList = Object.values(locations);
   const [year, month, day] = localParts(now).date.split('-').map(Number);
   const docNo = `捕字〔${year}〕1 号`;
   const dateText = `${year} 年 ${month} 月 ${day} 日`;
@@ -171,16 +172,22 @@ function Panel() {
         <select
           value={place}
           onChange={(e) => {
-            const found = placeList.find((l) => l.id === e.target.value);
+            const found = areas
+              .flatMap((area) => area.locations)
+              .find((id) => id === e.target.value);
             if (found) {
-              setPlace(found.id);
+              setPlace(found);
             }
           }}
         >
-          {placeList.map((l) => (
-            <option key={l.id} value={l.id}>
-              {l.name}
-            </option>
+          {areas.map((area) => (
+            <optgroup key={area.id} label={area.name}>
+              {area.locations.map((id) => (
+                <option key={id} value={id}>
+                  {locations[id].name}
+                </option>
+              ))}
+            </optgroup>
           ))}
         </select>
         <select value={creatureId} onChange={(e) => setCreatureId(e.target.value)}>
@@ -206,6 +213,13 @@ function Panel() {
           onClick={act(() => debug.setNextShiny(!nextShiny))}
         >
           next shiny: {nextShiny ? 'on' : 'off'}
+        </button>
+        <button
+          type="button"
+          className={forceHold ? styles.on : styles.warn}
+          onClick={act(() => debug.setForceHold(!forceHold))}
+        >
+          按住判定必定成功: {forceHold ? 'on' : 'off'}
         </button>
         <button type="button" className={styles.warn} onClick={act(() => debug.clearEncounters())}>
           clear encounters
@@ -261,6 +275,12 @@ function Panel() {
         />
         <button type="button" onClick={cloneLeader}>
           复制
+        </button>
+      </div>
+
+      <div className={styles.row}>
+        <button type="button" onClick={act(() => debug.markAllCaught())}>
+          图鉴全部记为已捕获
         </button>
       </div>
 

@@ -49,6 +49,13 @@ function RankTable({ title, rows, selfId }: RankTableProps) {
         </tr>
       </thead>
       <tbody>
+        {rows.length === 0 && (
+          <tr>
+            <td colSpan={3} className={styles.empty}>
+              本周还没有记录
+            </td>
+          </tr>
+        )}
         {rows.map((row) => (
           <tr key={row.userId} className={cx(row.userId === selfId && styles.self)}>
             <td className={cx('num', styles.rank)}>{row.rank}</td>

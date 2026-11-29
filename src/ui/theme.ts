@@ -179,6 +179,10 @@ export const theme = {
   '--fx-alpha': 'saturate(.75)', // alpha：颜色略微发灰
   '--fx-rc': 'drop-shadow(0 0 1px var(--c-pen)) drop-shadow(0 0 1px var(--c-pen))', // rc：外圈细蓝笔描边
   '--shadow-gold': '0 0 0 2px var(--c-manila-d), 0 0 10px var(--c-manila-d), var(--shadow-file)', // LTS 档案袋：2px 金边加轻微光晕
+
+  // 楼层页的区域标签（E4）：右上角的遭遇红点和未开放区域的挂锁
+  '--sz-tab-dot': '22px',
+  '--sz-lock': '14px',
 } as const;
 
 /** 占位图脚本用的颜色（样张里没有对应变量，不写入 :root）。 */

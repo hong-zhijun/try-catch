@@ -130,6 +130,20 @@
   font-family: var(--font-hand);
   color: var(--c-ink-3);
 }
+/* 在职记录超过几行时的「展开全部 / 收起」 */
+.toggle {
+  display: block;
+  min-height: var(--touch);
+  margin: var(--sp-2) auto 0;
+  padding: 0 var(--sp-3);
+  background: transparent;
+  border: 0;
+  font-family: var(--font-hand);
+  font-size: var(--fs-sm);
+  color: var(--c-pen);
+  text-decoration: underline;
+  cursor: pointer;
+}
 
 @media (max-width: 768px) {
   /* 表格改成上下排：照片在最上面，然后是「标签 + 内容」两列 */

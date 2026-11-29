@@ -61,6 +61,22 @@
 .bad {
   color: var(--c-seal);
 }
+/* 时机条下面一行：当前捕获块的代码写法和「换一个」（E3 3.2） */
+.blockLine {
+  display: flex;
+  align-items: center;
+  gap: var(--sp-2);
+  margin-top: var(--sp-2);
+  font-family: var(--font-num);
+  font-size: var(--fs-xs);
+  color: var(--c-ink-2);
+}
+.blockCode {
+  font-family: var(--font-num);
+  font-size: var(--fs-sm);
+  font-weight: 700;
+  color: var(--c-ink);
+}
 /* 战斗日志：固定 6 行高，最新的在最下面，行数少时不让弹窗跳动 */
 .battleLog {
   min-height: calc(var(--fs-13) * 1.8 * 6);

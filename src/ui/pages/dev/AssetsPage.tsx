@@ -235,8 +235,8 @@ export function AssetsPage() {
         <p>确认重置的，请点击「重置存档」。</p>
       </Modal>
 
-      {/* 精灵档案：34 张全部已捕获，另加四张状态检查 */}
-      <div className={styles.sl}>精灵档案 · 34 只，全部为已捕获</div>
+      {/* 精灵档案：全部已捕获（张数读 creatures.length），另加四张状态检查 */}
+      <div className={styles.sl}>精灵档案 · {creatures.length} 只，全部为已捕获</div>
       <div className={styles.files}>
         {creatures.map((c) => (
           <FileCard key={c.id} creature={c} status="caught" />

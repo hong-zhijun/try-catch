@@ -8,23 +8,36 @@ import type { StageId } from '../../../data/types';
 export interface BattleNames {
   player: string;
   wild: string;
+  /** 这次捕捉用的捕获块代码写法（E3 3.3）：「挣脱了」的那一行用。 */
+  block?: string;
 }
 
 type MoveEvent = Extract<BattleEvent, { type: 'move' }>;
+
+/** 日志写给哪种战斗：遭遇野生精灵，或同事对战的战报回放（C3）。结尾和替补上场的说法不同。 */
+export type LogKind = 'wild' | 'pvp';
 
 /**
  * 把一个战斗事件写成一行日志（不含开头的 `> `）。names 是事件发生时双方在场精灵的显示名。
  * 抓到的那一下写 `caught:`（B8 起由 capture 事件写：竞态双子的替补接着上场时，战斗还没结束，所以不能等 end）；
  * end 事件的 caught 不再重复写。没有日志行的事件返回 null。
  */
-export function formatBattleEvent(event: BattleEvent, names: BattleNames): string | null {
+export function formatBattleEvent(
+  event: BattleEvent,
+  names: BattleNames,
+  kind: LogKind = 'wild',
+): string | null {
   switch (event.type) {
     case 'switch':
       return `换上了 ${names.player}`;
     case 'capture':
-      return event.hit
-        ? `caught: ${names.wild}`
-        : `捕捉失败，还剩 ${event.attemptsLeft} 次机会`;
+      if (event.hit) {
+        return `caught: ${names.wild}`;
+      }
+      if (event.brokeFree === true) {
+        return `${names.wild} 挣脱了 ${names.block ?? '捕获块'}！`;
+      }
+      return `捕捉失败，还剩 ${event.attemptsLeft} 次机会`;
     case 'move':
       return formatMove(event, event.side === 'player' ? names.player : names.wild);
     case 'faint':
@@ -33,10 +46,10 @@ export function formatBattleEvent(event: BattleEvent, names: BattleNames): strin
       // 状态、被动的文案由引擎拼好（B6a），这里原样写
       return event.text;
     case 'wild-switch':
-      // 竞态双子（B8）：另一只站到了野生的位置上
-      return `另一只 ${names.wild} 冲了上来`;
+      // 竞态双子（B8）：另一只站到了野生的位置上；战报回放里是防守方的下一只顶上
+      return kind === 'pvp' ? `防守方换上了 ${names.wild}` : `另一只 ${names.wild} 冲了上来`;
     case 'end':
-      return endLine(event.result, names.wild);
+      return kind === 'pvp' ? pvpEndLine(event.result, names.wild) : endLine(event.result, names.wild);
   }
 }
 
@@ -84,6 +97,20 @@ function endLine(result: BattleResult, wild: string): string | null {
   }
 }
 
+/** 同事对战的结尾：只会是赢、输、超时（pvp.ts 的 resultOf），胜负另有印章，这里只写发生了什么。 */
+function pvpEndLine(result: BattleResult, defender: string): string | null {
+  switch (result) {
+    case 'win':
+      return `defeated: ${defender}`;
+    case 'lose':
+      return '挑战方全部倒下';
+    case 'timeout':
+      return '回合用完，平局';
+    default:
+      return null;
+  }
+}
+
 /**
  * 战斗结算后，遭遇弹窗日志里一只我方个体的成长行（不含开头的 `> `）（B4）：
  * 获得的经验，升级时追加升到的版本号（B5：带阶段后缀）；每学会一个技能一行。
@@ -93,4 +120,25 @@ export function formatGrowth(report: GrowthReport, name: string, stage?: StageId
   const top = report.levelsGained.at(-1);
   const exp = `${name} 获得 ${report.expGained} 经验${top === undefined ? '' : `，升到 ${versionOf(top, stage)}`}`;
   return [exp, ...report.newSkills.map((id) => `${name} 学会了「${findSkill(id).name}」`)];
+}
+
+/**
+ * 升级或学会技能时的一条提示（标题、正文）；只拿到经验时返回 null。
+ * 战斗结束 1.2 秒就回楼层（D55），弹窗里的成长行来不及看，提示会跟到楼层上。
+ */
+export function growthNotice(
+  report: GrowthReport,
+  name: string,
+  stage?: StageId,
+): { title: string; text?: string } | null {
+  const top = report.levelsGained.at(-1);
+  if (top === undefined && report.newSkills.length === 0) {
+    return null;
+  }
+  const skills = report.newSkills.map((id) => `「${findSkill(id).name}」`).join('');
+  if (top === undefined) {
+    return { title: `${name} 学会了${skills}` };
+  }
+  const title = `${name} 升到 ${versionOf(top, stage)}`;
+  return skills === '' ? { title } : { title, text: `学会了${skills}` };
 }

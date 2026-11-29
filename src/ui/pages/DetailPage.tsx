@@ -27,6 +27,9 @@ import { navigate } from '../router';
 import { MergeDialog } from './detail/MergeDialog';
 import styles from './DetailPage.module.css';
 
+/** 在职记录默认显示几行；更多的收在「展开全部」里，同种抓得多时弹窗不会越拉越长。 */
+const OWNED_SHOWN = 5;
+
 export interface DetailPageProps {
   id: string;
 }
@@ -43,6 +46,8 @@ export function DetailPage({ id }: DetailPageProps) {
   const firstCatches = useSession((s) => s.firstCatches);
   /** 正在合并分支的个体 uid；null 表示没有打开合并弹窗。 */
   const [mergingUid, setMergingUid] = useState<string | null>(null);
+  /** 在职记录是否展开全部。 */
+  const [showAllOwned, setShowAllOwned] = useState(false);
   const creature = creatures.find((item) => item.id === id);
   const status = creature === undefined ? 'unseen' : dexStatus(save, creature.id);
 
@@ -66,6 +71,7 @@ export function DetailPage({ id }: DetailPageProps) {
   const chain = evolutionChains().find((item) => item.includes(creature.id)) ?? [creature.id];
   const habitats = habitatText(creature);
   const merging = owned.find((individual) => individual.uid === mergingUid);
+  const ownedShown = showAllOwned ? owned : owned.slice(0, OWNED_SHOWN);
 
   return (
     <Modal open size="wide" title="精灵履历表" onClose={() => navigate('/dex')}>
@@ -185,13 +191,14 @@ export function DetailPage({ id }: DetailPageProps) {
                 </tr>
               </thead>
               <tbody>
-                {owned.map((individual) => {
-                  // 合并分支（B5）：LTS 没有下一阶，不显示；候选不够时按钮不可用，写出还差几只
+                {ownedShown.map((individual) => {
+                  // 合并分支（B5）：LTS 没有下一阶，不显示；候选不够时按钮不可用，按钮上写出「已有 / 需要」
                   const cost = mergeCostOf(individual);
-                  const missing =
+                  const have =
                     cost === null
                       ? 0
-                      : Math.max(0, cost - mergeCandidates(save, individual.uid, locked).length);
+                      : Math.min(cost, mergeCandidates(save, individual.uid, locked).length);
+                  const missing = cost === null ? 0 : cost - have;
                   // C3：在防守队里的，合并按钮不可用（原因写「在防守队里」）
                   // TODO(规则待定): 文档只写了防守队里的不可合并，出战队伍里的照旧可以合并，两者不一致，待定。
                   const inDefense = save.defense.includes(individual.uid);
@@ -223,6 +230,7 @@ export function DetailPage({ id }: DetailPageProps) {
                           <StageStamp stage={individual.stage} />
                           {reviewState !== null && <ReviewStamp state={reviewState} />}
                           {isLocked && <span className={styles.locked}>交换中</span>}
+                          {inDefense && <span className={styles.locked}>防守中</span>}
                         </span>
                       </td>
                       <td className={cx('hand', styles.trait)}>
@@ -258,6 +266,12 @@ export function DetailPage({ id }: DetailPageProps) {
                             onClick={() => setMergingUid(individual.uid)}
                           >
                             合并分支
+                            {missing > 0 && (
+                              <span className="num">
+                                {' '}
+                                {have}/{cost}
+                              </span>
+                            )}
                           </Button>
                         )}
                       </td>
@@ -266,6 +280,16 @@ export function DetailPage({ id }: DetailPageProps) {
                 })}
               </tbody>
             </table>
+          )}
+          {owned.length > OWNED_SHOWN && (
+            <button
+              type="button"
+              className={styles.toggle}
+              aria-expanded={showAllOwned}
+              onClick={() => setShowAllOwned((on) => !on)}
+            >
+              {showAllOwned ? '收起' : `展开全部 ${owned.length} 只`}
+            </button>
           )}
         </div>
 

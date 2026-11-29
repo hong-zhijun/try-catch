@@ -538,6 +538,23 @@ describe('resolveTurn', () => {
     expect(next.attemptsLeft).toBe(2);
   });
 
+  it('接住了但没按住（brokeFree）：事件带上 brokeFree，其余结算和没中一样', () => {
+    const state = battle({
+      player: [fighter()],
+      wild: wild({ stats: { hp: 30, atk: 10, def: 10, spd: 10 } }),
+      attemptsLeft: 3,
+    });
+    const { state: next, events } = resolveTurn(
+      state,
+      { kind: 'capture', hit: false, brokeFree: true },
+      scripted({ pick: [0], chance: [true, false], next: [1] }),
+    );
+    expect(events[0]).toEqual({ type: 'capture', hit: false, attemptsLeft: 2, brokeFree: true });
+    expect(kinds(events)).toEqual(['capture', 'move']);
+    expect(next.result).toBeNull();
+    expect(next.attemptsLeft).toBe(2);
+  });
+
   it('捕捉机会用完仍没中：野生精灵逃跑，它不出手', () => {
     const state = battle({ player: [fighter()], wild: wild(), attemptsLeft: 1 });
     const { state: next, events } = resolveTurn(
@@ -666,21 +683,23 @@ describe('captureZoneWidth', () => {
       wild: wild({ hp, stats: { hp: 40, atk: 10, def: 10, spd: 10 } }),
     });
 
-  it('满血时等于基础宽度', () => {
-    expect(captureZoneWidth(0.3, withWildHp(40))).toBeCloseTo(0.3);
+  it('满血时 ×0.6（E24：和直接捕捉按满血算的系数一样）', () => {
+    expect(captureZoneWidth(0.3, withWildHp(40))).toBeCloseTo(0.18);
   });
 
-  it('半血时 ×1.5', () => {
-    expect(captureZoneWidth(0.2, withWildHp(20))).toBeCloseTo(0.3);
+  it('半血时 ×1.1', () => {
+    // 0.2 × (0.6 + 1.0 × (1 − 0.5)) = 0.22
+    expect(captureZoneWidth(0.2, withWildHp(20))).toBeCloseTo(0.22);
   });
 
-  it('只剩 1 点体力时接近 ×2', () => {
-    // 0.2 × (2 − 1/40) = 0.395
-    expect(captureZoneWidth(0.2, withWildHp(1))).toBeCloseTo(0.395);
+  it('只剩 1 点体力时接近 ×1.575', () => {
+    // 0.2 × (0.6 + 1.0 × (1 − 1/40)) = 0.315
+    expect(captureZoneWidth(0.2, withWildHp(1))).toBeCloseTo(0.315);
   });
 
   it('不超过 1', () => {
-    expect(captureZoneWidth(0.8, withWildHp(20))).toBe(1);
+    // 0.8 × 1.575 = 1.26，封顶 1
+    expect(captureZoneWidth(0.8, withWildHp(1))).toBe(1);
   });
 });
 

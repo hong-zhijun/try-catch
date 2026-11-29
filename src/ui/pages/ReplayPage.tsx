@@ -19,6 +19,7 @@ import { Button } from '../components/Button';
 import { HpBar } from '../components/HpBar';
 import { Modal } from '../components/Modal';
 import { ResultStamp } from '../components/ResultStamp';
+import { cx } from '../cx';
 import { navigate } from '../router';
 import { viewResult } from './battle-result';
 import { playBattleEvents, type PlaybackHooks } from './encounter/play-events';
@@ -28,7 +29,12 @@ import styles from './ReplayPage.module.css';
 export interface ReplayPageProps {
   /** 战报编号（#/battle/123 里的 123）。 */
   id: number;
+  /** 关掉以后回到哪一页：从收件箱点开回收件箱，从同事页挑战回同事页。 */
+  backTo: '/inbox' | '/colleagues';
 }
+
+/** 日志收起时只显示最近几行（和遭遇页的战斗日志一样），最新的在最下面。 */
+const LOG_LINES = 6;
 
 /**
  * 战报回放（C3，4.5）：盖在收件箱上面的公共弹窗（wide）。照片画框里是 Phaser 画布（和遭遇页一样的场景），
@@ -36,7 +42,7 @@ export interface ReplayPageProps {
  * 的共用函数。「跳过」直接显示最终画面和完整日志，「重播」从头来。播完盖结果章（胜 / 负 / 平，从看的人的角度）。
  * 打开时如果我是防守方且没看过，标为已看，并把未读数减一。
  */
-export function ReplayPage({ id }: ReplayPageProps) {
+export function ReplayPage({ id, backTo }: ReplayPageProps) {
   const me = useSession((s) => s.user);
   const [battle, setBattle] = useState<BattleDetail | null>(null);
   const [loadError, setLoadError] = useState<string | null>(null);
@@ -102,6 +108,7 @@ export function ReplayPage({ id }: ReplayPageProps) {
     let defender = 0;
     const hooks: PlaybackHooks = {
       alive: () => alive,
+      logKind: 'pvp',
       perform: (run) => performOn(sceneRef.current, run),
       player: (index) => {
         const view = record.attacker[index];
@@ -163,7 +170,7 @@ export function ReplayPage({ id }: ReplayPageProps) {
     setMount((prev) => ({ key: prev.key + 1, wildIndex: final.defender, final: true }));
   };
 
-  const close = () => navigate('/inbox');
+  const close = () => navigate(backTo);
 
   if (loadError !== null) {
     return (
@@ -234,12 +241,53 @@ export function ReplayPage({ id }: ReplayPageProps) {
         <SideCard owner={battle.defender.name} view={defenderView} hp={shown.hp.wild} />
       </div>
 
-      <div className={styles.log} aria-label="战斗日志">
-        {shown.log.map((line, index) => (
-          <div key={index}>&gt; {line}</div>
+      <ReplayLog lines={shown.log} />
+    </Modal>
+  );
+}
+
+/**
+ * 战斗日志：默认只显示最近 LOG_LINES 行（固定高度，播放时弹窗不会越拉越长）。
+ * 行数更多时下面一个「完整日志」开关，展开后在框里滚动，并且一直停在最新一行。
+ */
+function ReplayLog({ lines }: { lines: readonly string[] }) {
+  const [expanded, setExpanded] = useState(false);
+  const boxRef = useRef<HTMLDivElement>(null);
+  const foldable = lines.length > LOG_LINES;
+  const open = expanded && foldable;
+  const visible = open ? lines : lines.slice(-LOG_LINES);
+  // 第几行是 visible 的第一行：key 用真实行号，收起 / 展开时同一行不重新挂载
+  const offset = lines.length - visible.length;
+
+  useEffect(() => {
+    const box = boxRef.current;
+    if (open && box !== null) {
+      box.scrollTop = box.scrollHeight;
+    }
+  }, [open, lines.length]);
+
+  return (
+    <>
+      <div
+        ref={boxRef}
+        className={cx(styles.log, open && styles.logOpen)}
+        aria-label="战斗日志"
+      >
+        {visible.map((line, index) => (
+          <div key={offset + index}>&gt; {line}</div>
         ))}
       </div>
-    </Modal>
+      {foldable && (
+        <button
+          type="button"
+          className={styles.logToggle}
+          aria-expanded={open}
+          onClick={() => setExpanded((on) => !on)}
+        >
+          {open ? '收起日志' : `完整日志 · ${lines.length} 行`}
+        </button>
+      )}
+    </>
   );
 }
 

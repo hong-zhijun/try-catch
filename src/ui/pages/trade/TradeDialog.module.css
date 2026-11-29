@@ -78,10 +78,13 @@
   font-family: var(--font-hand);
   color: var(--c-pen);
 }
-.hint {
-  margin: var(--sp-1) 0 0;
-  font-size: var(--fs-13);
-  color: var(--c-ink-2);
+/* 还没选的那一只：虚线下划线上一个「？」 */
+.blank {
+  display: inline-block;
+  min-width: 2em;
+  text-align: center;
+  border-bottom: 1.5px dashed var(--c-ink-3);
+  color: var(--c-ink-3);
 }
 @media (max-width: 768px) {
   .steps {

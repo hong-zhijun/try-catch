@@ -16,6 +16,7 @@ import { FamilyDot } from '../components/FamilyDot';
 import { FamilyLabel } from '../components/FamilyLabel';
 import { StageStamp } from '../components/StageStamp';
 import { cx } from '../cx';
+import { skillMetaText } from '../skill-meta';
 import { LoadoutDialog } from './team/LoadoutDialog';
 import styles from './TeamPage.module.css';
 
@@ -64,7 +65,6 @@ export function TeamPage() {
       {tab === 'team' ? (
         <Roster
           title="出战名单"
-          lead={`最多 ${TEAM_SIZE} 只，第一只先上场。遭遇时点「战斗」派上场的就是这几只。`}
           collection={collection}
           list={team}
           minSize={1}
@@ -74,7 +74,7 @@ export function TeamPage() {
       ) : (
         <Roster
           title="防守队"
-          lead="同事挑战你时由 AI 代打，用的是这支队伍。防守队为空时别人不能挑战你。"
+          emptyNote="防守队空着，同事挑战不了你"
           collection={collection}
           list={defense}
           minSize={0}
@@ -100,7 +100,8 @@ export function TeamPage() {
 
 interface RosterProps {
   title: string;
-  lead: string;
+  /** 名单为空时标题下面的一行状态（防守队用）；不填就不显示。 */
+  emptyNote?: string;
   collection: Individual[];
   /** 名单（uid，有顺序）。 */
   list: string[];
@@ -111,7 +112,7 @@ interface RosterProps {
 }
 
 /** 一份名单：上面是名单里的格子（最多 TEAM_SIZE 只），下面是待命人员。出战队伍和防守队共用。 */
-function Roster({ title, lead, collection, list, minSize, onSave, onEdit }: RosterProps) {
+function Roster({ title, emptyNote, collection, list, minSize, onSave, onEdit }: RosterProps) {
   const byUid = new Map(collection.map((item) => [item.uid, item] as const));
   const full = list.length >= TEAM_SIZE;
   const standby = collection
@@ -134,7 +135,9 @@ function Roster({ title, lead, collection, list, minSize, onSave, onEdit }: Rost
       <h2 id="roster-title" className={styles.title}>
         {title}
       </h2>
-      <p className={styles.lead}>{lead}</p>
+      {emptyNote !== undefined && list.length === 0 && (
+        <p className={styles.lead}>{emptyNote}</p>
+      )}
 
       <div className={styles.slots}>
         {Array.from({ length: TEAM_SIZE }, (_, index) => {
@@ -143,6 +146,9 @@ function Roster({ title, lead, collection, list, minSize, onSave, onEdit }: Rost
           if (item === undefined) {
             return (
               <article key={`empty-${index}`} className={cx(styles.slot, styles.slotEmpty)}>
+                <span className={cx('num', styles.order)} aria-hidden="true">
+                  {index + 1}
+                </span>
                 <p className={styles.emptyText}>空位</p>
               </article>
             );
@@ -226,6 +232,10 @@ function MemberSlot({ item, index, count, canBench, onMove, onBench, onEdit }: M
   return (
     <article className={styles.slot}>
       <Clip className={styles.clip} />
+      {/* 出场顺序：1 号先上场 */}
+      <span className={cx('num', styles.order)} title={index === 0 ? '先上场' : undefined}>
+        {index + 1}
+      </span>
       <div className={styles.art}>
         <CreatureArt
           id={creature.id}
@@ -262,7 +272,7 @@ function MemberSlot({ item, index, count, canBench, onMove, onBench, onEdit }: M
                   </td>
                   <td className={styles.skillName}>{skill.name}</td>
                   <td className={cx('num', styles.meta)}>
-                    {skill.power === 0 ? '回复' : `威力 ${skill.power} · 命中 ${skill.accuracy}`}
+                    {skillMetaText(skill)}
                   </td>
                 </>
               )}

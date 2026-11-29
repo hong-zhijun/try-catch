@@ -1,6 +1,8 @@
 import { Fragment, useState } from 'react';
+import { creatureAreaIds } from '../../core/areas';
 import { dexStatus, evolutionChains, hasShiny, ltsCollected } from '../../core/dex';
 import { findCreature } from '../../core/spawn';
+import { areas, type AreaId } from '../../data/areas';
 import { creatures } from '../../data/creatures';
 import { families } from '../../data/families';
 import type { FamilyId } from '../../data/types';
@@ -20,16 +22,28 @@ function allFamilies(): Record<FamilyId, boolean> {
   return selected;
 }
 
-/** 图鉴页（样张 3）：收集进度、族群筛选、按进化链分组。 */
+/** 每只精灵所属的区域（按出没地点算，见 core/areas.ts 的 creatureAreaIds）。 */
+const AREA_IDS_BY_CREATURE = new Map<string, AreaId[]>(
+  creatures.map((creature) => [creature.id, creatureAreaIds(creature, creatures)]),
+);
+
+/** 图鉴页（样张 3）：收集进度、族群筛选、区域筛选、按进化链分组。 */
 export function DexPage() {
   const save = useGame((s) => s.save);
   const [selected, setSelected] = useState<Record<FamilyId, boolean>>(allFamilies);
+  /** 区域筛选是单选：'all' 或一个区域编号；和族群筛选叠加。 */
+  const [areaId, setAreaId] = useState<AreaId | 'all'>('all');
   const [grouped, setGrouped] = useState(false);
 
   const total = creatures.length;
   const caughtCount = save.dex.caught.length;
   const ltsCount = ltsCollected(save);
-  const visible = creatures.filter((creature) => selected[creature.family]);
+  const inArea = (creatureId: string) =>
+    areaId === 'all' || (AREA_IDS_BY_CREATURE.get(creatureId) ?? []).includes(areaId);
+  const visible = creatures.filter(
+    (creature) => selected[creature.family] && inArea(creature.id),
+  );
+  const anyFamily = FAMILY_IDS.some((id) => selected[id]);
 
   const cardOf = (creatureId: string) => {
     const creature = findCreature(creatureId);
@@ -48,7 +62,9 @@ export function DexPage() {
 
   const chains = grouped
     ? evolutionChains()
-        .map((chain) => chain.filter((id) => selected[findCreature(id).family]))
+        .map((chain) =>
+          chain.filter((id) => selected[findCreature(id).family] && inArea(id)),
+        )
         .filter((chain) => chain.length > 0)
     : [];
 
@@ -82,12 +98,28 @@ export function DexPage() {
             </Check>
           ))}
         </div>
+        <div className={styles.filters} role="group" aria-label="区域">
+          <Check checked={areaId === 'all'} onChange={() => setAreaId('all')}>
+            全部区域
+          </Check>
+          {areas.map((area) => (
+            <Check
+              key={area.id}
+              checked={areaId === area.id}
+              onChange={(checked) => setAreaId(checked ? area.id : 'all')}
+            >
+              {area.name}
+            </Check>
+          ))}
+        </div>
         <Check checked={grouped} onChange={setGrouped}>
           按进化链分组
         </Check>
       </div>
 
-      {grouped ? (
+      {visible.length === 0 ? (
+        <p className={styles.empty}>{anyFamily ? '没有符合条件的精灵' : '没有勾选族群'}</p>
+      ) : grouped ? (
         <div className={styles.chains}>
           {chains.map((chain) => (
             <div className={styles.chain} key={chain[0]}>

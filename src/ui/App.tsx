@@ -1,10 +1,11 @@
 import { lazy, Suspense, useEffect } from 'react';
 import { findCreature } from '../core/spawn';
+import { areas } from '../data/areas';
 import { locations } from '../data/locations';
 import { syncEngine } from '../net/services';
 import type { UserInfo } from '../shared/api';
 import { evolutionQueue, useEvolutionQueue } from '../state/evolution-queue';
-import { gameStore } from '../state/game-store';
+import { gameStore, useGame } from '../state/game-store';
 import { subscribeSaveError } from '../state/save-error';
 import { useSession } from '../state/session-store';
 import { AppShell, type ShellTab } from './layout/AppShell';
@@ -113,6 +114,7 @@ function GameRoot() {
   return (
     <>
       <SaveErrorWatcher />
+      <UnlockWatcher />
       <VisibilityWatcher />
       <TradeEvolutions />
       <BossKey />
@@ -166,6 +168,29 @@ function SaveErrorWatcher() {
   return null;
 }
 
+/**
+ * 新区域开放（07 E6）：有区域刚解锁时弹 Toast，弹过的从通知里去掉。
+ * 日志已经在 game store 里写好了；放在 App 层，遭遇弹窗开着的时候也能弹。
+ */
+function UnlockWatcher() {
+  const toast = useToast();
+  const notice = useGame((s) => s.unlockedNotice);
+  const dismiss = useGame((s) => s.dismissUnlockNotice);
+  useEffect(() => {
+    if (notice.length === 0) {
+      return;
+    }
+    for (const id of notice) {
+      const area = areas.find((item) => item.id === id);
+      if (area !== undefined) {
+        toast({ type: 'success', title: '新区域开放', text: area.name });
+      }
+    }
+    dismiss(notice);
+  }, [notice, dismiss, toast]);
+  return null;
+}
+
 /** 切回前台时让海森堡虫累计后台时长，有遭遇现身就弹提示。 */
 function VisibilityWatcher() {
   const toast = useToast();
@@ -216,6 +241,7 @@ function baseOf(route: Route): ShellTab {
     case 'team':
       return 'team';
     case 'colleagues':
+    case 'challenge':
       return 'colleagues';
     case 'inbox':
     case 'battle':
@@ -256,7 +282,14 @@ function overlayOf(route: Route) {
       // 战报回放盖在收件箱上（C3）；换了战报就整个换掉，画布和状态从头来
       return (
         <Suspense fallback={null}>
-          <ReplayPage key={route.id} id={route.id} />
+          <ReplayPage key={route.id} id={route.id} backTo="/inbox" />
+        </Suspense>
+      );
+    case 'challenge':
+      // 从同事页挑战：同一个回放弹窗，盖在同事页上，关掉回同事页
+      return (
+        <Suspense fallback={null}>
+          <ReplayPage key={route.id} id={route.id} backTo="/colleagues" />
         </Suspense>
       );
     default:

@@ -1,0 +1,45 @@
+/** 捕获块（精灵球）的编号，按异常范围从窄到宽（07 文档第 3 节）。 */
+export type CatchBlockId = 'typo' | 'runtime' | 'exception' | 'throwable' | 'catch-all';
+
+export interface CatchBlockDef {
+  id: CatchBlockId;
+  /** 界面上的中文名。 */
+  name: string;
+  /** 界面上的代码写法，用等宽字体显示。 */
+  code: string;
+  /** 等级 0–4，和稀有度的 order 对应：等级不低于稀有度序号才接得住（E20）。 */
+  tier: number;
+}
+
+/** 五级捕获块，按等级升序（07 文档第 3 节）。 */
+export const catchBlocks: CatchBlockDef[] = [
+  { id: 'typo', name: '拼写捕获块', code: 'catch (TypoError)', tier: 0 },
+  { id: 'runtime', name: '运行时捕获块', code: 'catch (RuntimeError)', tier: 1 },
+  { id: 'exception', name: '异常捕获块', code: 'catch (Exception)', tier: 2 },
+  { id: 'throwable', name: '全量捕获块', code: 'catch (Throwable)', tier: 3 },
+  { id: 'catch-all', name: '万能捕获块', code: 'catch (...)', tier: 4 },
+];
+
+/**
+ * 捕捉的数字（07 文档 E24、E25）。逻辑里只读这里。
+ * 判定区体力系数 = hpZoneMin + hpZoneSpan × (1 − 剩余体力比例)。
+ * 按住概率 = (baseHold[稀有度] + hpHoldBonus × (1 − 剩余体力比例) + 有状态时 statusHoldBonus) × overTierHoldMult^(高出的等级)，最高 maxHold。
+ */
+export const captureBalance = {
+  hpZoneMin: 0.6,
+  hpZoneSpan: 1.0,
+  baseHold: { debug: 0.6, info: 0.5, warn: 0.4, error: 0.3, fatal: 0.2 },
+  hpHoldBonus: 0.5,
+  statusHoldBonus: 0.1,
+  overTierHoldMult: 0.9,
+  maxHold: 0.95,
+} as const;
+
+/** 按编号取捕获块。编号不在配置里只可能是代码写错了，直接抛错。 */
+export function findCatchBlock(id: CatchBlockId): CatchBlockDef {
+  const block = catchBlocks.find((item) => item.id === id);
+  if (block === undefined) {
+    throw new RangeError(`没有捕获块 ${id}`);
+  }
+  return block;
+}

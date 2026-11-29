@@ -2,6 +2,7 @@ import type { ReactNode } from 'react';
 import type { SkillDef } from '../../../data/types';
 import { Button } from '../../components/Button';
 import { cx } from '../../cx';
+import { skillMetaText } from '../../skill-meta';
 import styles from './BattleControls.module.css';
 
 /** 借用检查（B6b，014 在场）禁止的技能：按钮置灰，悬停时说明原因。 */
@@ -28,15 +29,6 @@ export interface BattleControlsProps {
   onStop: () => void;
   /** 捕捉时机条的「返回」：回到技能按钮，不占回合。 */
   onBack: () => void;
-}
-
-/** 按钮下面的小字：威力为 0 的技能按效果说明（回复、分身、拖会）。 */
-function metaText(skill: SkillDef): string {
-  if (skill.power > 0) return `威力 ${skill.power} · 命中 ${skill.accuracy}`;
-  const effects = skill.effects ?? [];
-  if (effects.some((e) => e.kind === 'decoy')) return '分身';
-  if (effects.some((e) => e.kind === 'field-drain')) return '拖会';
-  return '回复';
 }
 
 /**
@@ -91,7 +83,7 @@ export function BattleControls({
                 <i
                   className={cx(styles.dot, skill.family ? styles[skill.family] : styles.common)}
                 />
-                {metaText(skill)}
+                {skillMetaText(skill)}
               </span>
             </Button>
           );

@@ -64,12 +64,6 @@
   display: grid;
   gap: var(--sp-3);
 }
-.hint {
-  margin: 0;
-  font-family: var(--font-hand);
-  font-size: var(--fs-sm);
-  color: var(--c-pen);
-}
 .error {
   margin: 0;
   font-size: var(--fs-sm);

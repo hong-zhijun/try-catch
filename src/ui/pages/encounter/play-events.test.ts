@@ -158,6 +158,7 @@ async function playWholeRecord(record: PvpRecord): Promise<ReplayFrame | 'aborte
   let defender = 0;
   const hooks: PlaybackHooks = {
     alive: () => true,
+    logKind: 'pvp',
     perform: async () => undefined,
     player: (index) => ({
       name: findCreature(record.attacker[index].creatureId).name,

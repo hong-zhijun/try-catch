@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { battleConfig } from '../data/battle-config';
 import { spawnConfig } from '../data/spawn-config';
 import { specialConfig } from '../data/special-config';
 import type { LocationId } from '../data/types';
@@ -34,10 +35,10 @@ function encounterOf(world: WorldState, location: LocationId): Encounter {
 }
 
 describe('createWorld', () => {
-  it('五个地点都是空的，打开后马上刷一次（nextRefreshAt = now）', () => {
+  it('所有地点（含还没解锁的区域）都是空的，打开后马上刷一次（nextRefreshAt = now）', () => {
     const world = createWorld(WED_0930);
     expect(world.version).toBe(1);
-    expect(LOCATION_IDS).toHaveLength(5);
+    expect(LOCATION_IDS).toHaveLength(25);
     for (const loc of LOCATION_IDS) {
       expect(world.locations[loc]).toEqual({
         encounter: null,
@@ -371,5 +372,73 @@ describe('locationOfEncounter（C6，S34）', () => {
     expect(locationOfEncounter(spawned.world, id)).toBe('server-room');
     expect(locationOfEncounter(spawned.world, 'nope')).toBeNull();
     expect(locationOfEncounter(createWorld(now), id)).toBeNull();
+  });
+});
+
+describe('地图区域：tick 只推进 active 的地点（E2）', () => {
+  it('传了 active 只推进这些地点，其余地点原样保留', () => {
+    const world = createWorld(WED_0930);
+    const result = tick(world, WED_0930, createRng(21), null, ['workspace']);
+    expect(encounterOf(result.world, 'workspace').createdAt).toBe(WED_0930);
+    for (const loc of LOCATION_IDS) {
+      if (loc !== 'workspace') {
+        expect(result.world.locations[loc]).toBe(world.locations[loc]);
+      }
+    }
+    expect(result.events.every((e) => e.location === 'workspace')).toBe(true);
+  });
+
+  it('不传 active 与传全部地点的结果一样（老调用不变）', () => {
+    const all = tick(createWorld(WED_0930), WED_0930, createRng(22));
+    const explicit = tick(createWorld(WED_0930), WED_0930, createRng(22), null, LOCATION_IDS);
+    expect(explicit).toEqual(all);
+  });
+});
+
+describe('地图区域：旧存档补地点（E8）', () => {
+  /** 删掉一个地点的旧存档（没有新地点的那种）。 */
+  function oldSave(location: LocationId): { version: number; locations: Record<string, unknown> } {
+    const raw = JSON.parse(JSON.stringify(createWorld(WED_0930))) as {
+      version: number;
+      locations: Record<string, unknown>;
+    };
+    delete raw.locations[location];
+    return raw;
+  }
+
+  it('缺的地点补成没有遭遇、立即可刷新的状态；不认识的地点丢掉；不判坏档', () => {
+    const raw = oldSave('editor');
+    raw.locations.atlantis = { encounter: null, nextRefreshAt: 0, empty: false };
+    const restored = parseWorld(raw);
+    expect(restored).not.toBeNull();
+    expect(restored?.locations.editor).toEqual({ encounter: null, nextRefreshAt: 0, empty: false });
+    expect(Object.keys(restored?.locations ?? {})).toHaveLength(LOCATION_IDS.length);
+    expect(Object.keys(restored?.locations ?? {})).not.toContain('atlantis');
+  });
+
+  it('补上的地点在解锁后的第一次推进就刷新', () => {
+    const restored = parseWorld(oldSave('editor'));
+    expect(restored).not.toBeNull();
+    if (restored === null) {
+      return;
+    }
+    const result = tick(restored, WED_0930, createRng(24), null, ['editor']);
+    expect(result.events).toContainEqual(expect.objectContaining({ location: 'editor' }));
+    const state = result.world.locations.editor;
+    expect(state.encounter !== null || state.empty).toBe(true);
+  });
+
+  it('存在但结构坏了的地点仍然判坏档', () => {
+    const raw = JSON.parse(JSON.stringify(createWorld(WED_0930)));
+    raw.locations.workspace.nextRefreshAt = 'soon';
+    expect(parseWorld(raw)).toBeNull();
+  });
+});
+
+describe('地图区域：遭遇等级加区域加成（E3）', () => {
+  it('同一个随机数源下，所在区域的加成加到等级上', () => {
+    const plain = createEncounter('001', 'workspace', WED_0930, createRng(25));
+    const legacy = createEncounter('001', 'cobol-vault', WED_0930, createRng(25));
+    expect(legacy.level).toBe(Math.min(battleConfig.maxLevel, plain.level + 14));
   });
 });

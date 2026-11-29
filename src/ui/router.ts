@@ -13,6 +13,8 @@ export type Route =
   | { name: 'colleagues' }
   | { name: 'inbox' }
   | { name: 'battle'; id: number }
+  /** 从同事页发起挑战后看的战报：盖在同事页上，关掉回到同事页（不跳去收件箱）。 */
+  | { name: 'challenge'; id: number }
   | { name: 'detail'; id: string }
   | { name: 'encounter'; location: LocationId }
   | { name: 'assets' };
@@ -48,6 +50,10 @@ export function matchRoute(path: string): Route | null {
   const detail = /^\/dex\/([^/]+)$/.exec(clean);
   if (detail && creatures.some((creature) => creature.id === detail[1])) {
     return { name: 'detail', id: detail[1] };
+  }
+  const challenge = /^\/colleagues\/battle\/(\d+)$/.exec(clean);
+  if (challenge) {
+    return { name: 'challenge', id: Number(challenge[1]) };
   }
   const battle = /^\/battle\/(\d+)$/.exec(clean);
   if (battle) {

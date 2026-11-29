@@ -156,10 +156,12 @@ export function InboxPage() {
       {trades.status === 'error' && <p className={styles.notice}>{trades.message}</p>}
       {trades.status === 'ready' && (
         <>
-          <h4 className={styles.sub}>别人发给我的</h4>
-          {incomingPending.length === 0 ? (
-            <p className={styles.notice}>没有等着你回应的请求</p>
-          ) : (
+          {/* 两边都没有进行中的请求时只写一行；有的那边才出小标题 */}
+          {incomingPending.length === 0 && outgoingPending.length === 0 && (
+            <p className={styles.notice}>没有进行中的交换</p>
+          )}
+          {incomingPending.length > 0 && <h4 className={styles.sub}>别人发给我的</h4>}
+          {incomingPending.length > 0 && (
             <ul className={styles.list}>
               {incomingPending.map((trade) => {
                 const bothThere = trade.give !== null && trade.want !== null;
@@ -206,10 +208,8 @@ export function InboxPage() {
             </ul>
           )}
 
-          <h4 className={styles.sub}>我发出的</h4>
-          {outgoingPending.length === 0 ? (
-            <p className={styles.notice}>还没有等回应的请求</p>
-          ) : (
+          {outgoingPending.length > 0 && <h4 className={styles.sub}>我发出的</h4>}
+          {outgoingPending.length > 0 && (
             <ul className={styles.list}>
               {outgoingPending.map((trade) => (
                 <li key={trade.id} className={styles.trade}>

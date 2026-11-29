@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
+import { areas } from './areas';
 import { creatures } from './creatures';
-import type { FamilyId, RarityId, TimeWindow } from './types';
+import type { CreatureDef, FamilyId, RarityId, TimeWindow } from './types';
 
 /** 'HH:MM'，允许 00:00–23:59，以及 24:00。 */
 function isValidClock(value: string): boolean {
@@ -16,28 +17,69 @@ function allWindows(): TimeWindow[] {
   return creatures.flatMap((c) => c.habitats.flatMap((h) => h.windows));
 }
 
+/** 全天：00:00–24:00，没有星期限制（E2 第 4 节「全天出没」）。 */
+function isAllDay(w: TimeWindow): boolean {
+  return w.start === '00:00' && w.end === '24:00' && w.days === undefined;
+}
+
+/** 首批 001–034（02 文档）。 */
+const FIRST_BATCH = creatures.filter((c) => c.id <= '034');
+/** 第二批 035–120（08 文档）。 */
+const SECOND_BATCH = creatures.filter((c) => c.id >= '035');
+/** 从低到高的稀有度，用来比较进化前后。 */
+const RARITY_ORDER: RarityId[] = ['debug', 'info', 'warn', 'error', 'fatal'];
+
+function familyCounts(list: CreatureDef[]): Record<FamilyId, number> {
+  const count = (family: FamilyId) => list.filter((c) => c.family === family).length;
+  return {
+    bug: count('bug'),
+    stack: count('stack'),
+    office: count('office'),
+    life: count('life'),
+    mystic: count('mystic'),
+  };
+}
+
+function rarityCounts(list: CreatureDef[]): Record<RarityId, number> {
+  const count = (rarity: RarityId) => list.filter((c) => c.rarity === rarity).length;
+  return {
+    debug: count('debug'),
+    info: count('info'),
+    warn: count('warn'),
+    error: count('error'),
+    fatal: count('fatal'),
+  };
+}
+
 describe('精灵配置一致性', () => {
-  it('共 34 条，编号从 001 到 034 连续且唯一', () => {
-    expect(creatures).toHaveLength(34);
+  it('共 120 条，编号从 001 到 120 连续且唯一', () => {
+    expect(creatures).toHaveLength(120);
     const ids = creatures.map((c) => c.id);
-    expect(new Set(ids).size).toBe(34);
-    const expected = Array.from({ length: 34 }, (_, i) => String(i + 1).padStart(3, '0'));
+    expect(new Set(ids).size).toBe(120);
+    const expected = Array.from({ length: 120 }, (_, i) => String(i + 1).padStart(3, '0'));
     expect(ids).toEqual(expected);
   });
 
-  it('族群数量为 10 / 10 / 5 / 4 / 5', () => {
-    const count = (family: FamilyId) => creatures.filter((c) => c.family === family).length;
-    expect(count('bug')).toBe(10);
-    expect(count('stack')).toBe(10);
-    expect(count('office')).toBe(5);
-    expect(count('life')).toBe(4);
-    expect(count('mystic')).toBe(5);
+  it('族群数量：首批为 10 / 10 / 5 / 4 / 5，第二批为 21 / 22 / 11 / 13 / 19', () => {
+    expect(familyCounts(FIRST_BATCH)).toEqual({
+      bug: 10,
+      stack: 10,
+      office: 5,
+      life: 4,
+      mystic: 5,
+    });
+    expect(familyCounts(SECOND_BATCH)).toEqual({
+      bug: 21,
+      stack: 22,
+      office: 11,
+      life: 13,
+      mystic: 19,
+    });
   });
 
-  it('稀有度数量为 8 / 7 / 7 / 10 / 2，且编号与 02 文档 2.2 节一致', () => {
+  it('稀有度：首批数量为 8 / 7 / 7 / 10 / 2，编号与 02 文档 2.2 节一致；第二批为 24 / 26 / 23 / 11 / 2', () => {
     const idsOf = (rarity: RarityId) =>
-      creatures
-        .filter((c) => c.rarity === rarity)
+      FIRST_BATCH.filter((c) => c.rarity === rarity)
         .map((c) => c.id)
         .join(' ');
     expect(idsOf('debug')).toBe('001 009 011 015 021 025 026 030');
@@ -45,14 +87,46 @@ describe('精灵配置一致性', () => {
     expect(idsOf('warn')).toBe('005 012 016 018 022 027 029');
     expect(idsOf('error')).toBe('003 004 007 008 014 019 020 024 032 033');
     expect(idsOf('fatal')).toBe('010 034');
+    expect(rarityCounts(SECOND_BATCH)).toEqual({
+      debug: 24,
+      info: 26,
+      warn: 23,
+      error: 11,
+      fatal: 2,
+    });
   });
 
-  it('每条 evolution.from 指向的编号存在', () => {
-    const ids = new Set(creatures.map((c) => c.id));
+  it('每条 evolution.from 指向的编号存在，且来源的稀有度不高于进化形态（E2 第 4 节）', () => {
+    const byId = new Map(creatures.map((c) => [c.id, c]));
     for (const c of creatures) {
       if (c.evolution) {
-        expect(ids.has(c.evolution.from), `${c.id} 的进化来源 ${c.evolution.from}`).toBe(true);
+        const source = byId.get(c.evolution.from);
+        expect(source, `${c.id} 的进化来源 ${c.evolution.from}`).toBeDefined();
+        if (source === undefined) continue;
+        expect(
+          RARITY_ORDER.indexOf(source.rarity) <= RARITY_ORDER.indexOf(c.rarity),
+          `${c.id} 的进化来源 ${source.id} 稀有度更高`,
+        ).toBe(true);
       }
+    }
+  });
+
+  it('所有新地点（E1 的 20 个）至少有 2 种全天出没的精灵（E2 第 4 节）', () => {
+    for (const area of areas) {
+      if (area.id === 'floor-3') continue;
+      for (const location of area.locations) {
+        const allDay = creatures.filter((c) =>
+          c.habitats.some((h) => h.location === location && h.windows.some(isAllDay)),
+        );
+        expect(allDay.length, `${location} 全天出没的精灵`).toBeGreaterThanOrEqual(2);
+      }
+    }
+  });
+
+  it('第二批：有被动的写 mechanicNote，没有被动的不写（E2 第 1 节）', () => {
+    for (const c of SECOND_BATCH) {
+      const hasPassive = (c.passives?.length ?? 0) > 0;
+      expect(c.mechanicNote !== undefined, `${c.id} ${c.name}`).toBe(hasPassive);
     }
   });
 

@@ -475,6 +475,430 @@
   "art/final/creatures/030.png": {
    "source": "art/raw/030/030-ref-20261126-222610-1.png",
    "prompt": "art/prompts/030-ref.txt"
+  },
+  "art/final/creatures/100.png": {
+   "source": "art/raw/100/100-v1-20261129-001212-1.png",
+   "prompt": "art/prompts/100.txt"
+  },
+  "art/final/creatures/101.png": {
+   "source": "art/raw/101/101-v1-20261129-001202-1.png",
+   "prompt": "art/prompts/101.txt"
+  },
+  "art/final/creatures/103.png": {
+   "source": "art/raw/103/103-v1-20261129-001218-1.png",
+   "prompt": "art/prompts/103.txt"
+  },
+  "art/final/creatures/104.png": {
+   "source": "art/raw/104/104-v1-20261129-001220-1.png",
+   "prompt": "art/prompts/104.txt"
+  },
+  "art/final/creatures/105.png": {
+   "source": "art/raw/105/105-v1-20261129-001251-1.png",
+   "prompt": "art/prompts/105.txt"
+  },
+  "art/final/creatures/106.png": {
+   "source": "art/raw/106/106-v1-20261129-001322-1.png",
+   "prompt": "art/prompts/106.txt"
+  },
+  "art/final/creatures/107.png": {
+   "source": "art/raw/107/107-v1-20261129-001307-1.png",
+   "prompt": "art/prompts/107.txt"
+  },
+  "art/final/creatures/108.png": {
+   "source": "art/raw/108/108-v1-20261129-001316-1.png",
+   "prompt": "art/prompts/108.txt"
+  },
+  "art/final/creatures/109.png": {
+   "source": "art/raw/109/109-v1-20261129-001336-1.png",
+   "prompt": "art/prompts/109.txt"
+  },
+  "art/final/creatures/110.png": {
+   "source": "art/raw/110/110-v1-20261129-001400-1.png",
+   "prompt": "art/prompts/110.txt"
+  },
+  "art/final/creatures/111.png": {
+   "source": "art/raw/111/111-v1-20261129-001404-1.png",
+   "prompt": "art/prompts/111.txt"
+  },
+  "art/final/creatures/113.png": {
+   "source": "art/raw/113/113-v1-20261129-001411-1.png",
+   "prompt": "art/prompts/113.txt"
+  },
+  "art/final/creatures/114.png": {
+   "source": "art/raw/114/114-v1-20261129-001420-1.png",
+   "prompt": "art/prompts/114.txt"
+  },
+  "art/final/creatures/115.png": {
+   "source": "art/raw/115/115-v1-20261129-001449-1.png",
+   "prompt": "art/prompts/115.txt"
+  },
+  "art/final/creatures/117.png": {
+   "source": "art/raw/117/117-v1-20261129-001501-1.png",
+   "prompt": "art/prompts/117.txt"
+  },
+  "art/final/creatures/118.png": {
+   "source": "art/raw/118/118-v1-20261129-001454-1.png",
+   "prompt": "art/prompts/118.txt"
+  },
+  "art/final/creatures/119.png": {
+   "source": "art/raw/119/119-v1-20261129-001510-1.png",
+   "prompt": "art/prompts/119.txt"
+  },
+  "art/final/creatures/120.png": {
+   "source": "art/raw/120/120-v1-20261129-001545-1.png",
+   "prompt": "art/prompts/120.txt"
+  },
+  "art/final/creatures/035.png": {
+   "source": "art/raw/035/035-v1-20261129-001546-1.png",
+   "prompt": "art/prompts/035.txt"
+  },
+  "art/final/creatures/037.png": {
+   "source": "art/raw/037/037-v1-20261129-001549-1.png",
+   "prompt": "art/prompts/037.txt"
+  },
+  "art/final/creatures/039.png": {
+   "source": "art/raw/039/039-v1-20261129-001611-1.png",
+   "prompt": "art/prompts/039.txt"
+  },
+  "art/final/creatures/041.png": {
+   "source": "art/raw/041/041-v1-20261129-001633-1.png",
+   "prompt": "art/prompts/041.txt"
+  },
+  "art/final/creatures/042.png": {
+   "source": "art/raw/042/042-v1-20261129-001633-1.png",
+   "prompt": "art/prompts/042.txt"
+  },
+  "art/final/creatures/043.png": {
+   "source": "art/raw/043/043-v1-20261129-001639-1.png",
+   "prompt": "art/prompts/043.txt"
+  },
+  "art/final/creatures/044.png": {
+   "source": "art/raw/044/044-v1-20261129-001702-1.png",
+   "prompt": "art/prompts/044.txt"
+  },
+  "art/final/creatures/045.png": {
+   "source": "art/raw/045/045-v1-20261129-001709-1.png",
+   "prompt": "art/prompts/045.txt"
+  },
+  "art/final/creatures/046.png": {
+   "source": "art/raw/046/046-v1-20261129-001746-1.png",
+   "prompt": "art/prompts/046.txt"
+  },
+  "art/final/creatures/048.png": {
+   "source": "art/raw/048/048-v1-20261129-001726-1.png",
+   "prompt": "art/prompts/048.txt"
+  },
+  "art/final/creatures/049.png": {
+   "source": "art/raw/049/049-v1-20261129-001745-1.png",
+   "prompt": "art/prompts/049.txt"
+  },
+  "art/final/creatures/050.png": {
+   "source": "art/raw/050/050-v1-20261129-001802-1.png",
+   "prompt": "art/prompts/050.txt"
+  },
+  "art/final/creatures/052.png": {
+   "source": "art/raw/052/052-v1-20261129-001813-1.png",
+   "prompt": "art/prompts/052.txt"
+  },
+  "art/final/creatures/053.png": {
+   "source": "art/raw/053/053-v1-20261129-001821-1.png",
+   "prompt": "art/prompts/053.txt"
+  },
+  "art/final/creatures/054.png": {
+   "source": "art/raw/054/054-v1-20261129-001839-1.png",
+   "prompt": "art/prompts/054.txt"
+  },
+  "art/final/creatures/055.png": {
+   "source": "art/raw/055/055-v1-20261129-001905-1.png",
+   "prompt": "art/prompts/055.txt"
+  },
+  "art/final/creatures/057.png": {
+   "source": "art/raw/057/057-v2-20261129-003121-1.png",
+   "prompt": "art/prompts/057-v2.txt"
+  },
+  "art/final/creatures/058.png": {
+   "source": "art/raw/058/058-v1-20261129-001916-1.png",
+   "prompt": "art/prompts/058.txt"
+  },
+  "art/final/creatures/059.png": {
+   "source": "art/raw/059/059-v1-20261129-001918-1.png",
+   "prompt": "art/prompts/059.txt"
+  },
+  "art/final/creatures/060.png": {
+   "source": "art/raw/060/060-v1-20261129-002000-1.png",
+   "prompt": "art/prompts/060.txt"
+  },
+  "art/final/creatures/061.png": {
+   "source": "art/raw/061/061-v1-20261129-001950-1.png",
+   "prompt": "art/prompts/061.txt"
+  },
+  "art/final/creatures/062.png": {
+   "source": "art/raw/062/062-v1-20261129-002006-1.png",
+   "prompt": "art/prompts/062.txt"
+  },
+  "art/final/creatures/064.png": {
+   "source": "art/raw/064/064-v1-20261129-002009-1.png",
+   "prompt": "art/prompts/064.txt"
+  },
+  "art/final/creatures/066.png": {
+   "source": "art/raw/066/066-v1-20261129-002045-1.png",
+   "prompt": "art/prompts/066.txt"
+  },
+  "art/final/creatures/067.png": {
+   "source": "art/raw/067/067-v1-20261129-002052-1.png",
+   "prompt": "art/prompts/067.txt"
+  },
+  "art/final/creatures/069.png": {
+   "source": "art/raw/069/069-v1-20261129-002052-1.png",
+   "prompt": "art/prompts/069.txt"
+  },
+  "art/final/creatures/070.png": {
+   "source": "art/raw/070/070-v1-20261129-002052-1.png",
+   "prompt": "art/prompts/070.txt"
+  },
+  "art/final/creatures/071.png": {
+   "source": "art/raw/071/071-v1-20261129-002135-1.png",
+   "prompt": "art/prompts/071.txt"
+  },
+  "art/final/creatures/072.png": {
+   "source": "art/raw/072/072-v1-20261129-002153-1.png",
+   "prompt": "art/prompts/072.txt"
+  },
+  "art/final/creatures/073.png": {
+   "source": "art/raw/073/073-v1-20261129-002151-1.png",
+   "prompt": "art/prompts/073.txt"
+  },
+  "art/final/creatures/074.png": {
+   "source": "art/raw/074/074-v1-20261129-002139-1.png",
+   "prompt": "art/prompts/074.txt"
+  },
+  "art/final/creatures/076.png": {
+   "source": "art/raw/076/076-v1-20261129-002218-1.png",
+   "prompt": "art/prompts/076.txt"
+  },
+  "art/final/creatures/077.png": {
+   "source": "art/raw/077/077-v1-20261129-002228-1.png",
+   "prompt": "art/prompts/077.txt"
+  },
+  "art/final/creatures/078.png": {
+   "source": "art/raw/078/078-v1-20261129-002247-1.png",
+   "prompt": "art/prompts/078.txt"
+  },
+  "art/final/creatures/080.png": {
+   "source": "art/raw/080/080-v1-20261129-002244-1.png",
+   "prompt": "art/prompts/080.txt"
+  },
+  "art/final/creatures/081.png": {
+   "source": "art/raw/081/081-v1-20261129-002304-1.png",
+   "prompt": "art/prompts/081.txt"
+  },
+  "art/final/creatures/082.png": {
+   "source": "art/raw/082/082-v1-20261129-002318-1.png",
+   "prompt": "art/prompts/082.txt"
+  },
+  "art/final/creatures/084.png": {
+   "source": "art/raw/084/084-v1-20261129-002331-1.png",
+   "prompt": "art/prompts/084.txt"
+  },
+  "art/final/creatures/085.png": {
+   "source": "art/raw/085/085-v1-20261129-002340-1.png",
+   "prompt": "art/prompts/085.txt"
+  },
+  "art/final/creatures/086.png": {
+   "source": "art/raw/086/086-v1-20261129-002349-1.png",
+   "prompt": "art/prompts/086.txt"
+  },
+  "art/final/creatures/087.png": {
+   "source": "art/raw/087/087-v1-20261129-002402-1.png",
+   "prompt": "art/prompts/087.txt"
+  },
+  "art/final/creatures/088.png": {
+   "source": "art/raw/088/088-v1-20261129-002427-1.png",
+   "prompt": "art/prompts/088.txt"
+  },
+  "art/final/creatures/089.png": {
+   "source": "art/raw/089/089-v1-20261129-002426-1.png",
+   "prompt": "art/prompts/089.txt"
+  },
+  "art/final/creatures/090.png": {
+   "source": "art/raw/090/090-v1-20261129-002452-1.png",
+   "prompt": "art/prompts/090.txt"
+  },
+  "art/final/creatures/091.png": {
+   "source": "art/raw/091/091-v1-20261129-002505-1.png",
+   "prompt": "art/prompts/091.txt"
+  },
+  "art/final/creatures/092.png": {
+   "source": "art/raw/092/092-v1-20261129-002513-1.png",
+   "prompt": "art/prompts/092.txt"
+  },
+  "art/final/creatures/094.png": {
+   "source": "art/raw/094/094-v1-20261129-002508-1.png",
+   "prompt": "art/prompts/094.txt"
+  },
+  "art/final/creatures/095.png": {
+   "source": "art/raw/095/095-v1-20261129-002530-1.png",
+   "prompt": "art/prompts/095.txt"
+  },
+  "art/final/creatures/096.png": {
+   "source": "art/raw/096/096-v1-20261129-002554-1.png",
+   "prompt": "art/prompts/096.txt"
+  },
+  "art/final/creatures/097.png": {
+   "source": "art/raw/097/097-v1-20261129-002546-1.png",
+   "prompt": "art/prompts/097.txt"
+  },
+  "art/final/creatures/099.png": {
+   "source": "art/raw/099/099-v1-20261129-002551-1.png",
+   "prompt": "art/prompts/099.txt"
+  },
+  "art/final/bg/editor.png": {
+   "source": "art/raw/bg/bg-editor-v1-20261129-002604-1.png",
+   "prompt": "art/prompts/bg-editor.txt"
+  },
+  "art/final/bg/terminal.png": {
+   "source": "art/raw/bg/bg-terminal-v1-20261129-002621-1.png",
+   "prompt": "art/prompts/bg-terminal.txt"
+  },
+  "art/final/bg/debugger.png": {
+   "source": "art/raw/bg/bg-debugger-v1-20261129-002630-1.png",
+   "prompt": "art/prompts/bg-debugger.txt"
+  },
+  "art/final/bg/plugin-market.png": {
+   "source": "art/raw/bg/bg-plugin-market-v1-20261129-002646-1.png",
+   "prompt": "art/prompts/bg-plugin-market.txt"
+  },
+  "art/final/bg/devtools-console.png": {
+   "source": "art/raw/bg/bg-devtools-console-v1-20261129-002642-1.png",
+   "prompt": "art/prompts/bg-devtools-console.txt"
+  },
+  "art/final/bg/tab-sea.png": {
+   "source": "art/raw/bg/bg-tab-sea-v1-20261129-002650-1.png",
+   "prompt": "art/prompts/bg-tab-sea.txt"
+  },
+  "art/final/bg/cache.png": {
+   "source": "art/raw/bg/bg-cache-v1-20261129-002701-1.png",
+   "prompt": "art/prompts/bg-cache.txt"
+  },
+  "art/final/bg/page-404.png": {
+   "source": "art/raw/bg/bg-page-404-v1-20261129-002725-1.png",
+   "prompt": "art/prompts/bg-page-404.txt"
+  },
+  "art/final/bg/container-port.png": {
+   "source": "art/raw/bg/bg-container-port-v1-20261129-002719-1.png",
+   "prompt": "art/prompts/bg-container-port.txt"
+  },
+  "art/final/bg/message-queue.png": {
+   "source": "art/raw/bg/bg-message-queue-v1-20261129-002739-1.png",
+   "prompt": "art/prompts/bg-message-queue.txt"
+  },
+  "art/final/bg/database.png": {
+   "source": "art/raw/bg/bg-database-v1-20261129-002738-1.png",
+   "prompt": "art/prompts/bg-database.txt"
+  },
+  "art/final/bg/load-balancer.png": {
+   "source": "art/raw/bg/bg-load-balancer-v1-20261129-002759-1.png",
+   "prompt": "art/prompts/bg-load-balancer.txt"
+  },
+  "art/final/bg/open-office.png": {
+   "source": "art/raw/bg/bg-open-office-v1-20261129-002756-1.png",
+   "prompt": "art/prompts/bg-open-office.txt"
+  },
+  "art/final/bg/roadshow.png": {
+   "source": "art/raw/bg/bg-roadshow-v1-20261129-002814-1.png",
+   "prompt": "art/prompts/bg-roadshow.txt"
+  },
+  "art/final/bg/nap-pod.png": {
+   "source": "art/raw/bg/bg-nap-pod-v1-20261129-002817-1.png",
+   "prompt": "art/prompts/bg-nap-pod.txt"
+  },
+  "art/final/bg/snack-bar.png": {
+   "source": "art/raw/bg/bg-snack-bar-v1-20261129-002839-1.png",
+   "prompt": "art/prompts/bg-snack-bar.txt"
+  },
+  "art/final/bg/cobol-vault.png": {
+   "source": "art/raw/bg/bg-cobol-vault-v1-20261129-002843-1.png",
+   "prompt": "art/prompts/bg-cobol-vault.txt"
+  },
+  "art/final/bg/doc-ruins.png": {
+   "source": "art/raw/bg/bg-doc-ruins-v1-20261129-002848-1.png",
+   "prompt": "art/prompts/bg-doc-ruins.txt"
+  },
+  "art/final/bg/comment-graveyard.png": {
+   "source": "art/raw/bg/bg-comment-graveyard-v1-20261129-002852-1.png",
+   "prompt": "art/prompts/bg-comment-graveyard.txt"
+  },
+  "art/final/bg/monolith-core.png": {
+   "source": "art/raw/bg/bg-monolith-core-v1-20261129-002933-1.png",
+   "prompt": "art/prompts/bg-monolith-core.txt"
+  },
+  "art/final/creatures/036.png": {
+   "source": "art/raw/036/036-v2-20261129-003817-1.png",
+   "prompt": "art/prompts/036-v2.txt"
+  },
+  "art/final/creatures/038.png": {
+   "source": "art/raw/038/038-v1-20261129-003353-1.png",
+   "prompt": "art/prompts/038.txt"
+  },
+  "art/final/creatures/040.png": {
+   "source": "art/raw/040/040-v1-20261129-003358-1.png",
+   "prompt": "art/prompts/040.txt"
+  },
+  "art/final/creatures/047.png": {
+   "source": "art/raw/047/047-v1-20261129-003420-1.png",
+   "prompt": "art/prompts/047.txt"
+  },
+  "art/final/creatures/051.png": {
+   "source": "art/raw/051/051-v1-20261129-003425-1.png",
+   "prompt": "art/prompts/051.txt"
+  },
+  "art/final/creatures/056.png": {
+   "source": "art/raw/056/056-v1-20261129-003442-1.png",
+   "prompt": "art/prompts/056.txt"
+  },
+  "art/final/creatures/063.png": {
+   "source": "art/raw/063/063-v1-20261129-003445-1.png",
+   "prompt": "art/prompts/063.txt"
+  },
+  "art/final/creatures/065.png": {
+   "source": "art/raw/065/065-v1-20261129-003520-1.png",
+   "prompt": "art/prompts/065.txt"
+  },
+  "art/final/creatures/068.png": {
+   "source": "art/raw/068/068-v1-20261129-003519-1.png",
+   "prompt": "art/prompts/068.txt"
+  },
+  "art/final/creatures/075.png": {
+   "source": "art/raw/075/075-v1-20261129-003541-1.png",
+   "prompt": "art/prompts/075.txt"
+  },
+  "art/final/creatures/079.png": {
+   "source": "art/raw/079/079-v1-20261129-003538-1.png",
+   "prompt": "art/prompts/079.txt"
+  },
+  "art/final/creatures/083.png": {
+   "source": "art/raw/083/083-v1-20261129-003621-1.png",
+   "prompt": "art/prompts/083.txt"
+  },
+  "art/final/creatures/093.png": {
+   "source": "art/raw/093/093-v1-20261129-003612-1.png",
+   "prompt": "art/prompts/093.txt"
+  },
+  "art/final/creatures/098.png": {
+   "source": "art/raw/098/098-v1-20261129-003633-1.png",
+   "prompt": "art/prompts/098.txt"
+  },
+  "art/final/creatures/102.png": {
+   "source": "art/raw/102/102-v3-20261129-003811-1.png",
+   "prompt": "art/prompts/102-v3.txt"
+  },
+  "art/final/creatures/112.png": {
+   "source": "art/raw/112/112-v1-20261129-003307-1.png",
+   "prompt": "art/prompts/112.txt"
+  },
+  "art/final/creatures/116.png": {
+   "source": "art/raw/116/116-v1-20261129-003309-1.png",
+   "prompt": "art/prompts/116.txt"
   }
  },
  "note": "Base finals for 004/026/030 are the -ref versions (user confirmed); 013 base = art/refs/013.png (md5 identical to 013-v2-20261126-222301-1.png); 021 base = 021-ref. rc/lts for 004/026/030 are v4 (redrawn from the -ref bases)."

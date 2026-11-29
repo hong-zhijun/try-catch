@@ -85,7 +85,7 @@ export function LoginPage() {
             label="用户名"
             name="name"
             autoComplete="username"
-            placeholder="1 到 8 个字"
+            placeholder={registering ? '1 到 8 个字，注册后不能改' : '1 到 8 个字'}
             value={name}
             onChange={(event) => setName(event.target.value)}
           />
@@ -98,9 +98,6 @@ export function LoginPage() {
             value={password}
             onChange={(event) => setPassword(event.target.value)}
           />
-          {registering && (
-            <p className={styles.hint}>用户名会显示在广播和排行榜上，注册后不能改。</p>
-          )}
           {error !== null && (
             <p className={styles.error} role="alert">
               {error}

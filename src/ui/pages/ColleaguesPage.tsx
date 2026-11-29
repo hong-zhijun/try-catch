@@ -28,7 +28,7 @@ type BoardState =
 
 /**
  * 同事页（C3，4.3，档案室风格：每位同事一张卡片）：用户名、图鉴进度、防守队（立绘、版本号），以及「挑战」。
- * 挑战前先把自己的存档传上去（让服务器用最新的出战队伍），然后跳到战报回放。「交换」打开交换弹窗（C4）。
+ * 挑战前先把自己的存档传上去（让服务器用最新的出战队伍），然后在同事页上弹出战报回放。「交换」打开交换弹窗（C4）。
  * 顶部是本周排行（C5）：进页面和点「刷新」时一起拉。
  */
 export function ColleaguesPage() {
@@ -84,7 +84,9 @@ export function ColleaguesPage() {
       // 先把自己最新的存档（出战队伍）传上去，服务器按它打
       await syncEngine.flush();
       const battle = await apiClient.challenge(player.id);
-      navigate(`/battle/${battle.id}`);
+      // 回放盖在同事页上，关掉回到这里；剩余次数在后台重新取（不清空列表）
+      navigate(`/colleagues/battle/${battle.id}`);
+      setReloadKey((key) => key + 1);
     } catch (error) {
       toast({ type: 'error', title: '挑战没有成功', text: messageOf(error) });
     } finally {

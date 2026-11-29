@@ -1,9 +1,9 @@
 import { describe, expect, it } from 'vitest';
 import { baseStats } from './base-stats';
 import { creatures } from './creatures';
-import { learnsetOf } from './learnsets';
+import { familyTemplate, learnsetOf } from './learnsets';
 import { skills } from './skills';
-import type { BaseStats, FamilyId } from './types';
+import type { BaseStats, FamilyId, RarityId } from './types';
 
 /** 第 3 节表里的「总和」列，用来核对基础值没有录错。 */
 const expectedTotals: Record<string, number> = {
@@ -66,7 +66,7 @@ function total(s: BaseStats): number {
 }
 
 describe('基础值', () => {
-  it('34 只精灵都有基础值，四项都是正整数', () => {
+  it('每只精灵都有基础值，四项都是正整数', () => {
     expect(Object.keys(baseStats).sort()).toEqual(creatures.map((c) => c.id).sort());
     for (const c of creatures) {
       const b = baseStats[c.id];
@@ -76,9 +76,9 @@ describe('基础值', () => {
     }
   });
 
-  it('每只的总和等于第 3 节表里的「总和」', () => {
+  it('001–034 每只的总和等于第 3 节表里的「总和」', () => {
     expect(Object.keys(expectedTotals)).toHaveLength(34);
-    for (const c of creatures) {
+    for (const c of creatures.filter((x) => x.id <= '034')) {
       expect(total(baseStats[c.id]), c.id).toBe(expectedTotals[c.id]);
     }
   });
@@ -189,5 +189,221 @@ describe('B6b 的被动配置（02 文档 4.2）', () => {
     expect(passivesOfId('020')).toEqual([{ kind: 'self-hit', chance: 0.2 }]);
     expect(passivesOfId('027')).toEqual([{ kind: 'rest-after', turns: 3 }]);
     expect(passivesOfId('031')).toEqual([{ kind: 'delayed-moves' }]);
+  });
+});
+
+/** 08 文档「数值倾向」列（E2 第 2 节），035–120 逐只核对基础值时用。 */
+const TENDENCY: Record<string, string> = {
+  '035': '速度高',
+  '036': '速度高',
+  '037': '速度高',
+  '038': '速度高',
+  '039': '防御高',
+  '040': '防御高',
+  '041': '均衡',
+  '042': '均衡',
+  '043': '攻击、防御高',
+  '044': '速度高',
+  '045': '均衡',
+  '046': '防御高、速度低',
+  '047': '防御高、速度低',
+  '048': '均衡',
+  '049': '体力高',
+  '050': '均衡',
+  '051': '体力高',
+  '052': '速度高',
+  '053': '速度高',
+  '054': '防御高',
+  '055': '均衡',
+  '056': '体力高',
+  '057': '速度高',
+  '058': '体力高',
+  '059': '体力高',
+  '060': '均衡',
+  '061': '防御高',
+  '062': '体力高',
+  '063': '体力高',
+  '064': '速度高',
+  '065': '均衡',
+  '066': '速度高',
+  '067': '均衡',
+  '068': '体力高',
+  '069': '攻击高',
+  '070': '速度高',
+  '071': '速度高',
+  '072': '防御高',
+  '073': '均衡',
+  '074': '体力高',
+  '075': '体力高',
+  '076': '防御高',
+  '077': '防御高',
+  '078': '速度高',
+  '079': '体力高',
+  '080': '速度高',
+  '081': '攻击高',
+  '082': '防御高',
+  '083': '防御高',
+  '084': '速度高',
+  '085': '均衡',
+  '086': '体力高、速度低',
+  '087': '均衡',
+  '088': '攻击高',
+  '089': '速度高',
+  '090': '速度高',
+  '091': '均衡',
+  '092': '速度高',
+  '093': '均衡',
+  '094': '体力高',
+  '095': '体力高',
+  '096': '攻击、速度高',
+  '097': '体力高',
+  '098': '体力高',
+  '099': '防御高',
+  '100': '均衡',
+  '101': '体力高',
+  '102': '体力高',
+  '103': '速度高',
+  '104': '均衡',
+  '105': '攻击高',
+  '106': '速度高',
+  '107': '攻击高',
+  '108': '均衡',
+  '109': '体力、防御高，速度低',
+  '110': '攻击高',
+  '111': '速度高',
+  '112': '体力高',
+  '113': '均衡',
+  '114': '均衡',
+  '115': '体力高',
+  '116': '均衡',
+  '117': '速度高',
+  '118': '攻击高',
+  '119': '体力、防御高',
+  '120': '均衡',
+};
+
+const STAT_OF_NAME = new Map<string, keyof BaseStats>([
+  ['体力', 'hp'],
+  ['攻击', 'atk'],
+  ['防御', 'def'],
+  ['速度', 'spd'],
+]);
+const STAT_KEYS: (keyof BaseStats)[] = ['hp', 'atk', 'def', 'spd'];
+/** 稀有度对应的基础值总和区间（E2 第 2 节，没有进化来源时用）。 */
+const RARITY_TOTAL: Record<RarityId, [number, number]> = {
+  debug: [195, 210],
+  info: [235, 260],
+  warn: [275, 300],
+  error: [315, 340],
+  fatal: [355, 370],
+};
+
+/** 解析「数值倾向」：「X 高」「X、Y 高」「X 高、Y 低」「体力、防御高，速度低」「均衡」。 */
+function parseTendency(text: string): {
+  balanced: boolean;
+  high: (keyof BaseStats)[];
+  low: (keyof BaseStats)[];
+} {
+  if (text === '均衡') return { balanced: true, high: [], low: [] };
+  const high: (keyof BaseStats)[] = [];
+  const low: (keyof BaseStats)[] = [];
+  let pending: string[] = [];
+  for (const token of text.split(/[、，]/)) {
+    const m = /^(.*?)([高低])$/.exec(token);
+    if (m === null) {
+      pending.push(token);
+      continue;
+    }
+    const target = m[2] === '高' ? high : low;
+    for (const name of [...pending, m[1]]) {
+      const key = STAT_OF_NAME.get(name);
+      if (key === undefined) throw new Error(`未知的数值名「${name}」：${text}`);
+      target.push(key);
+    }
+    pending = [];
+  }
+  if (pending.length > 0) throw new Error(`数值倾向解析不完整：${text}`);
+  return { balanced: false, high, low };
+}
+
+describe('第二批基础值（035–120，08 文档，E2 第 2 节）', () => {
+  const second = creatures.filter((c) => c.id >= '035');
+
+  it('86 只都有数值倾向，且与精灵编号一一对应', () => {
+    expect(second).toHaveLength(86);
+    expect(Object.keys(TENDENCY).sort()).toEqual(second.map((c) => c.id).sort());
+  });
+
+  it('四项都是 30–130 之间的整数', () => {
+    for (const c of second) {
+      const b = baseStats[c.id];
+      for (const k of STAT_KEYS) {
+        expect(Number.isInteger(b[k]) && b[k] >= 30 && b[k] <= 130, `${c.id} ${k} = ${b[k]}`).toBe(
+          true,
+        );
+      }
+    }
+  });
+
+  it('没有进化来源的，总和落在所在稀有度的区间里', () => {
+    for (const c of second) {
+      if (c.evolution) continue;
+      const [lo, hi] = RARITY_TOTAL[c.rarity];
+      const sum = total(baseStats[c.id]);
+      expect(sum >= lo && sum <= hi, `${c.id} ${c.rarity} 总和 ${sum}，应在 ${lo}–${hi}`).toBe(
+        true,
+      );
+    }
+  });
+
+  it('有进化来源的，总和是来源总和的 1.25–1.35 倍', () => {
+    let checked = 0;
+    for (const c of second) {
+      if (!c.evolution) continue;
+      checked += 1;
+      const ratio = total(baseStats[c.id]) / total(baseStats[c.evolution.from]);
+      expect(ratio >= 1.25 && ratio <= 1.35, `${c.id} 相对 ${c.evolution.from} 为 ${ratio}`).toBe(
+        true,
+      );
+    }
+    expect(checked).toBe(17);
+  });
+
+  it('「数值倾向」：写「X 高」的是四项里最高的，写「X 低」的是最低的，「均衡」四项相差不超过 20', () => {
+    for (const c of second) {
+      const b = baseStats[c.id];
+      const t = parseTendency(TENDENCY[c.id]);
+      if (t.balanced) {
+        const values = STAT_KEYS.map((k) => b[k]);
+        expect(Math.max(...values) - Math.min(...values), `${c.id} 均衡`).toBeLessThanOrEqual(20);
+      }
+      for (const h of t.high) {
+        for (const o of STAT_KEYS.filter((k) => !t.high.includes(k))) {
+          expect(b[h] > b[o], `${c.id}「${TENDENCY[c.id]}」：${h} 应高于 ${o}`).toBe(true);
+        }
+      }
+      for (const l of t.low) {
+        for (const o of STAT_KEYS.filter((k) => !t.low.includes(k))) {
+          expect(b[l] < b[o], `${c.id}「${TENDENCY[c.id]}」：${l} 应低于 ${o}`).toBe(true);
+        }
+      }
+    }
+  });
+
+  it('会成长的 059、095 取所在区间的下限附近', () => {
+    for (const [id, rarity] of [
+      ['059', 'error'],
+      ['095', 'warn'],
+    ] as const) {
+      const passive = creatures.find((c) => c.id === id)?.passives?.[0];
+      expect(passive?.kind, id).toBe('grow-each-turn');
+      expect(total(baseStats[id]) - RARITY_TOTAL[rarity][0], id).toBeLessThanOrEqual(10);
+    }
+  });
+
+  it('学习表全部用族群模板，不加额外条目（E2 第 3 节）', () => {
+    for (const c of second) {
+      expect(learnsetOf(c.id), c.id).toEqual(familyTemplate[c.family]);
+    }
   });
 });

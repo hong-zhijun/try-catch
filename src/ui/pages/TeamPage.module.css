@@ -12,12 +12,14 @@
   border-bottom: 3px double var(--c-ink);
 }
 .lead {
-  margin: var(--sp-3) 0 var(--sp-5);
-  color: var(--c-ink-2);
+  margin: var(--sp-3) 0 0;
+  font-family: var(--font-hand);
+  color: var(--c-seal);
 }
 
 /* 出战名单：三个格子 */
 .slots {
+  margin-top: var(--sp-5);
   display: grid;
   grid-template-columns: repeat(3, minmax(0, 1fr));
   align-items: stretch;
@@ -37,6 +39,15 @@
 .clip {
   top: calc(-1 * var(--sp-3));
   left: var(--sp-18);
+}
+/* 出场顺序号：格子右上角，1 号先上场 */
+.order {
+  position: absolute;
+  top: var(--sp-2);
+  right: var(--sp-3);
+  font-size: var(--fs-lg);
+  font-weight: 700;
+  color: var(--c-ink-3);
 }
 .slotEmpty {
   align-items: center;

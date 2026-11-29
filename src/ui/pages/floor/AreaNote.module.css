@@ -1,0 +1,17 @@
+/* 区域便签的样式。墨线、白纸、字体的类都在 FloorPlan.module.css（与天台图纸共用），这里只写便签自己的部分。 */
+
+/* 便签上的一句简介：楷体蓝笔（和天台图纸上的手写字同一个号），跟着 SVG 视窗一起缩放 */
+.blurb {
+  margin: 0;
+  font-family: var(--font-hand);
+  font-size: var(--fs-18);
+  line-height: 1.6;
+  color: var(--c-pen);
+}
+
+/* 手机端平面图缩小，便签隐藏（手机用地点登记表） */
+@media (max-width: 768px) {
+  .note {
+    display: none;
+  }
+}

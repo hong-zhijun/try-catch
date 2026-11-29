@@ -75,3 +75,9 @@
     width: calc(50% - var(--sp-5));
   }
 }
+
+/* 族群全部取消勾选时 */
+.empty {
+  margin: 0;
+  color: var(--c-ink-3);
+}

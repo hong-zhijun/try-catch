@@ -87,7 +87,7 @@ describe('evolutionChains', () => {
     expect(chains.map((chain) => chain[0])).toEqual(roots);
   });
 
-  it('34 只精灵每只恰好出现在一条链里', () => {
+  it('每只精灵恰好出现在一条链里', () => {
     const ids = chains.flat();
     expect(new Set(ids).size).toBe(creatures.length);
     expect(ids).toHaveLength(creatures.length);

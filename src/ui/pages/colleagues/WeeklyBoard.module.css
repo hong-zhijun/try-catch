@@ -67,6 +67,12 @@
 .name {
   overflow-wrap: anywhere;
 }
+/* 本周还没人上榜：一行手写的空状态，居中 */
+.table .empty {
+  text-align: center;
+  font-family: var(--font-hand);
+  color: var(--c-ink-3);
+}
 /* 自己那一行加粗 */
 .self td {
   font-weight: 900;

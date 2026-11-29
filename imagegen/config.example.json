@@ -1,0 +1,7 @@
+{
+  "base_url": "https://api.openai.com/v1",
+  "api_key": "sk-在这里填你的key",
+  "model": "gpt-image-1",
+  "edit_model": "",
+  "timeout_sec": 600
+}

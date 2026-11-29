@@ -1,9 +1,10 @@
-import { formatCountdown } from '../../../core/time';
 import { locations } from '../../../data/locations';
 import type { LocationId } from '../../../data/types';
 import { cx } from '../../cx';
-import type { RoomStatus } from '../room-status';
+import { roomSummary, type RoomStatus } from '../room-status';
 import styles from './FloorPlan.module.css';
+import { inset, type PenShape, type PlanBox, type PlanPoint } from './plan-geometry';
+import { PlanHit, PlanMarker, PlanPen, PlanStatus } from './plan-parts';
 
 export interface FloorPlanProps {
   rooms: Record<LocationId, RoomStatus>;
@@ -14,22 +15,13 @@ export interface FloorPlanProps {
   onRoomClick: (location: LocationId) => void;
 }
 
-interface Box {
-  x: number;
-  y: number;
-  width: number;
-  height: number;
-}
-
-interface Point {
-  x: number;
-  y: number;
-}
+/** 3F 研发部手绘平面图里的五个房间。 */
+type FloorLocation = 'meeting-room' | 'workspace' | 'pantry' | 'server-room' | 'rooftop';
 
 /* 以下坐标照搬 design/ui-sample.html 样张 1（SVG 视窗 1040 × 470）。 */
 
 /** 房间热区（样张的 .hit）。天台的热区在图纸内部，坐标是图纸自己的。 */
-const HIT: Record<LocationId, Box> = {
+const HIT: Record<FloorLocation, PlanBox> = {
   'meeting-room': { x: 20, y: 20, width: 270, height: 190 },
   workspace: { x: 290, y: 20, width: 470, height: 190 },
   pantry: { x: 20, y: 260, width: 300, height: 190 },
@@ -37,13 +29,8 @@ const HIT: Record<LocationId, Box> = {
   rooftop: { x: 790, y: 22, width: 230, height: 226 },
 };
 
-/** 房间内侧（向里缩进 2px），斜线和地板纹都盖在这里。 */
-function inset(box: Box): Box {
-  return { x: box.x + 2, y: box.y + 2, width: box.width - 4, height: box.height - 4 };
-}
-
 /** 状态文字的起点（样张 .st 的位置）。 */
-const STATUS_AT: Record<LocationId, Point> = {
+const STATUS_AT: Record<FloorLocation, PlanPoint> = {
   'meeting-room': { x: 36, y: 200 },
   workspace: { x: 336, y: 198 },
   pantry: { x: 36, y: 402 },
@@ -57,14 +44,7 @@ const STATUS_AT: Record<LocationId, Point> = {
  */
 const PEN_LOOP = 'M650 90c12-16 42-14 48 6c6 20-8 36-30 36c-22 0-34-14-30-30c2-6 6-10 12-12';
 const PEN_LOOP_SERVER = 'M514 384c10-14 34-12 40 4c6 16-4 32-24 32c-20 0-30-12-28-26';
-interface PenDef {
-  loop: string;
-  bang: Point;
-  transform?: string;
-  /** 缩小过的圈：线宽和「!」字号按缩放倍数补回来，视觉上与其他房间一致（见 CSS）。 */
-  size?: 's80' | 's75';
-}
-const PEN: Record<LocationId, PenDef> = {
+const PEN: Record<FloorLocation, PenShape> = {
   'meeting-room': { loop: PEN_LOOP, bang: { x: 661, y: 124 }, transform: 'translate(-610 -26)' },
   workspace: { loop: PEN_LOOP, bang: { x: 661, y: 124 } },
   // 茶水间：圆桌（中心 160,340）和冰箱（左边 x=274）之间的空地，圆心 (237, 350)
@@ -88,18 +68,6 @@ const PEN: Record<LocationId, PenDef> = {
 const MAIN_STATUS_PX = 20;
 const SHEET_STATUS_PX = 16;
 
-/** 房间状态的文字，供无障碍名称用（与画面上的文字含义一致）。 */
-function summary(status: RoomStatus): string {
-  switch (status.kind) {
-    case 'encounter':
-      return `有动静，还剩 ${status.minutesLeft} 分钟`;
-    case 'empty':
-      return `这会儿没人 · ${formatCountdown(status.refreshInMs)}`;
-    case 'waiting':
-      return `下次刷新 ${formatCountdown(status.refreshInMs)}`;
-  }
-}
-
 /**
  * 楼层平面图（SVG，样张 1）。房间状态由 rooms 参数驱动：
  * 有遭遇画红笔圈和「!」，等待刷新写倒计时，这会儿没人盖斜线。
@@ -107,7 +75,7 @@ function summary(status: RoomStatus): string {
  */
 export function FloorPlan({ rooms, date, slot, onRoomClick }: FloorPlanProps) {
   const label = (location: LocationId) =>
-    `${locations[location].name}：${summary(rooms[location])}`;
+    `${locations[location].name}：${roomSummary(rooms[location])}`;
   const open = (location: LocationId) => () => onRoomClick(location);
   const isEmpty = (location: LocationId) => rooms[location].kind === 'empty';
 
@@ -138,14 +106,14 @@ export function FloorPlan({ rooms, date, slot, onRoomClick }: FloorPlanProps) {
       </defs>
 
       {/* 房间热区放在最下层；其余图形都不接收鼠标，点击直接落到热区上 */}
-      <HitArea
+      <PlanHit
         box={HIT['meeting-room']}
         label={label('meeting-room')}
         onOpen={open('meeting-room')}
       />
-      <HitArea box={HIT.workspace} label={label('workspace')} onOpen={open('workspace')} />
-      <HitArea box={HIT.pantry} label={label('pantry')} onOpen={open('pantry')} />
-      <HitArea box={HIT['server-room']} label={label('server-room')} onOpen={open('server-room')} />
+      <PlanHit box={HIT.workspace} label={label('workspace')} onOpen={open('workspace')} />
+      <PlanHit box={HIT.pantry} label={label('pantry')} onOpen={open('pantry')} />
+      <PlanHit box={HIT['server-room']} label={label('server-room')} onOpen={open('server-room')} />
 
       {/* 底纹：机房是防静电地板；空着的房间盖一层斜线 */}
       <rect {...inset(HIT['server-room'])} fill="url(#tiles)" />
@@ -308,7 +276,7 @@ export function FloorPlan({ rooms, date, slot, onRoomClick }: FloorPlanProps) {
           <StatusText location="rooftop" status={rooms.rooftop} />
         </g>
         <RoomPen location="rooftop" status={rooms.rooftop} />
-        <HitArea box={HIT.rooftop} label={label('rooftop')} onOpen={open('rooftop')} />
+        <PlanHit box={HIT.rooftop} label={label('rooftop')} onOpen={open('rooftop')} />
       </g>
       <path className={styles.pclip} d="M898 10v28a6 6 0 0 0 12 0V14a4 4 0 0 0-8 0v22" />
 
@@ -351,102 +319,18 @@ export function FloorPlan({ rooms, date, slot, onRoomClick }: FloorPlanProps) {
   );
 }
 
-/** 房间热区。键盘也能用：Tab 聚焦后按 Enter 或空格。 */
-function HitArea({ box, label, onOpen }: { box: Box; label: string; onOpen: () => void }) {
-  return (
-    <rect
-      className={styles.hit}
-      x={box.x}
-      y={box.y}
-      width={box.width}
-      height={box.height}
-      role="button"
-      tabIndex={0}
-      aria-label={label}
-      onClick={onOpen}
-      onKeyDown={(e) => {
-        if (e.key === 'Enter' || e.key === ' ') {
-          e.preventDefault();
-          onOpen();
-        }
-      }}
-    />
-  );
-}
-
-/**
- * 有遭遇时的「有动静」荧光笔底。宽度跟着字号走：「有动静」三个字加一点余量。
- * 主楼层是 64（20px 字），天台图纸是 52（16px 字）。
- */
-function Marker({ location, status }: { location: LocationId; status: RoomStatus }) {
-  if (status.kind !== 'encounter') {
-    return null;
-  }
-  const at = STATUS_AT[location];
+/** 有遭遇时的「有动静」荧光笔底。天台图纸上的字号小一号。 */
+function Marker({ location, status }: { location: FloorLocation; status: RoomStatus }) {
   const fontPx = location === 'rooftop' ? SHEET_STATUS_PX : MAIN_STATUS_PX;
-  return (
-    <rect
-      className={styles.marker}
-      x={at.x - 3}
-      y={at.y - 13}
-      width={fontPx * 3 + 4}
-      height={13}
-      rx={3}
-    />
-  );
+  return <PlanMarker at={STATUS_AT[location]} fontPx={fontPx} status={status} />;
 }
 
-/**
- * 房间状态文字：有遭遇、等待刷新、这会儿没人三种写法。
- * 天台图纸上的写法更短（「有动静 · 还剩 N 分」），字号 16px，保证完整落在纸面内。
- */
-function StatusText({ location, status }: { location: LocationId; status: RoomStatus }) {
-  const at = STATUS_AT[location];
-  const onSheet = location === 'rooftop';
-  switch (status.kind) {
-    case 'encounter':
-      return onSheet ? (
-        <text x={at.x} y={at.y} className={cx(styles.hot, styles.sheetText)}>
-          有动静 · 还剩 <tspan className={styles.n}>{status.minutesLeft}</tspan> 分
-        </text>
-      ) : (
-        <text x={at.x} y={at.y} className={styles.hot}>
-          有动静，还剩 <tspan className={styles.n}>{status.minutesLeft}</tspan> 分钟
-        </text>
-      );
-    case 'empty':
-      return (
-        <text x={at.x} y={at.y} className={cx(styles.dim, onSheet && styles.sheetText)}>
-          这会儿没人 · <tspan className={styles.n}>{formatCountdown(status.refreshInMs)}</tspan>
-        </text>
-      );
-    case 'waiting':
-      return (
-        <text x={at.x} y={at.y} className={onSheet ? styles.sheetText : undefined}>
-          下次刷新 <tspan className={styles.n}>{formatCountdown(status.refreshInMs)}</tspan>
-        </text>
-      );
-  }
+/** 房间状态文字。天台图纸上的写法更短。 */
+function StatusText({ location, status }: { location: FloorLocation; status: RoomStatus }) {
+  return <PlanStatus at={STATUS_AT[location]} status={status} sheet={location === 'rooftop'} />;
 }
 
-/**
- * 有遭遇时的红笔圈。遭遇编号（key）变了就重新挂载，画圈动画会再播一次。
- */
-function RoomPen({ location, status }: { location: LocationId; status: RoomStatus }) {
-  if (status.kind !== 'encounter') {
-    return null;
-  }
-  const pen = PEN[location];
-  return (
-    <g
-      key={status.key}
-      className={cx(styles.redpen, pen.size && styles[pen.size])}
-      transform={pen.transform}
-    >
-      <path className={styles.draw} d={pen.loop} />
-      <text x={pen.bang.x} y={pen.bang.y}>
-        !
-      </text>
-    </g>
-  );
+/** 有遭遇时的红笔圈。 */
+function RoomPen({ location, status }: { location: FloorLocation; status: RoomStatus }) {
+  return <PlanPen pen={PEN[location]} status={status} />;
 }

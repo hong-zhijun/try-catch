@@ -19,6 +19,7 @@ import type {
   Status,
   StatusKind,
 } from '../data/types';
+import { captureZoneFactor } from './catch-block';
 import type { Traits } from './individual';
 import type { Rng } from './rng';
 import { calcStats, defaultLoadout, expGain, findSkill } from './stats';
@@ -118,7 +119,8 @@ export interface BattleState {
 export type PlayerAction =
   | { kind: 'skill'; skill: string }
   | { kind: 'switch'; to: number }
-  | { kind: 'capture'; hit: boolean } // 时机条的判定由界面做，这里只收结果
+  // 时机条的判定由界面做，这里只收结果。brokeFree：接住了但没按住（E23），只用于战斗日志的「挣脱了」。
+  | { kind: 'capture'; hit: boolean; brokeFree?: boolean }
   | { kind: 'flee' };
 
 /**
@@ -131,7 +133,7 @@ export type Trigger = 'battle-start' | 'enter' | 'before-move' | 'after-hit' | '
 /** 给界面播动画和写日志用的事件，按发生顺序排列。 */
 export type BattleEvent =
   | { type: 'switch'; side: 'player'; to: number }
-  | { type: 'capture'; hit: boolean; attemptsLeft: number }
+  | { type: 'capture'; hit: boolean; attemptsLeft: number; brokeFree?: boolean }
   | {
       type: 'move';
       side: 'player' | 'wild';
@@ -1340,7 +1342,11 @@ export function resolveTurn(
     case 'capture': {
       if (next.attemptsLeft <= 0) throw new Error('没有剩余的捕捉机会');
       const attemptsLeft = next.attemptsLeft - 1;
-      events.push({ type: 'capture', hit: action.hit, attemptsLeft });
+      events.push(
+        action.brokeFree === true
+          ? { type: 'capture', hit: action.hit, attemptsLeft, brokeFree: true }
+          : { type: 'capture', hit: action.hit, attemptsLeft },
+      );
       // 捕捉的这回合我方精灵没出招，借用检查和连续出招断开（B6b）
       next = withFighter(next, 'player', idle(next.player[next.active]));
       next = { ...next, attemptsLeft };
@@ -1398,10 +1404,13 @@ export function chooseNext(
   return { state: next, events: endEvent(next, events) };
 }
 
-/** 战斗中捕捉的判定区宽度（01 文档 3.2）：base × (2 − 野生剩余体力比例)，最大 1。 */
+/**
+ * 战斗中捕捉的判定区宽度（E24）：基础宽度 × 体力系数（野生方越残血越宽，见 captureZoneFactor），最大 1。
+ * 直接捕捉（不进战斗）不走这里，按满血算。
+ */
 export function captureZoneWidth(baseWidth: number, state: BattleState): number {
   const remaining = state.wild.hp / state.wild.stats.hp;
-  return Math.min(1, baseWidth * (2 - remaining));
+  return Math.min(1, baseWidth * captureZoneFactor(remaining));
 }
 
 /**

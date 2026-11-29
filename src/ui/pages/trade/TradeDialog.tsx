@@ -147,13 +147,23 @@ export function TradeDialog({ player, onClose }: TradeDialogProps) {
         </section>
       </div>
 
+      {/* 选一只填一只，没选的位置写「？」：看得出还差哪一步，不用另写说明 */}
       <p className={styles.confirm}>
-        {want !== undefined && give !== undefined
-          ? `用你的 ${versionOf(give.level, give.stage)} ${findCreature(give.creatureId).name} 换 ${player.name} 的 ${versionOf(want.level, want.stage)} ${findCreature(want.creatureId).name}`
-          : '先选好你想要的一只和你给出的一只'}
+        用你的 <PickLabel item={give} /> 换 {player.name} 的 <PickLabel item={want} />
       </p>
-      <p className={styles.hint}>他不用在线，24 小时内没回应会自动取消。</p>
     </Modal>
+  );
+}
+
+/** 确认行里的一只：「v0.5 警告虫」；还没选写「？」。 */
+function PickLabel({ item }: { item: PickItem | undefined }) {
+  if (item === undefined) {
+    return <span className={styles.blank}>？</span>;
+  }
+  return (
+    <b>
+      {versionOf(item.level, item.stage)} {findCreature(item.creatureId).name}
+    </b>
   );
 }
 
