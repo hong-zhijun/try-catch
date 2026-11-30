@@ -4,6 +4,7 @@
 
 - **推送 `main` 自动部署。** GitHub Actions 在 GitHub 的机器上跑测试、构建、打包，通过 SSH 传到服务器，再执行服务器上的部署脚本。
 - **服务器上不拉代码、不构建、不用 `npm install`。** 包里已经带好数据库驱动。
+- **只传有改动的文件。** 用 rsync 传到服务器上一直保留的 `upload/` 目录，断了能接着传，卡住会自动重试。第一次要传完整的包（约 22MB），以后每次只传改了的部分。
 - 一个 Node 进程同时提供页面和 `/api` 接口，只监听 `127.0.0.1:8790`，由宝塔的 nginx 对外提供 HTTPS。
 - 数据库是一个 SQLite 文件。
 
@@ -22,22 +23,17 @@
 
 ### 1. 服务器
 
-服务器上已经有修仙游戏用的 Node 22 和 pm2，不用再装。确认一下：
+Node 和 pm2 用修仙游戏那套：宝塔「Node.js 版本管理器」装的，在 `/www/server/nodejs/v版本号/bin` 下面。部署脚本会自己找到，不用设置。
+
+要装 rsync，再建目录：
 
 ```bash
-node -v    # v22.x
-pm2 -v
-```
-
-建目录：
-
-```bash
+apt install -y rsync
 mkdir -p /www/wwwroot/try-catch
 ```
 
-- 修仙游戏的目录里如果有 `deploy.env`（用来给 SSH 补 node / pm2 的路径），把它也复制一份过来：
-  `cp /www/wwwroot/xiuxian/deploy.env /www/wwwroot/try-catch/`。没有就跳过。
 - 配置文件 `/www/wwwroot/try-catch/.env` 第一次部署时自动生成，不用自己写。
+- 部署脚本找不到 node 或 pm2 时会报错，并提示你在 `/www/wwwroot/try-catch/deploy.env` 里补路径，写法同修仙游戏的 `deploy.env`。
 
 ### 2. 宝塔站点（反向代理 + HTTPS）
 
@@ -83,6 +79,7 @@ mkdir -p /www/wwwroot/try-catch
 
 - **更新**：推送 `main` 就行，部署进度在 GitHub 的 Actions 页面看。
 - **日志**：`pm2 logs try-catch`
+- **在服务器的命令行里用 node、pm2**：宝塔装的 Node 不在默认路径里，先执行一次 `export PATH="/www/server/nodejs/v24.21.0/bin:$PATH"`（版本号换成 `ls /www/server/nodejs/` 看到的那个）。
 - **重启**：`pm2 restart try-catch`
 
 ### 运维命令
@@ -155,6 +152,7 @@ BACKUP_DIR=data/backups
   deploy.env          （可选）给部署脚本补 PATH
   app/                当前版本（dist/ 页面、dist-server/ 服务端、node_modules/ 数据库驱动、deploy.sh）
   app.prev/           上一个版本
+  upload/             上传用的中转目录（每次部署只往这里传有改动的文件），不要删
   data/try-catch.db   数据库
   data/backups/       每天的自动备份
   backups/            每次部署前的备份

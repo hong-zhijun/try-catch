@@ -19,6 +19,22 @@ KEEP_BACKUPS=14
 # 非交互 SSH 的 PATH 可能不含 node / pm2 的目录；需要时在 <HOME>/deploy.env 里补 PATH。
 [ -f "$HOME_DIR/deploy.env" ] && . "$HOME_DIR/deploy.env"
 export PATH="$PATH:/usr/local/bin:/usr/bin"
+# 还找不到 pm2：用宝塔「Node.js 版本管理器」装的 Node（/www/server/nodejs/v*/bin，挑版本最新的）
+if ! command -v pm2 >/dev/null 2>&1; then
+  for dir in $(ls -d /www/server/nodejs/v*/bin 2>/dev/null | sort -V -r); do
+    if [ -x "$dir/pm2" ]; then
+      export PATH="$dir:$PATH"
+      break
+    fi
+  done
+fi
+for cmd in node pm2 curl; do
+  if ! command -v "$cmd" >/dev/null 2>&1; then
+    echo "!!! 找不到 $cmd：在 $HOME_DIR/deploy.env 里写 export PATH=\"它所在的目录:\$PATH\""
+    exit 1
+  fi
+done
+echo "==> node $(node -v)，pm2 $(pm2 -v)"
 
 cd "$HOME_DIR"
 

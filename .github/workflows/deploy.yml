@@ -17,8 +17,10 @@ concurrency:
 jobs:
   deploy-server:
     if: vars.DEPLOY_SERVER == 'true'
-    # 用较老的 Ubuntu 构建：数据库驱动 better-sqlite3 是原生模块，系统库不能比服务器（Debian 12）新
+    # 用较老的 Ubuntu 构建，和服务器（Debian 12）的系统库差得少一点
     runs-on: ubuntu-22.04
+    # 卡住时不要一直挂着（GitHub 默认 6 小时）
+    timeout-minutes: 45
     env:
       SERVER_HOST: ${{ secrets.SERVER_HOST }}
       SERVER_PORT: ${{ secrets.SERVER_PORT || '22' }}
@@ -39,16 +41,23 @@ jobs:
       # 类型检查 + 前端 dist/ + 服务端 dist-server/
       - run: npm run build
 
-      # 部署包：页面、服务端、部署脚本，加上运行时唯一要的 better-sqlite3（服务器上不用 npm install）
+      # 部署包：页面、服务端、部署脚本，加上运行时唯一要的 better-sqlite3（服务器上不用 npm install）。
+      # better-sqlite3 自带各平台的预编译文件（Node-API，不挑 Node 版本），只留 linux-x64 那个，源码和其他平台的都删掉。
       - name: 打包
         run: |
           mkdir release
           cp -r dist dist-server deploy/server/deploy.sh release/
-          VERSION="$(node -p "require('./package-lock.json').packages['node_modules/better-sqlite3'].version")"
-          printf '{\n  "name": "try-catch-release",\n  "private": true,\n  "type": "module",\n  "dependencies": { "better-sqlite3": "%s" }\n}\n' "$VERSION" > release/package.json
+          node -e '
+            const version = require("./package-lock.json").packages["node_modules/better-sqlite3"].version;
+            const pkg = { name: "try-catch-release", private: true, type: "module", dependencies: { "better-sqlite3": version } };
+            require("fs").writeFileSync("release/package.json", JSON.stringify(pkg, null, 2) + "\n");
+          '
           (cd release && npm install --omit=dev --no-audit --no-fund)
+          SQLITE=release/node_modules/better-sqlite3
+          rm -rf "$SQLITE/deps" "$SQLITE/src" "$SQLITE/binding.gyp" release/node_modules/node-addon-api
+          find "$SQLITE/prebuilds" -type f ! -name 'linux-x64.node' -delete
           (cd release && node -e 'new (require("better-sqlite3"))(":memory:").close()')
-          du -sh release
+          du -sh release release/node_modules
 
       - name: 配置 SSH
         run: |
@@ -57,8 +66,22 @@ jobs:
           chmod 600 ~/.ssh/id_deploy
           ssh-keyscan -p "$SERVER_PORT" "$SERVER_HOST" >> ~/.ssh/known_hosts 2>/dev/null
 
-      - name: 上传并部署
+      # 用 rsync 传到服务器上的 upload/（一直保留着）：只传和上次不一样的文件，断了能接着传。
+      # 跨境线路容易断流：SSH 每 15 秒探一次，1 分钟没反应就断开重试，最多 8 次。
+      - name: 上传
         run: |
-          SSH="ssh -i $HOME/.ssh/id_deploy -p $SERVER_PORT $SERVER_USER@$SERVER_HOST"
-          tar czf - -C release . | $SSH "set -e; rm -rf '$APP_HOME/incoming'; mkdir -p '$APP_HOME/incoming'; tar xzf - -C '$APP_HOME/incoming'"
-          $SSH "bash '$APP_HOME/incoming/deploy.sh'"
+          SSH_OPTS="-i $HOME/.ssh/id_deploy -p $SERVER_PORT -o BatchMode=yes -o ServerAliveInterval=15 -o ServerAliveCountMax=4"
+          ssh $SSH_OPTS "$SERVER_USER@$SERVER_HOST" "mkdir -p '$APP_HOME/upload'"
+          for i in 1 2 3 4 5 6 7 8; do
+            if rsync -rlcz --delete --partial --timeout=120 --stats -e "ssh $SSH_OPTS" release/ "$SERVER_USER@$SERVER_HOST:$APP_HOME/upload/"; then
+              exit 0
+            fi
+            echo "上传中断，5 秒后第 $i 次重试"
+            sleep 5
+          done
+          exit 1
+
+      - name: 部署
+        run: |
+          SSH_OPTS="-i $HOME/.ssh/id_deploy -p $SERVER_PORT -o BatchMode=yes -o ServerAliveInterval=15 -o ServerAliveCountMax=4"
+          ssh $SSH_OPTS "$SERVER_USER@$SERVER_HOST" "set -e; rm -rf '$APP_HOME/incoming'; cp -a '$APP_HOME/upload' '$APP_HOME/incoming'; bash '$APP_HOME/incoming/deploy.sh'"
