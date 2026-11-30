@@ -117,7 +117,7 @@ export function registerSaveRoutes(router: Router, deps: SaveDeps): void {
     const user = requireUser(req, db, now);
     expireTrades(db, now);
     expireCoops(db, now);
-    // 别人发的、还在有效期内的最新一条喇叭花（P3）：没有就不带这个字段
+    // 别人发的、还在有效期内的最新一条喇叭花（J3）：没有就不带这个字段
     const latestHorn = latestHornId(db, user.id, now);
     const body: SyncResponse = {
       rev: readSaveRow(db, user.id)?.rev ?? 0,

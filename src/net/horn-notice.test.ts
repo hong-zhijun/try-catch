@@ -33,7 +33,7 @@ afterEach(() => {
   vi.restoreAllMocks();
 });
 
-describe('水位（P3）', () => {
+describe('水位（J3）', () => {
   it('这台设备上还没有水位（第一次登录）返回 null；写了以后按账号读回来', () => {
     const storage = memoryStorage();
     expect(readHornWatermark(storage, 1)).toBeNull();
@@ -69,7 +69,7 @@ describe('水位（P3）', () => {
   });
 });
 
-describe('newHornsOf（P3）', () => {
+describe('newHornsOf（J3）', () => {
   it('只要水位以后的、别人发的，按编号从小到大', () => {
     const items = [hornOf(3, 2), hornOf(1, 2), hornOf(2, 1), hornOf(4, 3)];
     expect(newHornsOf(items, 1, 1).map((item) => item.id)).toEqual([3, 4]);
@@ -77,7 +77,7 @@ describe('newHornsOf（P3）', () => {
   });
 });
 
-describe('hornNoticeOf（P3）', () => {
+describe('hornNoticeOf（J3）', () => {
   it('Toast：📢 {用户名} 在消息队列遇到了广播喇叭花，info 类型', () => {
     expect(hornNoticeOf(hornOf(1, 2, '乙'))).toEqual({
       type: 'info',
@@ -86,7 +86,7 @@ describe('hornNoticeOf（P3）', () => {
   });
 });
 
-describe('createHornSender（P3）', () => {
+describe('createHornSender（J3）', () => {
   it('没登录（离线玩）不发；登录后把刷出的游戏时间发给服务器', () => {
     const sendHorn = vi.fn<ApiClient['sendHorn']>(async () => ({ recorded: true }));
     let loggedIn = false;

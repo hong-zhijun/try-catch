@@ -1591,7 +1591,7 @@ describe('第二批特殊捕捉的存档行为（11 文档 2.2）', () => {
   });
 });
 
-describe('广播喇叭花（P3，11 文档 2.3）', () => {
+describe('广播喇叭花（J3，11 文档 2.3）', () => {
   const WINDOW = specialConfig.horn.windowMs;
 
   /** 带上刷出通知的游戏状态：onHornSpawn 记下每次通知的游戏时间。 */

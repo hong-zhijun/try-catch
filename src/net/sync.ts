@@ -622,7 +622,7 @@ export function createSyncEngine(deps: SyncEngineDeps): SyncEngine {
   };
 
   /**
-   * 广播喇叭花（P3，11 文档 2.3）：轮询发现别人发的最新喇叭花编号比水位大，就取编号比水位大的（服务器只给别人的、有效期内的），
+   * 广播喇叭花（J3，11 文档 2.3）：轮询发现别人发的最新喇叭花编号比水位大，就取编号比水位大的（服务器只给别人的、有效期内的），
    * 按编号从小到大逐条：弹 Toast（老板键模式下不弹），再在自己的消息队列里引来一只（store 的 receiveHorn 决定能不能生成）。
    * 水位记在本机（tc.horn，按账号），处理过的不再处理，刷新页面也一样。这个账号在这台设备上第一次轮询时，
    * 水位直接设成当前最新，不补历史。
@@ -732,7 +732,7 @@ export function createSyncEngine(deps: SyncEngineDeps): SyncEngine {
     await syncSocial(my, info, user);
     if (my !== run) return;
 
-    // 广播喇叭花（P3）：别人发的，在自己的消息队列里引来一只
+    // 广播喇叭花（J3）：别人发的，在自己的消息队列里引来一只
     await syncHorns(my, info, user);
     if (my !== run) return;
 

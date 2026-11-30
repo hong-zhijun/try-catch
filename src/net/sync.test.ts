@@ -970,7 +970,7 @@ function hornWatermarkOf(storage: KeyValueStorage): unknown {
   return raw === null ? null : JSON.parse(raw);
 }
 
-describe('广播喇叭花（P3，11 文档 2.3）', () => {
+describe('广播喇叭花（J3，11 文档 2.3）', () => {
   it('登录后第一次轮询：水位设成当前最新，不补历史（不取列表、不弹、不引来）', async () => {
     const h = syncedHarness();
     h.game.getState().debug.markAllCaught();

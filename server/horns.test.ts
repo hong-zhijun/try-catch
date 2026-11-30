@@ -75,7 +75,7 @@ function errorCodeOf(res: ApiResponse): string | undefined {
   return body.error?.code;
 }
 
-describe('广播喇叭花：发送（P3，11 文档 2.3）', () => {
+describe('广播喇叭花：发送（J3，11 文档 2.3）', () => {
   it('发一条：201、记下了；别人的列表里能看到（带用户名、地点来自精灵配置），自己的列表里看不到', async () => {
     const { app } = setup();
     const a = await account(app, '甲');
@@ -147,7 +147,7 @@ describe('广播喇叭花：发送（P3，11 文档 2.3）', () => {
   });
 });
 
-describe('广播喇叭花：列表和同步（P3）', () => {
+describe('广播喇叭花：列表和同步（J3）', () => {
   it('after 过滤：只要编号比它大的，从小到大；after 不是整数时 400', async () => {
     const { app } = setup();
     const a = await account(app, '甲');

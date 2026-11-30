@@ -1,5 +1,5 @@
 /**
- * 广播喇叭花（P3，11 文档 2.3）：某人的存档里自然刷出一只喇叭花时告诉服务器（POST /api/horns）；
+ * 广播喇叭花（J3，11 文档 2.3）：某人的存档里自然刷出一只喇叭花时告诉服务器（POST /api/horns）；
  * 别人轮询时从 GET /api/sync 的 latestHorn 知道有新的，再来取（GET /api/horns?after=）。
  * 服务器只记「谁、什么时候、在哪」，不改任何人的存档（S16）。有效期的规则在 src/core/horn.ts。
  */
@@ -68,7 +68,7 @@ export function registerHornRoutes(router: Router, deps: HornDeps): void {
   });
 }
 
-/** 别人发的、还在有效期内的最新一条喇叭花的编号（GET /api/sync 的 latestHorn，P3）；没有为 0。 */
+/** 别人发的、还在有效期内的最新一条喇叭花的编号（GET /api/sync 的 latestHorn，J3）；没有为 0。 */
 export function latestHornId(db: Database.Database, userId: number, now: number): number {
   const { from, to } = freshRange(now);
   const row = db
@@ -79,7 +79,7 @@ export function latestHornId(db: Database.Database, userId: number, now: number)
   return row?.id ?? 0;
 }
 
-/** 别人发的、有效期内、编号比 after 大的喇叭花，编号从小到大（P3）。 */
+/** 别人发的、有效期内、编号比 after 大的喇叭花，编号从小到大（J3）。 */
 function hornsAfter(db: Database.Database, userId: number, after: number, now: number): HornItem[] {
   const { from, to } = freshRange(now);
   return db
@@ -100,7 +100,7 @@ function freshRange(now: number): { from: number; to: number } {
 }
 
 /**
- * 喇叭花出没的地点：取 special === 'horn' 那只精灵的第一个出没地点，不写死（P3）。
+ * 喇叭花出没的地点：取 special === 'horn' 那只精灵的第一个出没地点，不写死（J3）。
  * 配置里找不到就抛错（500），说明配置坏了。
  */
 function hornLocation(): LocationId {

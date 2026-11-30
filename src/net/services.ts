@@ -39,7 +39,7 @@ const coopNotice = createCoopNotice({
   notify: (notice) => toast(notice),
 });
 
-/** 自然刷出的广播喇叭花告诉服务器（P3，11 文档 2.3）：没登录（离线玩）就不发。 */
+/** 自然刷出的广播喇叭花告诉服务器（J3，11 文档 2.3）：没登录（离线玩）就不发。 */
 const hornSender = createHornSender({
   api: apiClient,
   isLoggedIn: () => sessionStore.getState().user !== null,

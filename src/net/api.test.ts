@@ -443,7 +443,7 @@ describe('createApiClient：C5 的排行、广播、首抓接口', () => {
   });
 });
 
-describe('createApiClient：P3 的广播喇叭花接口', () => {
+describe('createApiClient：J3 的广播喇叭花接口', () => {
   it('sendHorn() 把 at 放进请求体，返回 recorded；horns(after) 带 after 查询参数并解析列表', async () => {
     const fetch = vi.fn<FetchLike>(async (_url, init) => {
       if (init?.method === 'POST') {

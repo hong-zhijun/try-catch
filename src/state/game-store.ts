@@ -204,7 +204,7 @@ export interface GameState {
    */
   applyDeliveries(list: Delivery[]): DeliveryOutcome[];
   /**
-   * 别人的广播把一只广播喇叭花引到这里（P3，11 文档 2.3）：地点已开放、当前没有遭遇、at 在有效期内，就生成一只
+   * 别人的广播把一只广播喇叭花引到这里（J3，11 文档 2.3）：地点已开放、当前没有遭遇、at 在有效期内，就生成一只
    * （新个体，机会满，fromHorn，不会再往外广播）并写日志「horn: {fromName} 的广播把广播喇叭花引来了 @地点」；否则什么也不做。
    * 返回是否生成了。网络层（sync.ts）轮询时调用。
    */
@@ -272,12 +272,12 @@ export interface GameStoreDeps {
   onSaveError?: () => void;
   /**
    * 一只广播喇叭花被刷出来了（自然刷出或调试强制刷出，别人的广播引来的不算），参数是刷出的游戏时间。
-   * 存档写完以后调用；网络层据此告诉服务器（P3，11 文档 2.3）。
+   * 存档写完以后调用；网络层据此告诉服务器（J3，11 文档 2.3）。
    */
   onHornSpawn?: (at: number) => void;
 }
 
-/** 这只遭遇要不要往外广播（P3）：是广播喇叭花，并且不是别人的广播引来的。 */
+/** 这只遭遇要不要往外广播（J3）：是广播喇叭花，并且不是别人的广播引来的。 */
 function isBroadcastableHorn(encounter: Encounter | null): boolean {
   return (
     encounter !== null &&
@@ -375,7 +375,7 @@ export function createGameStore(deps: GameStoreDeps): StoreApi<GameState> {
       }
 
       commit({ world }, now, eventsToLog(result.events));
-      // 自然刷出的广播喇叭花告诉网络层（存档写完以后，P3）
+      // 自然刷出的广播喇叭花告诉网络层（存档写完以后，J3）
       for (const event of result.events) {
         const encounter = world.locations[event.location].encounter;
         if (event.type === 'spawn' && isBroadcastableHorn(encounter)) {
