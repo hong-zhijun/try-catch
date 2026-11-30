@@ -1,6 +1,5 @@
 import { versionOf } from '../../core/individual';
-import { displayInfo, isHidden } from '../../core/specials';
-import { findCreature } from '../../core/spawn';
+import { displayInfo, isHidden, shownCreatureOf } from '../../core/specials';
 import type { Encounter } from '../../core/world';
 import type { FamilyId, StageId } from '../../data/types';
 import { cx } from '../cx';
@@ -38,7 +37,8 @@ export function Badge({
   stage,
   className,
 }: BadgeProps) {
-  const creature = findCreature(encounter.creatureId);
+  // 编号、族群、稀有度按画面上显示的精灵（脏读狐抓到之前是伪装的那只）
+  const creature = shownCreatureOf(encounter);
   const info = displayInfo(encounter, caughtIds);
   const name = isHidden(encounter) ? '？？？' : info.name;
 

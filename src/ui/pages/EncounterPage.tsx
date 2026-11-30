@@ -13,7 +13,7 @@ import {
   type Fighter,
   type PlayerAction,
 } from '../../core/battle';
-import { type AttemptOutcome, type Zone } from '../../core/capture';
+import { type Zone } from '../../core/capture';
 import {
   captureZoneFactor,
   defaultBlock,
@@ -27,11 +27,15 @@ import {
   captureParams,
   displayInfo,
   isCommented,
+  isDisguised,
   isHidden,
   isPopupPending,
   leaveLabelOf,
   missCost,
   rollAimZone,
+  shownCreatureOf,
+  spriteCaptureParams,
+  withoutDisguise,
   zoneHitOf,
   type CaptureParams,
   type MissNote,
@@ -60,7 +64,7 @@ import {
 } from '../../game/scenes/EncounterScene';
 import { apiClient } from '../../net/services';
 import { ApiError } from '../../net/api';
-import { gameStore, rng, useGame } from '../../state/game-store';
+import { gameStore, rng, useGame, type AttemptResult } from '../../state/game-store';
 import { sessionStore, useSession } from '../../state/session-store';
 import { teamMembers } from '../../state/team';
 import { Badge } from '../components/Badge';
@@ -89,11 +93,13 @@ function nameOfMember(state: BattleState, uid: string): string {
   return fighter === undefined ? '' : findCreature(fighter.creatureId).name;
 }
 
-/** 画布里精灵的数据：按遭遇当前的精灵、闪光和显示缩放（竞态双子只剩一只时缩小）算。 */
+/**
+ * 画布里精灵的数据：按遭遇当前显示的精灵（脏读狐抓到之前是伪装的那只）、闪光和显示缩放（竞态双子只剩一只时缩小）算。
+ */
 function sceneDataOf(location: LocationId, target: Encounter): EncounterSceneData {
   const state = gameStore.getState();
   return {
-    creatureId: target.creatureId,
+    creatureId: shownCreatureOf(target).id,
     location,
     shiny: target.shiny,
     displayScale: captureParams(target, state.now).displayScale,
@@ -192,6 +198,7 @@ export function EncounterPage({ location }: EncounterPageProps) {
   const battleWildSwitch = useGame((s) => s.battleWildSwitch);
   const release = useGame((s) => s.release);
   const markSeen = useGame((s) => s.markSeen);
+  const revealDisguise = useGame((s) => s.revealDisguise);
   const beginBattle = useGame((s) => s.beginBattle);
   const finishBattle = useGame((s) => s.finishBattle);
   const cancelBattle = useGame((s) => s.cancelBattle);
@@ -236,7 +243,7 @@ export function EncounterPage({ location }: EncounterPageProps) {
   const shownRarity: RarityId | null =
     encounter === null || displayInfo(encounter, caughtIds).unknown
       ? null
-      : findCreature(encounter.creatureId).rarity;
+      : shownCreatureOf(encounter).rarity;
   /** 每个捕获块现在有几个：不限量的为 Infinity。 */
   const countOf = (id: CatchBlockId): number =>
     findCatchBlock(id).unlimited ? Infinity : supplies.blocks[id];
@@ -280,6 +287,8 @@ export function EncounterPage({ location }: EncounterPageProps) {
 
   /** 当前遭遇的捕捉参数。now 每次都从 store 取，滴答姆留在页面上也会跟着长。 */
   const liveParams = encounter === null ? null : captureParams(encounter, now);
+  /** 精灵阶段的参数（不含闹钟鸡整点加宽）：阶段变了才重新生成判定区，整点那一分钟不算，免得打断点时被重置。 */
+  const spriteParams = encounter === null ? null : spriteCaptureParams(encounter, now);
   const liveInfo = encounter === null ? null : displayInfo(encounter, caughtIds);
   const liveHidden = encounter === null ? false : isHidden(encounter);
   /** 注释幽灵还没取消注释：画面发灰半透明（场景），按钮换成「取消注释」。 */
@@ -288,9 +297,9 @@ export function EncounterPage({ location }: EncounterPageProps) {
   const liveUnknown = liveInfo?.unknown ?? false;
   /** 阶段 / 变身会改变这组参数，变了就重新生成一轮判定区。 */
   const stageKey =
-    encounter === null || liveParams === null
+    encounter === null || spriteParams === null
       ? null
-      : `${encounter.creatureId}|${liveParams.zoneWidth}|${liveParams.displayScale}`;
+      : `${encounter.creatureId}|${spriteParams.zoneWidth}|${spriteParams.displayScale}`;
   const stageKeyRef = useRef<string | null>(null);
 
   const sceneRef = useRef<EncounterScene | null>(null);
@@ -337,12 +346,16 @@ export function EncounterPage({ location }: EncounterPageProps) {
     navigate('/floor');
   }, [liveEncounter, toast]);
 
-  // 精灵真正显示出来（名字不是未知、也没有隐身）时，记入图鉴「遇到」
+  // 精灵真正显示出来（名字不是未知、没有隐身、不是伪装）时，记入图鉴「遇到」；伪装期间不记任何一只（脏读狐）
   useEffect(() => {
     if (liveEncounter === null) {
       return;
     }
-    if (displayInfo(liveEncounter, caughtIds).unknown || isHidden(liveEncounter)) {
+    if (
+      displayInfo(liveEncounter, caughtIds).unknown ||
+      isHidden(liveEncounter) ||
+      isDisguised(liveEncounter)
+    ) {
       return;
     }
     markSeen(liveEncounter.creatureId);
@@ -445,7 +458,7 @@ export function EncounterPage({ location }: EncounterPageProps) {
       return;
     }
     scene.applyEncounter({
-      creatureId: encounter.creatureId,
+      creatureId: shownCreatureOf(encounter).id,
       location,
       shiny: encounter.shiny,
       displayScale: liveDisplayScale,
@@ -464,9 +477,9 @@ export function EncounterPage({ location }: EncounterPageProps) {
     mode,
   ]);
 
-  /** 演出结束后的收尾：成功、失败、逃跑。 */
+  /** 演出结束后的收尾：成功、失败、逃跑、迷路羊搬走。 */
   const playOutcome = useCallback(
-    async (outcome: AttemptOutcome, attempted: Encounter, note: StrikeNote) => {
+    async (outcome: AttemptResult, attempted: Encounter, note: StrikeNote) => {
       const info = displayInfo(attempted, caughtIds);
       const name = info.name;
       const scene = sceneRef.current;
@@ -478,10 +491,20 @@ export function EncounterPage({ location }: EncounterPageProps) {
         }
       }
 
+      if (typeof outcome !== 'string') {
+        // 迷路羊（067）没打中，跑到别的地点去了（这里已经没有遭遇）：Toast 后回楼层
+        toast({ type: 'info', title: `${name} 跑到${locations[outcome.moved].name}去了` });
+        if (!aliveRef.current) {
+          return;
+        }
+        navigate('/floor');
+        return;
+      }
+
       if (outcome === 'caught') {
         toast({ type: 'success', title: `caught: ${name}` });
-        if (info.unknown) {
-          // 空指针抓到之后才揭晓真名，再补一条成功提示
+        if (info.unknown || info.disguisedAs !== undefined) {
+          // 空指针、脏读狐抓到之后才揭晓真名，再补一条成功提示
           toast({
             type: 'success',
             title: `原来是 ${findCreature(attempted.creatureId).name}`,
@@ -493,6 +516,7 @@ export function EncounterPage({ location }: EncounterPageProps) {
         const remaining = gameStore.getState().save.world.locations[attempted.location].encounter;
         if (remaining !== null) {
           // 竞态双子（B8，D41）：先抓到的这只。另一只留下，立绘换成它，遭遇弹窗里提示一句，重新开始瞄准。
+          // 标签页仓鼠（058）：抓到后原地再冒出一只，同样换立绘接着抓，提示一句「旁边又冒出来一只」。
           if (scene) {
             try {
               await scene.switchWild(sceneDataOf(attempted.location, remaining));
@@ -503,12 +527,13 @@ export function EncounterPage({ location }: EncounterPageProps) {
           if (!aliveRef.current) {
             return;
           }
+          const stillHere =
+            findCreature(attempted.creatureId).special === 'tab-litter'
+              ? '旁边又冒出来一只'
+              : `另一只还在，看起来${scheduleLabels[remaining.traits.schedule]}`;
           setResults([
             { tone: 'ok', keyword: 'caught:', text: ` ${name}` },
-            {
-              tone: 'plain',
-              text: `另一只还在，看起来${scheduleLabels[remaining.traits.schedule]}`,
-            },
+            { tone: 'plain', text: stillHere },
           ]);
           resolvingRef.current = false;
           setEncounter(remaining);
@@ -611,12 +636,18 @@ export function EncounterPage({ location }: EncounterPageProps) {
     if (encounter === null || busyRef.current || phaseRef.current !== 'ready') {
       return;
     }
+    // 判定区在开始打断点时定（闹钟鸡整点那一分钟的加宽也在这时候算，打的过程中不变）：
+    // 战斗按野生方当前体力算，直接捕捉按满血算（directAim）
+    const params = captureParams(encounter, gameStore.getState().now);
     const current = battleRef.current;
-    if (current !== null) {
-      const params = captureParams(encounter, gameStore.getState().now);
-      const zone = rollAimZone(encounter, captureZoneWidth(params.zoneWidth, current), rng);
-      setAim({ params, zone });
-    }
+    setAim(
+      current === null
+        ? directAim(encounter, params)
+        : {
+            params,
+            zone: rollAimZone(encounter, captureZoneWidth(params.zoneWidth, current), rng),
+          },
+    );
     setMark(null);
     setPhase('aiming');
   };
@@ -773,7 +804,7 @@ export function EncounterPage({ location }: EncounterPageProps) {
   /** 「离开」按钮的文字：Vim 隐士是 :q!。 */
   const leaveText = leaveLabelOf(encounter);
   const sceneData = {
-    creatureId: encounter.creatureId,
+    creatureId: shownCreatureOf(encounter).id,
     location,
     shiny: encounter.shiny,
     displayScale: params.displayScale,
@@ -789,8 +820,12 @@ export function EncounterPage({ location }: EncounterPageProps) {
   /** 界面上在场的我方精灵：换人事件播出时就换，不等回合结束。 */
   const activeFighter = view === null ? null : view.state.player[view.hp.active];
 
-  /** 野生方的显示名和是否未知，与遭遇页其他地方一致（空指针没抓到时显示 null）。 */
-  const wildOf = (creatureId: string) => displayInfo({ ...encounter, creatureId }, caughtIds);
+  /**
+   * 战斗里野生方的显示名和是否未知，与遭遇页其他地方一致（空指针没抓到时显示 null）。
+   * 战斗里的野生方永远是真身（开战时已经揭晓脏读狐），所以这里去掉伪装。
+   */
+  const wildOf = (creatureId: string) =>
+    displayInfo({ ...withoutDisguise(encounter), creatureId }, caughtIds);
 
   /** 我方个体的发布阶段（B5）：从收藏里查；找不到（野生方）按 alpha。 */
   const stageOf = (uid: string | null): StageId =>
@@ -866,11 +901,17 @@ export function EncounterPage({ location }: EncounterPageProps) {
     if (team.length === 0) {
       return;
     }
+    // 脏读狐（084）：开战时揭晓，之后按真身显示（战斗日志第一行写「原来是 …」，画面换成真身立绘）
+    const unmasked = isDisguised(encounter);
+    if (unmasked) {
+      revealDisguise(location);
+    }
+    const latest = gameStore.getState().save.world.locations[location].encounter ?? encounter;
     // 竞态双子（B8）：两只都在（left 为 2）时，另一只进替补席
     const started = startBattle(
       team,
-      battleWildSpecs(encounter, wildOf(encounter.creatureId).name, rng),
-      encounter.attemptsLeft,
+      battleWildSpecs(latest, wildOf(latest.creatureId).name, rng),
+      latest.attemptsLeft,
       gameStore.getState().now,
       rng,
     );
@@ -879,11 +920,17 @@ export function EncounterPage({ location }: EncounterPageProps) {
     beginBattle(location);
     updateBattle(started);
     setHpView(hpViewOf(started));
-    setBattleLog([`派出了 ${findCreature(team[0].creatureId).name}`]);
+    setBattleLog([
+      ...(unmasked ? [`原来是 ${findCreature(latest.creatureId).name}`] : []),
+      `派出了 ${findCreature(team[0].creatureId).name}`,
+    ]);
     setMode('battle');
     busyStart();
     const lead = team[0];
     void (async () => {
+      if (unmasked) {
+        await perform((scene) => scene.switchWild(sceneDataOf(location, latest)));
+      }
       await perform((scene) => scene.enterBattle(playerOf(lead.uid, lead.creatureId)));
       if (aliveRef.current) {
         await playEvents(started, state, events);
@@ -1177,7 +1224,7 @@ export function EncounterPage({ location }: EncounterPageProps) {
     <BreakpointBar
       ref={barRef}
       zone={aim.zone}
-      family={creature.family}
+      family={shownCreatureOf(encounter).family}
       oneWayMs={aim.params.oneWayMs}
       running={phase === 'aiming'}
       onStop={view === null ? stop : stopInBattle}

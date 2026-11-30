@@ -4,6 +4,7 @@ import { spawnConfig } from '../data/spawn-config';
 import { specialConfig } from '../data/special-config';
 import type { LocationId } from '../data/types';
 import { createRng } from './rng';
+import { findCreature } from './spawn';
 import {
   createEncounter,
   createWorld,
@@ -11,6 +12,9 @@ import {
   forceSpawn,
   LOCATION_IDS,
   locationOfEncounter,
+  lostSheepTarget,
+  moveEncounter,
+  nextLitter,
   parseWorld,
   sanitizeWorld,
   tick,
@@ -483,5 +487,209 @@ describe('第二批特殊捕捉的遭遇字段（11 文档 2.2）', () => {
     const restoredLegacy = parseWorld(legacy);
     expect(restoredLegacy).not.toBeNull();
     expect(restoredLegacy?.locations.database.encounter?.rolledBack).toBeUndefined();
+  });
+});
+
+/** 指定地点放一只遭遇（不经过 tick），其余地点保持新世界的样子。 */
+function withEncounter(location: LocationId, creatureId: string, now: number): WorldState {
+  const world = createWorld(now);
+  world.locations[location] = {
+    encounter: createEncounter(creatureId, location, now, createRng(7)),
+    nextRefreshAt: now,
+    empty: false,
+  };
+  return world;
+}
+
+describe('第二批特殊捕捉的世界规则（11 文档 2.2）', () => {
+  const PORT = 'container-port';
+
+  it('僵尸进程蟹机会用完逃跑：记下待回来的那只，3 分钟后在同一地点刷出（同一编号、新个体、记为第 1 次回来）', () => {
+    const start = withEncounter(PORT, '077', WED_0930);
+    expect(start.locations[PORT].encounter?.returns).toBe(0);
+    const escaped = endEncounter(start, PORT, WED_0930, 'escaped');
+    expect(escaped.events).toEqual([
+      { at: WED_0930, type: 'escaped', location: PORT, creatureId: '077' },
+    ]);
+    expect(escaped.world.locations[PORT]).toEqual({
+      encounter: null,
+      nextRefreshAt: WED_0930 + 3 * MIN,
+      empty: false,
+      respawn: { creatureId: '077', returns: 0 },
+    });
+
+    const early = tick(escaped.world, WED_0930 + 3 * MIN - 1, createRng(5));
+    expect(early.world.locations[PORT].encounter).toBeNull();
+
+    const back = tick(escaped.world, WED_0930 + 3 * MIN, createRng(5));
+    const returned = encounterOf(back.world, PORT);
+    expect(returned.creatureId).toBe('077');
+    expect(returned.returns).toBe(1);
+    expect(returned.attemptsLeft).toBe(spawnConfig.attempts);
+    expect(returned.createdAt).toBe(WED_0930 + 3 * MIN);
+    expect(back.world.locations[PORT].respawn).toBeUndefined();
+    expect(back.events).toContainEqual({
+      at: WED_0930 + 3 * MIN,
+      type: 'return',
+      location: PORT,
+      creatureId: '077',
+    });
+  });
+
+  it('僵尸进程蟹回来两次后第 3 次逃跑就真走了：不再记回来，倒计时是普通的 10 分钟', () => {
+    let world = withEncounter(PORT, '077', WED_0930);
+    world = endEncounter(world, PORT, WED_0930, 'escaped').world;
+    world = tick(world, WED_0930 + 3 * MIN, createRng(5)).world;
+
+    const second = WED_0930 + 10 * MIN;
+    world = endEncounter(world, PORT, second, 'escaped').world;
+    expect(world.locations[PORT].respawn).toEqual({ creatureId: '077', returns: 1 });
+    world = tick(world, second + 3 * MIN, createRng(5)).world;
+    expect(encounterOf(world, PORT).returns).toBe(2);
+
+    const third = second + 10 * MIN;
+    world = endEncounter(world, PORT, third, 'escaped').world;
+    expect(world.locations[PORT].respawn).toBeUndefined();
+    expect(world.locations[PORT].nextRefreshAt).toBe(third + REFRESH);
+  });
+
+  it('僵尸进程蟹被放走、离开、打倒、抓到、清空都不回来；其他精灵逃跑也不回来', () => {
+    for (const reason of ['released', 'left', 'defeated', 'caught', 'cleared'] as const) {
+      const world = endEncounter(withEncounter(PORT, '077', WED_0930), PORT, WED_0930, reason);
+      expect(world.world.locations[PORT].respawn, reason).toBeUndefined();
+    }
+    const plain = endEncounter(
+      withEncounter('workspace', '001', WED_0930),
+      'workspace',
+      WED_0930,
+      'escaped',
+    );
+    expect(plain.world.locations.workspace.respawn).toBeUndefined();
+  });
+
+  it('僵尸的回来记录读档保留，结构不对判为坏档；老存档没有这个字段也能读回来；sanitizeWorld 不丢它', () => {
+    const escaped = endEncounter(withEncounter(PORT, '077', WED_0930), PORT, WED_0930, 'escaped');
+    const json = JSON.parse(JSON.stringify(escaped.world));
+    expect(parseWorld(json)?.locations[PORT].respawn).toEqual({ creatureId: '077', returns: 0 });
+    expect(sanitizeWorld(escaped.world, WED_0930).locations[PORT].respawn).toEqual({
+      creatureId: '077',
+      returns: 0,
+    });
+
+    const badReturns = JSON.parse(JSON.stringify(escaped.world));
+    badReturns.locations[PORT].respawn.returns = -1;
+    expect(parseWorld(badReturns)).toBeNull();
+
+    const legacy = JSON.parse(JSON.stringify(escaped.world));
+    delete legacy.locations[PORT].respawn;
+    expect(parseWorld(legacy)?.locations[PORT].respawn).toBeUndefined();
+  });
+
+  it('回来次数、一窝序号、伪装的字段：类型对就保留，类型不对整份世界判为坏档', () => {
+    const world = withEncounter('tab-sea', '058', WED_0930);
+    const json = JSON.parse(JSON.stringify(world));
+    expect(parseWorld(json)?.locations['tab-sea'].encounter?.litter).toBe(1);
+
+    for (const [field, value] of [
+      ['returns', 'one'],
+      ['litter', null],
+      ['disguise', 84],
+    ] as const) {
+      const bad = JSON.parse(JSON.stringify(world));
+      bad.locations['tab-sea'].encounter[field] = value;
+      expect(parseWorld(bad), field).toBeNull();
+    }
+  });
+
+  it('标签页仓鼠：新刷的是第 1 只；nextLitter 给下一只（新个体、机会满、第 2 只），一窝最多 3 只', () => {
+    const rng = createRng(9);
+    const first = createEncounter('058', 'tab-sea', WED_0930, rng);
+    expect(first.litter).toBe(1);
+
+    const second = nextLitter(first, WED_0930 + MIN, rng);
+    expect(second).not.toBeNull();
+    expect(second).toMatchObject({
+      creatureId: '058',
+      location: 'tab-sea',
+      litter: 2,
+      attemptsLeft: spawnConfig.attempts,
+      createdAt: WED_0930 + MIN,
+    });
+    expect(second?.id).not.toBe(first.id);
+
+    const third = nextLitter(second ?? first, WED_0930 + 2 * MIN, rng);
+    expect(third).toMatchObject({ litter: 3 });
+    expect(nextLitter(third ?? first, WED_0930 + 3 * MIN, rng)).toBeNull();
+    expect(
+      nextLitter(createEncounter('001', 'workspace', WED_0930, rng), WED_0930, rng),
+    ).toBeNull();
+  });
+
+  it('脏读狐刷出来时伪装成同地点的其他普通精灵：不是自己、没有 special、wild 为 true；同一个种子结果稳定', () => {
+    const a = createEncounter('084', 'database', WED_0930, createRng(21));
+    const b = createEncounter('084', 'database', WED_0930, createRng(21));
+    expect(a.disguise).toBeDefined();
+    expect(a.disguise).toBe(b.disguise);
+
+    for (let seed = 1; seed <= 40; seed++) {
+      const e = createEncounter('084', 'database', WED_0930, createRng(seed));
+      const disguise = findCreature(e.disguise ?? '');
+      expect(disguise.id).not.toBe('084');
+      expect(disguise.special).toBeUndefined();
+      expect(disguise.wild).toBe(true);
+      // 数据库有普通精灵（082、083、086），伪装从这里面选
+      expect(disguise.habitats.some((h) => h.location === 'database')).toBe(true);
+    }
+    expect(createEncounter('001', 'workspace', WED_0930, createRng(21)).disguise).toBeUndefined();
+  });
+
+  it('迷路羊没打中：搬到开放的、没有遭遇的地点（不含原地点）；没有候选返回 null；不是迷路羊也返回 null', () => {
+    const rng = createRng(4);
+    const world = withEncounter('page-404', '067', WED_0930);
+    const open: LocationId[] = ['page-404', 'workspace', 'pantry'];
+    const to = lostSheepTarget(world, 'page-404', open, rng);
+    expect(to === 'workspace' || to === 'pantry').toBe(true);
+
+    const busy = withEncounter('workspace', '001', WED_0930);
+    busy.locations['page-404'] = world.locations['page-404'];
+    busy.locations.pantry = withEncounter('pantry', '001', WED_0930).locations.pantry;
+    expect(lostSheepTarget(busy, 'page-404', open, rng)).toBeNull();
+
+    expect(lostSheepTarget(world, 'page-404', ['page-404'], rng)).toBeNull();
+    expect(
+      lostSheepTarget(withEncounter('workspace', '001', WED_0930), 'workspace', open, rng),
+    ).toBeNull();
+  });
+
+  it('迷路羊搬走：原地点空、开始刷新倒计时；新地点有这只，剩余机会（已扣过）和出现时间不变；事件写 moved', () => {
+    const now = WED_0930;
+    const start = withEncounter('page-404', '067', now);
+    const hit = start.locations['page-404'].encounter as Encounter;
+    start.locations['page-404'] = {
+      ...start.locations['page-404'],
+      encounter: { ...hit, attemptsLeft: 2 },
+    };
+
+    const later = now + 5 * MIN;
+    const moved = moveEncounter(start, 'page-404', 'pantry', later);
+    expect(moved.world.locations['page-404']).toEqual({
+      encounter: null,
+      nextRefreshAt: later + REFRESH,
+      empty: false,
+    });
+    expect(moved.world.locations.pantry.encounter).toMatchObject({
+      id: hit.id,
+      creatureId: '067',
+      location: 'pantry',
+      attemptsLeft: 2,
+      createdAt: now,
+    });
+    expect(moved.events).toEqual([
+      { at: later, type: 'moved', location: 'page-404', toLocation: 'pantry', creatureId: '067' },
+    ]);
+    // 目标地点已经有遭遇：不能搬过去
+    const crowded = withEncounter('page-404', '067', now);
+    crowded.locations.pantry = withEncounter('pantry', '001', now).locations.pantry;
+    expect(() => moveEncounter(crowded, 'page-404', 'pantry', later)).toThrow();
   });
 });

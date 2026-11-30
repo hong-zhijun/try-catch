@@ -1,4 +1,24 @@
-import type { CreatureDef } from './types';
+import { specialConfig } from './special-config';
+import type { CreatureDef, TimeWindow } from './types';
+
+/**
+ * 闹钟鸡（103，11 文档 2.2）的出没：每个整点前后 alarm.aroundMs（5 分钟）为一个窗口，共 24 个。
+ * 13:00 的窗口是 12:55–13:05；0 点的窗口跨午夜，写成 23:55–00:05（end <= start 表示到次日）。
+ * 履历表「出没」不逐个列出这 24 个窗口，用 habitat 的 windowsLabel 写成一句话。
+ */
+function aroundEachHour(): TimeWindow[] {
+  const aroundMin = specialConfig.alarm.aroundMs / 60_000;
+  return Array.from({ length: 24 }, (_, hour) => ({
+    start: clockOfMinute(hour * 60 - aroundMin),
+    end: clockOfMinute(hour * 60 + aroundMin),
+  }));
+}
+
+/** 当天第几分钟（负数或超过一天按一天取模）转成 'HH:MM'。 */
+function clockOfMinute(minute: number): string {
+  const m = ((minute % 1440) + 1440) % 1440;
+  return `${String(Math.floor(m / 60)).padStart(2, '0')}:${String(m % 60).padStart(2, '0')}`;
+}
 
 /**
  * 共 120 只：001–034 首批（02 文档），035–120 第二批（08 文档）。
@@ -1390,7 +1410,13 @@ export const creatures: CreatureDef[] = [
     rarity: 'info',
     size: 'small',
     description: '一只红色的小公鸡，身体是一个圆圆的双铃闹钟，鸡冠是两个小铃铛，正张大嘴拼命打鸣。',
-    habitats: [{ location: 'nap-pod', windows: [{ start: '00:00', end: '24:00' }] }],
+    habitats: [
+      {
+        location: 'nap-pod',
+        windows: aroundEachHour(),
+        windowsLabel: `每个整点前后 ${specialConfig.alarm.aroundMs / 60_000} 分钟`,
+      },
+    ],
     wild: true,
     weight: 1,
     special: 'alarm',

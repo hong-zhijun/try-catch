@@ -25,10 +25,12 @@ import {
   afterMiss,
   displayInfo,
   isCommented,
+  isDisguised,
   isPopupPending,
   missCost,
   onPageHidden,
   onPageVisible,
+  withoutDisguise,
   type MissCost,
 } from '../core/specials';
 import { applyBattleGrowth, learnForLevels, type GrowthReport } from '../core/growth';
@@ -57,6 +59,9 @@ import {
   LOCATION_IDS,
   endEncounter as endInWorld,
   forceSpawn as spawnInWorld,
+  lostSheepTarget,
+  moveEncounter,
+  nextLitter,
   replaceEncounter,
   tick as tickWorld,
   type Encounter,
@@ -82,6 +87,12 @@ const SAVE_ERROR_THROTTLE_MS = 10_000;
 /** 调试面板「复制第一只队员」：复制出来的个体等级、一次最多几只。 */
 const CLONE_LEVEL = 5;
 const CLONE_MAX = 10;
+
+/**
+ * 直接捕捉一次尝试的结果：AttemptOutcome 照旧；迷路羊（067）没打中、搬走了的返回 { moved }（搬到的地点），
+ * 界面据此 Toast 后回楼层。
+ */
+export type AttemptResult = AttemptOutcome | { moved: LocationId };
 
 /** 页面切回前台时现身的遭遇，界面用它弹 Toast。 */
 export interface RevealInfo {
@@ -137,7 +148,7 @@ export interface GameState {
    * 只有接住才扣，没打中断点传 null）。竞态双子（B8）先抓到的那只时遭遇不结束，
    * 另一只留下（作息相反），捕捉机会重置。返回本次结果；'caught' 时遭遇可能还在，看 world 里还有没有。
    */
-  attempt(location: LocationId, hit: boolean, spent?: CatchBlockId | null): AttemptOutcome;
+  attempt(location: LocationId, hit: boolean, spent?: CatchBlockId | null): AttemptResult;
   /**
    * 战斗中的一次捕捉（B8）：引擎已经结算成 next（resolveTurn 的返回值）。hit 时抓到的入库；
    * 战斗还没结束（竞态双子的替补接着上场）时遭遇换成替补、捕捉机会重置；战斗结束（抓到、逃跑）时遭遇结束。
@@ -158,6 +169,11 @@ export interface GameState {
    * 写事件流水和日志（和机会用完逃跑一样）；false（拒绝，或关掉弹窗）时遭遇还在，照常捕捉。
    */
   answerPopup(location: LocationId, allow: boolean): void;
+  /**
+   * 脏读狐（084）揭晓：去掉遭遇上的伪装，之后名字、立绘、稀有度都按真身。开战时调用（战斗日志第一行写「原来是 …」）。
+   * 没有伪装时什么也不做。
+   */
+  revealDisguise(location: LocationId): void;
   /**
    * 战斗中野生方换上替补（B8，竞态双子：在场的那只倒下）：遭遇换成替补的精灵，遭遇里只剩它一只。
    * 捕捉机会不动（只有抓到时才重置）。
@@ -531,7 +547,24 @@ export function createGameStore(deps: GameStoreDeps): StoreApi<GameState> {
                 ...supplies,
               },
               now,
-              [outcomeLog('caught', encounter, now, save.dex.caught)],
+              [outcomeLog('caught', withoutDisguise(encounter), now, save.dex.caught)],
+            );
+            return result.outcome;
+          }
+          // 标签页仓鼠（058）：抓到后原地再冒出一只（一窝最多 maxLitter 只），遭遇不结束
+          const litter = nextLitter(encounter, now, rng);
+          if (litter !== null) {
+            commit(
+              {
+                world: replaceEncounter(save.world, location, litter),
+                collection: withCaught.collection,
+                dex: withCaught.dex,
+                team: withCaught.team,
+                events: appendEvent(save, event).events,
+                ...supplies,
+              },
+              now,
+              [outcomeLog('caught', withoutDisguise(encounter), now, save.dex.caught)],
             );
             return result.outcome;
           }
@@ -546,7 +579,7 @@ export function createGameStore(deps: GameStoreDeps): StoreApi<GameState> {
               ...supplies,
             },
             now,
-            [outcomeLog('caught', encounter, now, save.dex.caught)],
+            [outcomeLog('caught', withoutDisguise(encounter), now, save.dex.caught)],
           );
         } else if (result.outcome === 'escaped') {
           const ended = endInWorld(save.world, location, now, 'escaped');
@@ -563,13 +596,15 @@ export function createGameStore(deps: GameStoreDeps): StoreApi<GameState> {
           );
         } else {
           // 失败一次：只更新剩余次数（回滚鼹鼠还记下用掉的免费次数），遭遇留在原地。
-          commit(
-            {
-              world: replaceEncounter(save.world, location, afterMiss(result.encounter, cost)),
-              ...supplies,
-            },
-            now,
-          );
+          const world = replaceEncounter(save.world, location, afterMiss(result.encounter, cost));
+          // 迷路羊（067）没打中、还没逃跑：搬到一个开放的、没有遭遇的地点去（没有就留在原地）。剩余机会已经扣过。
+          const to = lostSheepTarget(world, location, activeLocations(save.dex.caught.length), rng);
+          if (to !== null) {
+            const moved = moveEncounter(world, location, to, now);
+            commit({ world: moved.world, ...supplies }, now, eventsToLog(moved.events));
+            return { moved: to };
+          }
+          commit({ world, ...supplies }, now);
         }
         return result.outcome;
       },
@@ -620,7 +655,7 @@ export function createGameStore(deps: GameStoreDeps): StoreApi<GameState> {
             events: appendEvent(save, event).events,
             ...supplies,
           };
-          const log = [outcomeLog('caught', encounter, now, save.dex.caught)];
+          const log = [outcomeLog('caught', withoutDisguise(encounter), now, save.dex.caught)];
           if (next.result === null) {
             // 竞态双子（B8）：替补接着上场，遭遇还在，并且立刻换成替补（不等画面播完，免得中途离开留下已抓到的那只）。
             // 捕捉机会已由引擎重置；作息以先抓到的这只为准（D42）。
@@ -637,6 +672,12 @@ export function createGameStore(deps: GameStoreDeps): StoreApi<GameState> {
               now,
               log,
             );
+            return;
+          }
+          // 标签页仓鼠（058）：战斗里抓到也是原地再冒出一只；战斗照常以 caught 结束，下一只留在地点上
+          const litter = nextLitter(encounter, now, rng);
+          if (litter !== null) {
+            commit({ ...common, world: replaceEncounter(save.world, location, litter) }, now, log);
             return;
           }
           const ended = endInWorld(save.world, location, now, 'caught');
@@ -710,6 +751,15 @@ export function createGameStore(deps: GameStoreDeps): StoreApi<GameState> {
         commit({ world: ended.world, events: appendEvent(save, event).events }, now, [
           outcomeLog('escaped', encounter, now, save.dex.caught),
         ]);
+      },
+      revealDisguise(location) {
+        const now = clock.now();
+        const save = get().save;
+        const encounter = save.world.locations[location].encounter;
+        if (encounter === null || !isDisguised(encounter)) {
+          return;
+        }
+        commit({ world: replaceEncounter(save.world, location, withoutDisguise(encounter)) }, now);
       },
       battleWildSwitch(location, wild) {
         // TODO(规则待定): 在场的那只倒下、替补上场后，遭遇只剩它，twins.left 记为 1；文档没写 left 怎么算。
@@ -1032,6 +1082,8 @@ function eventsToLog(events: WorldEvent[]): LogEntry[] {
 /**
  * 把一次尝试的结局写成日志。名称走 displayInfo：
  * 空指针抓到之前这里写 null，图鉴里已经有它之后写真实名称。
+ * 脏读狐没抓到就逃跑、放走：这里写伪装的名字（没有揭晓）。
+ * TODO(规则待定): 文档没写脏读狐逃跑或放走时要不要揭晓真名；这里沿用「显示什么写什么」。
  * TODO(规则待定): 隐身中的海森堡虫被放走时，日志是否也要隐瞒名称？M4 只规定了遭遇页，
  * 这里沿用原有行为写真实名称。
  */
@@ -1070,6 +1122,15 @@ function describeEvent(event: WorldEvent): LogEntry[] {
         event.fromCreatureId === undefined ? '???' : findCreature(event.fromCreatureId).name;
       const to = event.creatureId === undefined ? '???' : findCreature(event.creatureId).name;
       return [{ at: event.at, text: `overflow: ${from} → ${to} @${place}`, tone: 'bad' }];
+    }
+    case 'return': {
+      const name = event.creatureId === undefined ? '???' : findCreature(event.creatureId).name;
+      return [{ at: event.at, text: `zombie: ${name} 又回来了 @${place}`, tone: 'plain' }];
+    }
+    case 'moved': {
+      const name = event.creatureId === undefined ? '???' : findCreature(event.creatureId).name;
+      const to = event.toLocation === undefined ? '???' : locations[event.toLocation].name;
+      return [{ at: event.at, text: `lost-sheep: ${name} → ${to} @${place}`, tone: 'plain' }];
     }
     case 'cleared':
       // TODO(规则待定): 文档没写调试面板「清空遭遇」要不要写日志，这里先不写。

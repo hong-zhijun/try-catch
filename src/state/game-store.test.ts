@@ -1,8 +1,10 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { createGameClock, createManualClock } from '../core/clock';
 import { resolveTurn, startBattle, type BattleResult, type BattleState } from '../core/battle';
+import { displayInfo } from '../core/specials';
 import { battleWildSpecs } from '../core/twins';
 import { creatures } from '../data/creatures';
+import { locations } from '../data/locations';
 import { spawnConfig } from '../data/spawn-config';
 import type { LocationId } from '../data/types';
 import type { Encounter } from '../core/world';
@@ -1356,5 +1358,234 @@ describe('第二批特殊捕捉（11 文档 2.1、2.2）', () => {
 
     store.getState().answerPopup('tab-sea', false);
     expect(store.getState().save).toBe(state.save);
+  });
+});
+
+describe('第二批特殊捕捉的存档行为（11 文档 2.2）', () => {
+  /** 指定地点的当前遭遇；没有就抛错，免得测试里悄悄拿到 null。 */
+  function encOn(store: ReturnType<typeof setup>['store'], location: LocationId): Encounter {
+    const found = store.getState().save.world.locations[location].encounter;
+    if (found === null) throw new Error(`${location} 没有遭遇`);
+    return found;
+  }
+
+  /** 日志文案（最新的在前）。 */
+  function logTexts(store: ReturnType<typeof setup>['store']): string[] {
+    return store.getState().save.log.map((entry) => entry.text);
+  }
+
+  it('僵尸进程蟹：机会用完逃跑后 3 分钟在同一地点回来（同一只、新个体，记为第 1 次回来），日志写「又回来了」', () => {
+    const start = at(11, 25, 10, 0);
+    const { store } = setup(start);
+    // 解锁全部区域，容器码头才会参与刷新
+    store.getState().debug.markAllCaught();
+    store.getState().debug.forceSpawn('container-port', '077');
+    const place = locations['container-port'].name;
+
+    expect(store.getState().attempt('container-port', false)).toBe('miss');
+    expect(store.getState().attempt('container-port', false)).toBe('miss');
+    expect(store.getState().attempt('container-port', false)).toBe('escaped');
+    expect(store.getState().save.world.locations['container-port']).toMatchObject({
+      encounter: null,
+      respawn: { creatureId: '077', returns: 0 },
+      nextRefreshAt: start + 3 * MIN,
+    });
+
+    store.getState().debug.advance(3 * MIN);
+    const back = encOn(store, 'container-port');
+    expect(back).toMatchObject({
+      creatureId: '077',
+      returns: 1,
+      attemptsLeft: spawnConfig.attempts,
+    });
+    expect(logTexts(store)[0]).toBe(`zombie: 僵尸进程蟹 又回来了 @${place}`);
+    expect(store.getState().save.world.locations['container-port'].respawn).toBeUndefined();
+  });
+
+  it('僵尸进程蟹第 3 次逃跑就真走了：倒计时是普通的 10 分钟，之后不再回来', () => {
+    const start = at(11, 25, 10, 0);
+    const { store } = setup(start);
+    store.getState().debug.markAllCaught();
+    store.getState().debug.forceSpawn('container-port', '077');
+    const escapeOnce = () => {
+      for (let i = 0; i < spawnConfig.attempts - 1; i++) {
+        store.getState().attempt('container-port', false);
+      }
+      return store.getState().attempt('container-port', false);
+    };
+
+    expect(escapeOnce()).toBe('escaped');
+    store.getState().debug.advance(3 * MIN);
+    expect(encOn(store, 'container-port').returns).toBe(1);
+    expect(escapeOnce()).toBe('escaped');
+    store.getState().debug.advance(3 * MIN);
+    expect(encOn(store, 'container-port').returns).toBe(2);
+
+    expect(escapeOnce()).toBe('escaped');
+    const world = store.getState().save.world.locations['container-port'];
+    expect(world.respawn).toBeUndefined();
+    expect(world.nextRefreshAt).toBe(store.getState().now + spawnConfig.refreshIntervalMs);
+  });
+
+  it('标签页仓鼠直接捕捉：连抓 3 只，每抓到一只原地再冒出一只（新个体、机会满），第 3 只抓到后遭遇结束', () => {
+    const { store } = setup(at(11, 25, 10, 0));
+    store.getState().debug.forceSpawn('tab-sea', '058');
+    const first = encOn(store, 'tab-sea');
+
+    expect(store.getState().attempt('tab-sea', true)).toBe('caught');
+    const second = encOn(store, 'tab-sea');
+    expect(second).toMatchObject({
+      creatureId: '058',
+      litter: 2,
+      attemptsLeft: spawnConfig.attempts,
+    });
+    expect(second.id).not.toBe(first.id);
+
+    expect(store.getState().attempt('tab-sea', false)).toBe('miss');
+    expect(store.getState().attempt('tab-sea', true)).toBe('caught');
+    expect(encOn(store, 'tab-sea').litter).toBe(3);
+
+    expect(store.getState().attempt('tab-sea', true)).toBe('caught');
+    expect(store.getState().save.world.locations['tab-sea'].encounter).toBeNull();
+    expect(
+      store.getState().save.collection.filter((item) => item.creatureId === '058'),
+    ).toHaveLength(3);
+  });
+
+  it('标签页仓鼠战斗里抓到：战斗以 caught 结束，原地留下下一只（新个体、机会满），只入库这一只', () => {
+    const { store } = setup(at(11, 25, 10, 0));
+    store.getState().debug.forceSpawn('tab-sea', '058');
+    const enc = encOn(store, 'tab-sea');
+    const rng = createRng(4);
+    const started = startBattle(
+      teamMembers(store.getState().save),
+      [{ creatureId: '058', level: enc.level, traits: enc.traits }],
+      enc.attemptsLeft,
+      store.getState().now,
+      rng,
+    );
+    const turn = resolveTurn(started, { kind: 'capture', hit: true }, rng);
+    expect(turn.state.result).toBe('caught');
+
+    store.getState().battleCapture('tab-sea', true, turn.state);
+    expect(encOn(store, 'tab-sea')).toMatchObject({
+      creatureId: '058',
+      litter: 2,
+      attemptsLeft: spawnConfig.attempts,
+    });
+    expect(
+      store.getState().save.collection.filter((item) => item.creatureId === '058'),
+    ).toHaveLength(1);
+  });
+
+  it('迷路羊直接捕捉没打中：搬到另一个开放、没有遭遇的地点（机会少 1、出现时间不变），原地点开始刷新倒计时，日志写搬去哪', () => {
+    const start = at(11, 25, 10, 0);
+    const { store } = setup(start);
+    store.getState().debug.markAllCaught();
+    store.getState().debug.forceSpawn('page-404', '067');
+    const sheep = encOn(store, 'page-404');
+
+    const outcome = store.getState().attempt('page-404', false);
+    if (typeof outcome === 'string') throw new Error(`应该搬走，实际是 ${outcome}`);
+    const to = outcome.moved;
+    expect(to).not.toBe('page-404');
+
+    const world = store.getState().save.world;
+    expect(world.locations['page-404']).toEqual({
+      encounter: null,
+      nextRefreshAt: start + spawnConfig.refreshIntervalMs,
+      empty: false,
+    });
+    expect(world.locations[to].encounter).toMatchObject({
+      id: sheep.id,
+      creatureId: '067',
+      location: to,
+      attemptsLeft: sheep.attemptsLeft - 1,
+      createdAt: sheep.createdAt,
+    });
+    expect(logTexts(store)[0]).toBe(
+      `lost-sheep: 迷路羊 → ${locations[to].name} @${locations['page-404'].name}`,
+    );
+  });
+
+  it('迷路羊没有空地点可去：留在原地，按普通没打中处理（机会少 1）', () => {
+    const { store } = setup(at(11, 25, 10, 0));
+    store.getState().debug.markAllCaught();
+    for (const location of LOCATION_IDS) {
+      if (location !== 'page-404') store.getState().debug.forceSpawn(location, '001');
+    }
+    store.getState().debug.forceSpawn('page-404', '067');
+
+    expect(store.getState().attempt('page-404', false)).toBe('miss');
+    expect(encOn(store, 'page-404')).toMatchObject({ creatureId: '067', attemptsLeft: 2 });
+  });
+
+  it('迷路羊在战斗里没抓到：不搬走，留在原地', () => {
+    const { store } = setup(at(11, 25, 10, 0));
+    store.getState().debug.markAllCaught();
+    store.getState().debug.forceSpawn('page-404', '067');
+    const enc = encOn(store, 'page-404');
+    const rng = createRng(4);
+    const started = startBattle(
+      teamMembers(store.getState().save),
+      [{ creatureId: '067', level: enc.level, traits: enc.traits }],
+      enc.attemptsLeft,
+      store.getState().now,
+      rng,
+    );
+    const miss = resolveTurn(started, { kind: 'capture', hit: false }, rng);
+    store.getState().battleCapture('page-404', false, miss.state);
+
+    expect(encOn(store, 'page-404')).toMatchObject({
+      creatureId: '067',
+      attemptsLeft: spawnConfig.attempts - 1,
+    });
+    const elsewhere = LOCATION_IDS.filter((location) => location !== 'page-404');
+    expect(
+      elsewhere.some(
+        (location) =>
+          store.getState().save.world.locations[location].encounter?.creatureId === '067',
+      ),
+    ).toBe(false);
+  });
+
+  it('脏读狐抓到：日志、收藏记的都是真身；抓到之前显示的是伪装的那只', () => {
+    const { store } = setup(at(11, 25, 10, 0));
+    store.getState().debug.forceSpawn('database', '084');
+    const fox = encOn(store, 'database');
+    expect(fox.disguise).toBeDefined();
+    expect(displayInfo(fox, store.getState().save.dex.caught).name).not.toBe('脏读狐');
+
+    expect(store.getState().attempt('database', true)).toBe('caught');
+    expect(store.getState().save.collection.some((item) => item.creatureId === '084')).toBe(true);
+    expect(logTexts(store)[0]).toBe(`caught: 脏读狐 @${locations.database.name}`);
+    expect(store.getState().save.world.locations.database.encounter).toBeNull();
+  });
+
+  it('脏读狐没抓到就逃跑：日志用伪装的名字（没有揭晓）', () => {
+    const { store } = setup(at(11, 25, 10, 0));
+    store.getState().debug.forceSpawn('database', '084');
+    const disguised = displayInfo(encOn(store, 'database')).name;
+
+    store.getState().attempt('database', false);
+    store.getState().attempt('database', false);
+    expect(store.getState().attempt('database', false)).toBe('escaped');
+    expect(logTexts(store)[0]).toBe(`escaped: ${disguised} @${locations.database.name}`);
+  });
+
+  it('脏读狐开战时揭晓：revealDisguise 去掉伪装、名字按真身；已经揭晓的再调用不改存档', () => {
+    const { store } = setup(at(11, 25, 10, 0));
+    store.getState().debug.forceSpawn('database', '084');
+    const before = store.getState().save;
+
+    store.getState().revealDisguise('database');
+    const revealed = encOn(store, 'database');
+    expect(revealed.disguise).toBeUndefined();
+    expect(displayInfo(revealed).name).toBe('脏读狐');
+    const after = store.getState().save;
+    expect(after).not.toBe(before);
+
+    store.getState().revealDisguise('database');
+    expect(store.getState().save).toBe(after);
   });
 });

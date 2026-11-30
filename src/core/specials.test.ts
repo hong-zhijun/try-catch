@@ -12,6 +12,7 @@ import {
   displayInfo,
   hitZone,
   isCommented,
+  isDisguised,
   isHidden,
   isPopupPending,
   leaveLabelOf,
@@ -19,6 +20,9 @@ import {
   onPageHidden,
   onPageVisible,
   rollAimZone,
+  shownCreatureOf,
+  spriteCaptureParams,
+  withoutDisguise,
   zoneHitOf,
 } from './specials';
 import { createEncounter, type Encounter } from './world';
@@ -385,5 +389,62 @@ describe('注释幽灵（114）与弹窗水母（060）', () => {
     expect(isPopupPending(encounter('060', { popupAnswered: false }))).toBe(true);
     expect(isPopupPending(encounter('060', { popupAnswered: true }))).toBe(false);
     expect(isPopupPending(encounter('001'))).toBe(false);
+  });
+});
+
+describe('脏读狐（084）的伪装与揭晓（11 文档 2.2）', () => {
+  it('displayInfo：有伪装时显示伪装的名字，并给出 disguisedAs；去掉伪装后是真名，没有 disguisedAs 字段', () => {
+    const disguised = encounter('084', { disguise: '001' });
+    expect(displayInfo(disguised)).toEqual({ name: '警告虫', unknown: false, disguisedAs: '001' });
+    expect(isDisguised(disguised)).toBe(true);
+
+    const revealed = withoutDisguise(disguised);
+    expect(displayInfo(revealed)).toEqual({ name: '脏读狐', unknown: false });
+    expect(displayInfo(revealed).disguisedAs).toBeUndefined();
+    expect(isDisguised(revealed)).toBe(false);
+    // 不修改入参
+    expect(disguised.disguise).toBe('001');
+  });
+
+  it('shownCreatureOf：伪装时是伪装的那只（立绘、稀有度、族群、编号都按它），揭晓后和没有伪装的都是真身', () => {
+    const disguised = encounter('084', { disguise: '001' });
+    expect(shownCreatureOf(disguised).id).toBe('001');
+    expect(shownCreatureOf(withoutDisguise(disguised)).id).toBe('084');
+    expect(shownCreatureOf(encounter('084')).id).toBe('084');
+  });
+
+  it('伪装不改判定：捕捉参数仍按真身的稀有度算', () => {
+    const disguised = encounter('084', { disguise: '034' });
+    expect(captureParams(disguised, NOW)).toEqual({ ...captureConfig.info, displayScale: 1 });
+  });
+});
+
+describe('闹钟鸡（103）的整点加宽（11 文档 2.2）', () => {
+  const info = captureConfig.info.zoneWidth;
+  const alarm = () => encounter('103');
+
+  it('整点那一分钟（本地时间分钟为 0）判定区乘 onTheHourZoneScale，其余分钟不变', () => {
+    const onHour = new Date(2026, 10, 26, 13, 0).getTime();
+    const nextMinute = new Date(2026, 10, 26, 13, 1).getTime();
+    expect(captureParams(alarm(), onHour).zoneWidth).toBeCloseTo(
+      info * specialConfig.alarm.onTheHourZoneScale,
+    );
+    expect(captureParams(alarm(), nextMinute).zoneWidth).toBeCloseTo(info);
+  });
+
+  it('00:00 那一分钟宽度翻倍，00:01 不翻倍', () => {
+    const midnight = new Date(2026, 10, 26, 0, 0).getTime();
+    const oneMinuteLater = new Date(2026, 10, 26, 0, 1).getTime();
+    expect(captureParams(alarm(), midnight).zoneWidth).toBeCloseTo(info * 2);
+    expect(captureParams(alarm(), oneMinuteLater).zoneWidth).toBeCloseTo(info);
+  });
+
+  it('spriteCaptureParams 不含整点加宽（页面的阶段判断用它，免得打断点时被重置）；其他精灵整点不加宽', () => {
+    const onHour = new Date(2026, 10, 26, 13, 0).getTime();
+    expect(spriteCaptureParams(alarm(), onHour).zoneWidth).toBeCloseTo(info);
+    expect(captureParams(encounter('001'), onHour)).toEqual({
+      ...captureConfig.debug,
+      displayScale: 1,
+    });
   });
 });

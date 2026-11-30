@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { creatures } from '../data/creatures';
 import type { CreatureDef, LocationId, RarityId, TimeWindow } from '../data/types';
 import { createRng, type Rng } from './rng';
-import { candidatePool, rollSpawn } from './spawn';
+import { candidatePool, rollDisguise, rollSpawn } from './spawn';
 
 function at(month: number, day: number, hour: number, minute = 0): number {
   return new Date(2026, month - 1, day, hour, minute).getTime();
@@ -161,5 +161,65 @@ describe('rollSpawn 刷新', () => {
     }
     // 真实配置里确实有空指针
     expect(creatures.some((c) => c.special === 'null-pointer')).toBe(true);
+  });
+});
+
+describe('rollDisguise 脏读狐的伪装（11 文档 2.2）', () => {
+  /** 一只脏读狐（特殊精灵）和几只候选：工位区两只普通、机房一只普通、一只特殊、一只非野生。 */
+  const dirty = { ...fake('dirty', 'info', 1, 'workspace'), special: 'dirty-read' as const };
+  const catalog: CreatureDef[] = [
+    dirty,
+    fake('p1', 'debug', 1, 'workspace'),
+    fake('p2', 'warn', 1, 'workspace'),
+    fake('p3', 'error', 1, 'server-room'),
+    { ...fake('sp', 'debug', 1, 'workspace'), special: 'lost-sheep' as const },
+    { ...fake('nw', 'debug', 1, 'workspace'), wild: false },
+  ];
+
+  it('同地点有普通精灵就从里面选：不选自己、特殊精灵、非野生精灵，也不选别的地点的', () => {
+    const seen = new Set<string>();
+    for (let seed = 1; seed <= 200; seed++) {
+      const picked = rollDisguise(dirty, 'workspace', createRng(seed), catalog);
+      seen.add(picked?.id ?? 'none');
+    }
+    expect([...seen].sort()).toEqual(['p1', 'p2']);
+  });
+
+  it('同地点没有普通精灵时，从所有普通精灵里选（不看地点）', () => {
+    const seen = new Set<string>();
+    for (let seed = 1; seed <= 200; seed++) {
+      seen.add(rollDisguise(dirty, 'pantry', createRng(seed), catalog)?.id ?? 'none');
+    }
+    expect([...seen].sort()).toEqual(['p1', 'p2', 'p3']);
+  });
+
+  it('没有任何可选的普通精灵时返回 undefined；同一个种子结果稳定', () => {
+    expect(rollDisguise(dirty, 'workspace', createRng(1), [dirty])).toBeUndefined();
+    expect(rollDisguise(dirty, 'workspace', createRng(5), catalog)?.id).toBe(
+      rollDisguise(dirty, 'workspace', createRng(5), catalog)?.id,
+    );
+  });
+});
+
+describe('闹钟鸡的出没窗口（11 文档 2.2）：每个整点前后 5 分钟', () => {
+  const alarm = creatures.find((c) => c.id === '103');
+  const ids = (ms: number) => candidatePool('nap-pod', ms).map((c) => c.id);
+
+  it('一共 24 个窗口，0 点的那个跨午夜写成 23:55–00:05，13:00 的是 12:55–13:05', () => {
+    expect(alarm?.habitats).toHaveLength(1);
+    const windows = alarm?.habitats[0].windows ?? [];
+    expect(windows).toHaveLength(24);
+    expect(windows).toContainEqual({ start: '23:55', end: '00:05' });
+    expect(windows).toContainEqual({ start: '12:55', end: '13:05' });
+  });
+
+  it('12:54 不在候选池、12:55 和 13:04 在、13:05 不在；23:58 在；00:02 在、00:05 不在', () => {
+    expect(ids(at(11, 25, 12, 54))).not.toContain('103');
+    expect(ids(at(11, 25, 12, 55))).toContain('103');
+    expect(ids(at(11, 25, 13, 4))).toContain('103');
+    expect(ids(at(11, 25, 13, 5))).not.toContain('103');
+    expect(ids(at(11, 25, 23, 58))).toContain('103');
+    expect(ids(at(11, 26, 0, 2))).toContain('103');
+    expect(ids(at(11, 26, 0, 5))).not.toContain('103');
   });
 });

@@ -71,6 +71,8 @@ export interface TimeWindow {
 export interface Habitat {
   location: LocationId;
   windows: TimeWindow[];
+  /** 履历表「出没」里代替逐个列出时间窗口的一句话（窗口很多时用，例如闹钟鸡的 24 个整点窗口）。 */
+  windowsLabel?: string;
 }
 
 export interface Evolution {

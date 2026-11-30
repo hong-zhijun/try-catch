@@ -5,6 +5,7 @@ import type { CreatureDef } from '../data/types';
 import { judge, rollZone, scrollPos, type Zone } from './capture';
 import type { Rng } from './rng';
 import { findCreature } from './spawn';
+import { localParts } from './time';
 import type { Encounter } from './world';
 
 /** 一次尝试的捕捉参数。界面和场景只能从这里取。 */
@@ -18,6 +19,8 @@ export interface DisplayInfo {
   name: string;
   rarityText?: string;
   unknown: boolean;
+  /** 脏读狐（084）抓到之前是伪装的：这是伪装成的精灵编号，name 也是它的名字。没有伪装时不给这个字段。 */
+  disguisedAs?: string;
 }
 
 export interface VisibilityResult {
@@ -28,12 +31,13 @@ export interface VisibilityResult {
 type TickSlimeStage = (typeof specialConfig.tickSlime.stages)[number];
 
 /**
- * 捕捉参数。默认按精灵稀有度取 captureConfig，显示缩放为 1。
+ * 精灵自己的捕捉参数（不含闹钟鸡的整点加宽，见 captureParams）。默认按精灵稀有度取 captureConfig，显示缩放为 1。
  * 滴答姆按遭遇存在时长分阶段：显示变大、判定区变窄。
  * Vim 隐士（054）的判定区乘 specialConfig.vim.zoneWidthScale（更窄）。
  * 竞态双子只剩一只（B8）时显示缩小到 specialConfig.raceTwins.singleDisplayScale（立绘本来画的是两只）。
+ * 页面用它判断「阶段有没有变」：整点那一分钟的加宽不算阶段变化，免得打断点时判定区被重置。
  */
-export function captureParams(encounter: Encounter, now: number): CaptureParams {
+export function spriteCaptureParams(encounter: Encounter, now: number): CaptureParams {
   const creature = findCreature(encounter.creatureId);
   const base = captureConfig[creature.rarity];
   const twinScale = encounter.twins?.left === 1 ? specialConfig.raceTwins.singleDisplayScale : 1;
@@ -51,6 +55,40 @@ export function captureParams(encounter: Encounter, now: number): CaptureParams 
     oneWayMs: base.oneWayMs,
     displayScale: twinScale,
   };
+}
+
+/**
+ * 捕捉参数：在 spriteCaptureParams 上加闹钟鸡（103）的整点加宽。游戏时钟的本地时间分钟为 0（整点那一分钟）时，
+ * 判定区乘 alarm.onTheHourZoneScale（11 文档 2.2）。判定区要在开始打断点时定，整点中途的变化由页面按开始时的参数算。
+ * TODO(规则待定): 脏读狐伪装期间，判定区和打断点速度仍按真身的稀有度算（文档只写了捕获块的判定按真身），这里沿用。
+ */
+export function captureParams(encounter: Encounter, now: number): CaptureParams {
+  const params = spriteCaptureParams(encounter, now);
+  if (
+    findCreature(encounter.creatureId).special !== 'alarm' ||
+    localParts(now).minutes % 60 !== 0
+  ) {
+    return params;
+  }
+  return { ...params, zoneWidth: params.zoneWidth * specialConfig.alarm.onTheHourZoneScale };
+}
+
+/** 脏读狐（084）还没抓到（仍是伪装）。 */
+export function isDisguised(encounter: Encounter): boolean {
+  return encounter.disguise !== undefined;
+}
+
+/** 去掉伪装（开战或抓到时揭晓）。不修改入参。 */
+export function withoutDisguise(encounter: Encounter): Encounter {
+  return { ...encounter, disguise: undefined };
+}
+
+/**
+ * 画面上显示的精灵（名字之外的立绘、稀有度、族群、编号都用它）：脏读狐抓到之前是伪装的那只，其余是真身。
+ * 判定（judgeCatch、捕捉参数）和战斗仍用真身，见 captureParams 的注释。
+ */
+export function shownCreatureOf(encounter: Encounter): CreatureDef {
+  return findCreature(encounter.disguise ?? encounter.creatureId);
 }
 
 /**
@@ -203,11 +241,19 @@ export function leaveLabelOf(encounter: Encounter): string {
 /**
  * 显示用的名称和稀有度。默认是真实名称，unknown = false。
  * 空指针在图鉴里还没抓到过时显示为 null / undefined。
+ * 脏读狐（084）抓到之前显示成伪装的那只（disguisedAs 是它的编号）。
  */
 export function displayInfo(encounter: Encounter, caughtIds: readonly string[] = []): DisplayInfo {
   const creature = findCreature(encounter.creatureId);
   if (isUnidentified(creature, caughtIds)) {
     return { name: 'null', rarityText: 'undefined', unknown: true };
+  }
+  if (encounter.disguise !== undefined) {
+    return {
+      name: findCreature(encounter.disguise).name,
+      unknown: false,
+      disguisedAs: encounter.disguise,
+    };
   }
   return { name: creature.name, unknown: false };
 }

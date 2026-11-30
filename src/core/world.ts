@@ -6,7 +6,7 @@ import type { Schedule } from '../data/traits';
 import { encounterLevel } from './areas';
 import { makeId, rollShiny, rollTraits, type Traits } from './individual';
 import type { Rng } from './rng';
-import { findCreature, findCreatureBySpecial, rollSpawn } from './spawn';
+import { findCreature, findCreatureBySpecial, rollDisguise, rollSpawn } from './spawn';
 
 /**
  * 竞态双子（B8，D41、D42）的遭遇状态。encounter 的精灵数据永远是「当前显示的那只」：
@@ -44,6 +44,18 @@ export interface Encounter {
   uncommented?: boolean;
   /** 弹窗水母（060）：第一次打开遭遇时的权限请求是否已经回答过（允许或拒绝）。 */
   popupAnswered?: boolean;
+  /** 僵尸进程蟹（077）：已经回来过几次。新刷的为 0；老遭遇没有这个字段，也按 0 算。 */
+  returns?: number;
+  /** 标签页仓鼠（058）：这是一窝里的第几只，新刷的为 1。 */
+  litter?: number;
+  /** 脏读狐（084）：伪装成的精灵编号。抓到之前界面显示的是它（名字、立绘、稀有度）；开战或抓到时揭晓，字段去掉。 */
+  disguise?: string;
+}
+
+/** 僵尸进程蟹（077）逃跑后待回来的记录：到点在同一地点刷出 creatureId（新个体）。returns 是它已经回来过几次。 */
+export interface Respawn {
+  creatureId: string;
+  returns: number;
 }
 
 export interface LocationState {
@@ -52,6 +64,8 @@ export interface LocationState {
   nextRefreshAt: number;
   /** 上次刷新没有候选，界面显示「这会儿没人」。 */
   empty: boolean;
+  /** 僵尸进程蟹（077）逃跑后等着回来：到 nextRefreshAt 时直接刷出这只，不走 rollSpawn。没有就是空。 */
+  respawn?: Respawn;
 }
 
 export interface WorldState {
@@ -72,11 +86,15 @@ export interface WorldEvent {
     | 'released'
     | 'cleared'
     | 'overflow'
-    | 'defeated';
+    | 'defeated'
+    | 'return'
+    | 'moved';
   location: LocationId;
   creatureId?: string;
   /** 滴答姆变成溢出姆时，变身前的精灵编号。 */
   fromCreatureId?: string;
+  /** 迷路羊（067）搬走时，搬到的地点（location 是原来的地点）。 */
+  toLocation?: LocationId;
 }
 
 /** 地点编号，顺序与 src/data/locations.ts 一致。 */
@@ -130,6 +148,21 @@ export function createEncounter(
   // 回滚鼹鼠（085）：免费次数从 0 开始。
   if (creature.special === 'rollback') {
     encounter.rolledBack = 0;
+  }
+  // 僵尸进程蟹（077）：新刷的还没回来过（0 次）。
+  if (creature.special === 'zombie') {
+    encounter.returns = 0;
+  }
+  // 标签页仓鼠（058）：这是一窝里的第 1 只。
+  if (creature.special === 'tab-litter') {
+    encounter.litter = 1;
+  }
+  // 脏读狐（084）：伪装成同地点的其他普通精灵，抓到之前显示的是它。没有可选的就不伪装。
+  if (creature.special === 'dirty-read') {
+    const disguise = rollDisguise(creature, location, rng);
+    if (disguise !== undefined) {
+      encounter.disguise = disguise.id;
+    }
   }
   return encounter;
 }
@@ -185,21 +218,32 @@ export function tick(
     }
 
     if (state.encounter === null && now >= state.nextRefreshAt) {
-      const creatureId = rollSpawn(location, now, rng);
-      if (creatureId === null) {
+      if (state.respawn !== undefined) {
+        // 僵尸进程蟹（077）逃跑后到点回来：同一只（新个体、机会满），不走 rollSpawn，也不看时段。回来的那一刻清掉记录。
+        const back = createEncounter(state.respawn.creatureId, location, now, rng);
         state = {
-          encounter: null,
-          nextRefreshAt: now + spawnConfig.refreshIntervalMs,
-          empty: true,
-        };
-        events.push({ at: now, type: 'empty', location });
-      } else {
-        state = {
-          encounter: createEncounter(creatureId, location, now, rng),
+          encounter: { ...back, returns: state.respawn.returns + 1 },
           nextRefreshAt: state.nextRefreshAt,
           empty: false,
         };
-        events.push({ at: now, type: 'spawn', location, creatureId });
+        events.push({ at: now, type: 'return', location, creatureId: back.creatureId });
+      } else {
+        const creatureId = rollSpawn(location, now, rng);
+        if (creatureId === null) {
+          state = {
+            encounter: null,
+            nextRefreshAt: now + spawnConfig.refreshIntervalMs,
+            empty: true,
+          };
+          events.push({ at: now, type: 'empty', location });
+        } else {
+          state = {
+            encounter: createEncounter(creatureId, location, now, rng),
+            nextRefreshAt: state.nextRefreshAt,
+            empty: false,
+          };
+          events.push({ at: now, type: 'spawn', location, creatureId });
+        }
       }
     }
 
@@ -234,7 +278,8 @@ function evolveTickSlime(encounter: Encounter, now: number, rng: Rng): Encounter
 
 /**
  * 结束遭遇（抓到、离开、逃跑、放生、清空），该地点开始下一轮倒计时。
- * 没有遭遇时原样返回。
+ * 僵尸进程蟹（077）机会用完逃跑（escaped）且还能回来的，倒计时改成 returnAfterMs，并记下待回来的那只；
+ * 其他结束方式（包括离开、放走、打倒）不回来。没有遭遇时原样返回。
  */
 export function endEncounter(
   world: WorldState,
@@ -246,14 +291,110 @@ export function endEncounter(
   if (encounter === null) {
     return { world, events: [] };
   }
-  const state: LocationState = {
+  const respawn = reason === 'escaped' ? zombieRespawnOf(encounter) : null;
+  const state: LocationState =
+    respawn === null
+      ? { encounter: null, nextRefreshAt: now + spawnConfig.refreshIntervalMs, empty: false }
+      : {
+          encounter: null,
+          nextRefreshAt: now + specialConfig.zombie.returnAfterMs,
+          empty: false,
+          respawn,
+        };
+  return {
+    world: withLocation(world, location, state),
+    events: [{ at: now, type: reason, location, creatureId: encounter.creatureId }],
+  };
+}
+
+/**
+ * 僵尸进程蟹（077）逃跑后还能不能回来：是僵尸，且已经回来的次数还没到 maxReturns。
+ * 能回来就返回待回来的记录（返回次数记在遭遇上）；否则返回 null。
+ */
+function zombieRespawnOf(encounter: Encounter): Respawn | null {
+  if (findCreature(encounter.creatureId).special !== 'zombie') {
+    return null;
+  }
+  const returns = encounter.returns ?? 0;
+  if (returns >= specialConfig.zombie.maxReturns) {
+    return null;
+  }
+  return { creatureId: encounter.creatureId, returns };
+}
+
+/**
+ * 标签页仓鼠（058）抓到一只后，原地再冒出一只：新个体（编号不变，等级、个体差异、闪光重新生成），
+ * 机会给满，litter 加一，出现时间用现在。一窝最多 maxLitter 只：已经是最后一只（或不是仓鼠）时返回 null，遭遇照常结束。
+ * TODO(规则待定): 文档写的是「新个体」，这里闪光也重新掷（1/1000），没有沿用这一只的闪光；文档没写要不要沿用。
+ */
+export function nextLitter(encounter: Encounter, now: number, rng: Rng): Encounter | null {
+  if (findCreature(encounter.creatureId).special !== 'tab-litter') {
+    return null;
+  }
+  const litter = encounter.litter ?? 1;
+  if (litter >= specialConfig.tabLitter.maxLitter) {
+    return null;
+  }
+  return {
+    ...createEncounter(encounter.creatureId, encounter.location, now, rng),
+    litter: litter + 1,
+  };
+}
+
+/**
+ * 迷路羊（067）直接捕捉没打中、还没逃跑时，要搬去的地点：先看地点上是不是迷路羊，不是就返回 null。
+ * 候选是 open（已开放的地点）里除了原地点、当前没有遭遇的，从中随机选一个；没有候选返回 null，留在原地。
+ * TODO(规则待定): 文档写的是「当前没有遭遇」，这里顺便排除了还在等回来的僵尸进程蟹（搬进去会把它的回来记录盖掉）。
+ */
+export function lostSheepTarget(
+  world: WorldState,
+  from: LocationId,
+  open: readonly LocationId[],
+  rng: Rng,
+): LocationId | null {
+  const encounter = world.locations[from].encounter;
+  if (encounter === null || findCreature(encounter.creatureId).special !== 'lost-sheep') {
+    return null;
+  }
+  const empty = open.filter(
+    (location) =>
+      location !== from &&
+      world.locations[location].encounter === null &&
+      world.locations[location].respawn === undefined,
+  );
+  return empty.length === 0 ? null : rng.pick(empty);
+}
+
+/**
+ * 迷路羊（067）搬走：遭遇从 from 搬到 to（to 原来必须没有遭遇）。from 开始下一轮刷新倒计时（now + 刷新间隔）；
+ * 遭遇的剩余机会（已经扣过）和出现时间不变，location 改成 to。不修改入参。
+ */
+export function moveEncounter(
+  world: WorldState,
+  from: LocationId,
+  to: LocationId,
+  now: number,
+): { world: WorldState; events: WorldEvent[] } {
+  const encounter = world.locations[from].encounter;
+  if (encounter === null) {
+    return { world, events: [] };
+  }
+  if (world.locations[to].encounter !== null) {
+    throw new Error(`${to} 已经有遭遇，不能搬过去`);
+  }
+  const moved: Encounter = { ...encounter, location: to };
+  const left: LocationState = {
     encounter: null,
     nextRefreshAt: now + spawnConfig.refreshIntervalMs,
     empty: false,
   };
+  const arrived: LocationState = { ...world.locations[to], encounter: moved, empty: false };
+  const next = withLocation(withLocation(world, from, left), to, arrived);
   return {
-    world: withLocation(world, location, state),
-    events: [{ at: now, type: reason, location, creatureId: encounter.creatureId }],
+    world: next,
+    events: [
+      { at: now, type: 'moved', location: from, toLocation: to, creatureId: encounter.creatureId },
+    ],
   };
 }
 
@@ -307,12 +448,12 @@ export function sanitizeWorld(world: WorldState, now: number): WorldState {
     const state = world.locations[location];
     const encounter = state.encounter;
     cleaned[location] = {
+      ...state,
       encounter:
         encounter !== null && encounter.createdAt > now
           ? { ...encounter, createdAt: now }
           : encounter,
       nextRefreshAt: Math.min(state.nextRefreshAt, now + spawnConfig.refreshIntervalMs),
-      empty: state.empty,
     };
   }
   return { ...world, locations: cleaned };
@@ -342,15 +483,38 @@ export function parseWorld(value: unknown): WorldState | null {
       return null;
     }
     const { nextRefreshAt, empty } = state;
+    const respawn = parseRespawn(state.respawn);
+    if (respawn === null) {
+      return null;
+    }
+    // 没有僵尸回来记录（老存档）时不写这个字段
+    const withRespawn: Pick<LocationState, 'respawn'> = respawn === undefined ? {} : { respawn };
     if (state.encounter === null) {
-      parsed[location] = { encounter: null, nextRefreshAt, empty };
+      parsed[location] = { encounter: null, nextRefreshAt, empty, ...withRespawn };
     } else if (isEncounter(state.encounter)) {
-      parsed[location] = { encounter: state.encounter, nextRefreshAt, empty };
+      parsed[location] = { encounter: state.encounter, nextRefreshAt, empty, ...withRespawn };
     } else {
       return null;
     }
   }
   return { version: 1, locations: parsed };
+}
+
+/** 读出的僵尸回来记录：没有这个字段返回 undefined，结构不对返回 null。 */
+function parseRespawn(value: unknown): Respawn | undefined | null {
+  if (value === undefined) {
+    return undefined;
+  }
+  if (
+    !isRecord(value) ||
+    typeof value.creatureId !== 'string' ||
+    typeof value.returns !== 'number' ||
+    !Number.isInteger(value.returns) ||
+    value.returns < 0
+  ) {
+    return null;
+  }
+  return { creatureId: value.creatureId, returns: value.returns };
 }
 
 export function isRecord(value: unknown): value is Record<string, unknown> {
@@ -378,6 +542,9 @@ function isEncounter(value: unknown): value is Encounter {
     (value.rolledBack === undefined || typeof value.rolledBack === 'number') &&
     (value.uncommented === undefined || typeof value.uncommented === 'boolean') &&
     (value.popupAnswered === undefined || typeof value.popupAnswered === 'boolean') &&
+    (value.returns === undefined || typeof value.returns === 'number') &&
+    (value.litter === undefined || typeof value.litter === 'number') &&
+    (value.disguise === undefined || typeof value.disguise === 'string') &&
     typeof traits.indent === 'string' &&
     typeof traits.schedule === 'string' &&
     typeof traits.editor === 'string'

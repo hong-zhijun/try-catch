@@ -40,7 +40,7 @@ export function habitatText(creature: CreatureDef): HabitatText[] | null {
   }
   return creature.habitats.map((habitat) => ({
     location: locations[habitat.location].name,
-    windows: habitat.windows.map(formatTimeWindow).join('、'),
+    windows: habitat.windowsLabel ?? habitat.windows.map(formatTimeWindow).join('、'),
   }));
 }
 
