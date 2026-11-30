@@ -1,0 +1,25 @@
+/* 工作台的背包区块：道具小图标 + 数量，一排排下去。颜色、字号、间距只用样式变量。 */
+.items {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--sp-2) var(--sp-3);
+  margin: 0;
+}
+.item {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--sp-1);
+  font-size: var(--fs-sm);
+  color: var(--c-pen);
+}
+.icon {
+  width: var(--sz-block-icon-sm);
+  height: var(--sz-block-icon-sm);
+  object-fit: contain;
+}
+.none {
+  margin: 0;
+  font-family: var(--font-hand);
+  font-size: var(--fs-sm);
+  color: var(--c-ink-3);
+}

@@ -7,6 +7,7 @@ import {
   type CatchBlockId,
 } from '../../../data/catch-blocks';
 import type { RarityId } from '../../../data/types';
+import { Button } from '../../components/Button';
 import { LockIcon } from '../../components/LockIcon';
 import { cx } from '../../cx';
 import {
@@ -35,12 +36,14 @@ export interface CatchTrayProps {
   count: BlockCounter;
   /** 演出中等：整个托盘不能点。 */
   disabled?: boolean;
+  /** 选中的没货时，提示旁边的「去领用处」：领用处叠在遭遇上面打开，关掉回来接着抓。不给就只有文字。 */
+  onOpenSupply?: () => void;
 }
 
 /**
  * 捕获块托盘（U3，取代选择弹窗）：五个捕获块一排，图标 + 短名；接不住的置灰挂锁，范围太宽的角上标扣减。
  * 下面一行写当前选中的代码写法、按住概率和剩余次数。选中的值由调用方保存（同一个遭遇里记住）。
- * 每格写数量（09 R20）：没货的置灰写「没货」，不能选；选中的没货时下面多一行提示去领用处。
+ * 每格写数量（09 R20）：没货的置灰写「没货」，不能选；选中的没货时下面多一行提示，带「去领用处」按钮。
  */
 export function CatchTray({
   rarity,
@@ -52,6 +55,7 @@ export function CatchTray({
   attemptsTotal,
   count,
   disabled = false,
+  onOpenSupply,
 }: CatchTrayProps) {
   const idBase = useId();
   const selected = findCatchBlock(value);
@@ -118,9 +122,16 @@ export function CatchTray({
         <span className={styles.tries}>剩余 {tries}</span>
       </p>
       {outOfStock && (
-        <p className={styles.empty} role="status">
-          没有够用的捕获块了，去工作台的领用处看看
-        </p>
+        <div className={styles.emptyRow}>
+          <p className={styles.empty} role="status">
+            没有够用的捕获块了，去领用处看看
+          </p>
+          {onOpenSupply !== undefined && (
+            <Button size="sm" disabled={disabled} onClick={onOpenSupply}>
+              去领用处
+            </Button>
+          )}
+        </div>
       )}
     </div>
   );

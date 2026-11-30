@@ -63,6 +63,7 @@ import { navigate } from '../router';
 import { BattleControls } from './encounter/BattleControls';
 import { BreakpointBar, type BreakpointBarHandle } from './encounter/BreakpointBar';
 import { CatchTray } from './encounter/CatchTray';
+import { SupplyPage } from './SupplyPage';
 import { pickBlock } from './encounter/catch-block-view';
 import { formatGrowth, growthNotice } from './encounter/battle-log';
 import { canSwitch, fieldTags, hpViewOf, statusTags, type HpView } from './encounter/battle-view';
@@ -191,6 +192,8 @@ export function EncounterPage({ location }: EncounterPageProps) {
   const [battleLog, setBattleLog] = useState<string[]>([]);
   const [fleeOpen, setFleeOpen] = useState(false);
   const [switchOpen, setSwitchOpen] = useState(false);
+  /** 捕获块不够时，领用处叠在遭遇上面打开：遭遇不关、不放走，领完或兑换完关掉接着抓。 */
+  const [supplyOpen, setSupplyOpen] = useState(false);
   /** 托盘里选的捕获块（U3）：同一个遭遇里记住，换了遭遇就回到默认。 */
   const [blockPick, setBlockPick] = useState<{ encounterId: string; block: CatchBlockId } | null>(
     null,
@@ -1042,7 +1045,9 @@ export function EncounterPage({ location }: EncounterPageProps) {
       attemptsLeft={attemptsLeft}
       attemptsTotal={spawnConfig.attempts}
       mark={mark}
-      disabled={phase === 'animating' || leaveOpen || fleeOpen || switchOpen || hidden}
+      disabled={
+        phase === 'animating' || leaveOpen || fleeOpen || switchOpen || supplyOpen || hidden
+      }
     />
   );
 
@@ -1058,6 +1063,7 @@ export function EncounterPage({ location }: EncounterPageProps) {
       attemptsTotal={spawnConfig.attempts}
       count={countOf}
       disabled={phase === 'animating' || hidden}
+      onOpenSupply={() => setSupplyOpen(true)}
     />
   );
 
@@ -1199,6 +1205,16 @@ export function EncounterPage({ location }: EncounterPageProps) {
             </>
           )}
         </div>
+      </Modal>
+
+      <Modal
+        open={supplyOpen}
+        size="wide"
+        title="领用处"
+        onClose={() => setSupplyOpen(false)}
+        footer={<Button onClick={() => setSupplyOpen(false)}>回去接着抓</Button>}
+      >
+        <SupplyPage />
       </Modal>
 
       <Modal

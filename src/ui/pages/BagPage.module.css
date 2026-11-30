@@ -1,0 +1,164 @@
+/*
+ * 背包：工作台上的弹窗正文。分类标题线、格子白纸的样子照领用处（SupplyPage.module.css）。
+ * 颜色、字号、间距只用样式变量。
+ */
+.page {
+  min-width: 0;
+}
+.points {
+  display: flex;
+  align-items: baseline;
+  gap: var(--sp-2);
+  margin: 0 0 var(--sp-4);
+  font-size: var(--fs-md);
+}
+.pointsNum {
+  font-family: var(--font-num);
+  font-size: var(--fs-lg);
+  font-weight: 700;
+  color: var(--c-pen);
+}
+.link {
+  margin-left: auto;
+  font-family: var(--font-hand);
+  font-size: var(--fs-md);
+  color: var(--c-pen);
+}
+
+.section + .section {
+  margin-top: var(--sp-5);
+}
+.cap {
+  font-family: var(--font-title);
+  font-weight: 900;
+  font-size: var(--fs-17);
+  letter-spacing: 0.1em;
+  border-bottom: 1px solid var(--c-ink);
+  padding-bottom: var(--sp-1);
+  margin: 0 0 var(--sp-3);
+}
+.none {
+  margin: 0;
+  font-family: var(--font-hand);
+  font-size: var(--fs-md);
+  color: var(--c-ink-3);
+}
+
+/* 道具格子：一格一张白纸，放得下几个排几个 */
+.grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(var(--sz-file-min), 1fr));
+  gap: var(--sp-3);
+}
+.cell {
+  display: flex;
+  align-items: center;
+  gap: var(--sp-3);
+  min-width: 0;
+  min-height: var(--touch);
+  padding: var(--sp-2) var(--sp-3);
+  background: var(--c-sheet);
+  border: 1.5px solid transparent;
+  border-radius: var(--radius-sm);
+  box-shadow: var(--shadow-file);
+  font: inherit;
+  color: var(--c-ink);
+  text-align: left;
+  cursor: pointer;
+}
+.cell:hover {
+  background: var(--c-sheet-hover);
+}
+/* 选中：笔色描边、便签底（同捕获块托盘） */
+.selected {
+  border-color: var(--c-pen);
+  background: var(--c-toast);
+}
+.icon {
+  flex: none;
+  width: var(--sz-block-icon-sm);
+  height: var(--sz-block-icon-sm);
+  object-fit: contain;
+}
+.name {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-family: var(--font-title);
+  font-weight: 700;
+  font-size: var(--fs-md);
+}
+.count {
+  flex: none;
+  font-family: var(--font-num);
+  font-weight: 700;
+  font-size: var(--fs-md);
+  color: var(--c-pen);
+}
+/* 选中道具的说明：大图标 + 名字、代码写法、能抓到哪一级、来源 */
+.detail {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--sp-4);
+  margin-top: var(--sp-5);
+  padding: var(--sp-4);
+  background: var(--c-sheet);
+  box-shadow: var(--shadow-file);
+}
+.bigIcon {
+  flex: none;
+  width: var(--sz-block-icon);
+  height: var(--sz-block-icon);
+  object-fit: contain;
+}
+.detailText {
+  min-width: 0;
+  display: grid;
+  gap: var(--sp-2);
+}
+.detailName {
+  margin: 0;
+  font-family: var(--font-title);
+  font-weight: 900;
+  font-size: var(--fs-lg);
+}
+.detailCount {
+  margin-left: var(--sp-2);
+  font-family: var(--font-num);
+  font-size: var(--fs-md);
+  color: var(--c-pen);
+}
+.code {
+  font-family: var(--font-num);
+  font-weight: 700;
+  font-size: var(--fs-sm);
+  color: var(--c-pen);
+}
+.line {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--sp-2);
+  margin: 0;
+  font-size: var(--fs-md);
+  line-height: 1.6;
+}
+
+/* 不限量的 ∞ 在等宽字体里很小，放大一号 */
+.inf {
+  font-size: var(--fs-lg);
+  line-height: 1;
+}
+
+@media (max-width: 768px) {
+  .grid {
+    grid-template-columns: 1fr;
+    gap: var(--sp-2);
+  }
+  .detail {
+    gap: var(--sp-3);
+    padding: var(--sp-3);
+  }
+}

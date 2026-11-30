@@ -4,6 +4,7 @@ import { creatures } from '../../data/creatures';
 import { useGame } from '../../state/game-store';
 import { useSession } from '../../state/session-store';
 import { CoopBanner } from './floor/CoopBanner';
+import { BagBlock } from './home/BagBlock';
 import { DeskBlock } from './home/DeskBlock';
 import { DexBlock } from './home/DexBlock';
 import { FloorBlock } from './home/FloorBlock';
@@ -17,8 +18,8 @@ import styles from './HomePage.module.css';
 
 /**
  * 工作台（U1 3）：登录后的首页，各功能是这里的区块。
- * 电脑端两列：左边楼层巡查（跨四行），右边图鉴、出战名单、花名册、道馆，最下面一行领用处、同事、收件箱各占三分之一；
- * 手机端单列：协作求助、楼层巡查、领用处、道馆（G16）、收件箱、图鉴、出战名单、花名册、同事。
+ * 电脑端两列：左边楼层巡查（跨四行），右边图鉴、出战名单、花名册、道馆，最下面一行领用处、背包、同事、收件箱各占四分之一；
+ * 手机端单列：协作求助、楼层巡查、领用处、背包、道馆（G16）、收件箱、图鉴、出战名单、花名册、同事。
  * 协作求助横条放在最上面（楼层页也保留一份）。工作台可见时，遭遇算已看（同楼层页）。
  */
 export function HomePage() {
@@ -65,6 +66,7 @@ export function HomePage() {
       <GymBlock className={styles.gym} save={save} now={now} />
       <div className={styles.pair}>
         <SupplyBlock className={styles.supply} save={save} now={now} />
+        <BagBlock className={styles.bag} save={save} />
         <DeskBlock className={styles.colleagues} title="同事" href="#/colleagues" hint="打开 →">
           <p className={styles.note}>挑战同事 · 交换精灵 · 本周排行</p>
         </DeskBlock>

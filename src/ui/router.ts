@@ -15,6 +15,8 @@ export type Route =
   | { name: 'inbox' }
   /** 领用处（09 文档）：工作台上的弹窗。 */
   | { name: 'supply' }
+  /** 背包：工作台上的弹窗，列出手上有的道具（现在只有捕获块）。 */
+  | { name: 'bag' }
   /** 花名册（09 文档第 4 节）：整页。 */
   | { name: 'roster' }
   /** 道馆（10 文档 G16）：整页，和楼层、图鉴、花名册同级。 */
@@ -58,6 +60,9 @@ export function matchRoute(path: string): Route | null {
   }
   if (clean === '/supply') {
     return { name: 'supply' };
+  }
+  if (clean === '/bag') {
+    return { name: 'bag' };
   }
   if (clean === '/roster') {
     return { name: 'roster' };

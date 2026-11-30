@@ -62,8 +62,16 @@
   color: var(--c-seal);
 }
 /* 选中的没货时的提示行 */
+/* 没货的提示和「去领用处」按钮排一行，放不下就换行 */
+.emptyRow {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--sp-2) var(--sp-3);
+  margin-top: var(--sp-1);
+}
 .empty {
-  margin: var(--sp-1) 0 0;
+  margin: 0;
   font-family: var(--font-hand);
   font-size: var(--fs-md);
   color: var(--c-seal);

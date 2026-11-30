@@ -16,6 +16,7 @@ import { useToast } from './components/toast/useToast';
 import { DebugPanel } from './debug/DebugPanel';
 import { usePageVisibility } from './hooks/usePageVisibility';
 import { useTitleNotice } from './hooks/useTitleNotice';
+import { BagPage } from './pages/BagPage';
 import { ColleaguesPage } from './pages/ColleaguesPage';
 import { ConflictDialog } from './pages/ConflictDialog';
 import { DexPage } from './pages/DexPage';
@@ -274,7 +275,7 @@ function pageOf(base: BasePage) {
 }
 
 /**
- * 工作台上的弹窗（队伍、同事、收件箱）：宽弹窗，关掉回到工作台。
+ * 工作台上的弹窗（队伍、同事、领用处、背包、收件箱）：宽弹窗，关掉回到工作台。
  * 弹窗里的页面不再有大标题，弹窗标题替代它。
  */
 function HubDialog({ title, children }: { title: string; children: ReactNode }) {
@@ -336,6 +337,14 @@ function overlayOf(route: Route) {
         <>
           <HubDialog title="领用处">
             <SupplyPage />
+          </HubDialog>
+        </>
+      );
+    case 'bag':
+      return (
+        <>
+          <HubDialog title="背包">
+            <BagPage />
           </HubDialog>
         </>
       );
