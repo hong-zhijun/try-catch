@@ -21,11 +21,17 @@ const server = createNodeServer(app, {
 });
 const stopBackup = scheduleDailyBackup(db, env.backupDir, clock);
 
-server.listen(env.port, () => {
+const onListening = (): void => {
   console.log(
-    `try-catch server v${APP_VERSION} listening on :${env.port} (db: ${env.dbPath}, static: ${env.staticDir ?? '无'})`,
+    `try-catch server v${APP_VERSION} listening on ${env.host ?? ''}:${env.port} (db: ${env.dbPath}, static: ${env.staticDir ?? '无'})`,
   );
-});
+};
+// HOST 没设置时监听所有网卡（同以前）；设了就只监听那个地址
+if (env.host === null) {
+  server.listen(env.port, onListening);
+} else {
+  server.listen(env.port, env.host, onListening);
+}
 
 // 收到 SIGINT / SIGTERM：关闭 HTTP 服务、取消备份定时器、关闭数据库，再退出。
 let stopping = false;

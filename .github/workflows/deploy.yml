@@ -1,0 +1,64 @@
+name: Deploy
+
+# 推送 main 后自动部署到自己的服务器（Node + SQLite + pm2，见 deploy/README.md）。
+# 仓库变量 DEPLOY_SERVER 设为 true 才会部署（Settings → Secrets and variables → Actions → Variables），
+# 没配好之前推送只会跳过，不会报错。
+
+on:
+  push:
+    branches: [main]
+  # 手动运行（Actions → Deploy → Run workflow）：可以选分支
+  workflow_dispatch:
+
+concurrency:
+  group: production-deploy
+  cancel-in-progress: false
+
+jobs:
+  deploy-server:
+    if: vars.DEPLOY_SERVER == 'true'
+    # 用较老的 Ubuntu 构建：数据库驱动 better-sqlite3 是原生模块，系统库不能比服务器（Debian 12）新
+    runs-on: ubuntu-22.04
+    env:
+      SERVER_HOST: ${{ secrets.SERVER_HOST }}
+      SERVER_PORT: ${{ secrets.SERVER_PORT || '22' }}
+      SERVER_USER: ${{ secrets.SERVER_USER }}
+      APP_HOME: ${{ vars.SERVER_APP_DIR || '/www/wwwroot/try-catch' }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+
+      - run: npm ci
+
+      - run: npm test
+
+      # 类型检查 + 前端 dist/ + 服务端 dist-server/
+      - run: npm run build
+
+      # 部署包：页面、服务端、部署脚本，加上运行时唯一要的 better-sqlite3（服务器上不用 npm install）
+      - name: 打包
+        run: |
+          mkdir release
+          cp -r dist dist-server deploy/server/deploy.sh release/
+          VERSION="$(node -p "require('./package-lock.json').packages['node_modules/better-sqlite3'].version")"
+          printf '{\n  "name": "try-catch-release",\n  "private": true,\n  "type": "module",\n  "dependencies": { "better-sqlite3": "%s" }\n}\n' "$VERSION" > release/package.json
+          (cd release && npm install --omit=dev --no-audit --no-fund)
+          (cd release && node -e 'new (require("better-sqlite3"))(":memory:").close()')
+          du -sh release
+
+      - name: 配置 SSH
+        run: |
+          install -m 700 -d ~/.ssh
+          printf '%s\n' "${{ secrets.SERVER_SSH_KEY }}" > ~/.ssh/id_deploy
+          chmod 600 ~/.ssh/id_deploy
+          ssh-keyscan -p "$SERVER_PORT" "$SERVER_HOST" >> ~/.ssh/known_hosts 2>/dev/null
+
+      - name: 上传并部署
+        run: |
+          SSH="ssh -i $HOME/.ssh/id_deploy -p $SERVER_PORT $SERVER_USER@$SERVER_HOST"
+          tar czf - -C release . | $SSH "set -e; rm -rf '$APP_HOME/incoming'; mkdir -p '$APP_HOME/incoming'; tar xzf - -C '$APP_HOME/incoming'"
+          $SSH "bash '$APP_HOME/incoming/deploy.sh'"

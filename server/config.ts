@@ -46,6 +46,8 @@ export const serverConfig = {
 
 export interface ServerEnv {
   port: number; // PORT，默认 8790
+  /** HOST：监听的地址，默认 null（所有网卡）；服务器上设为 127.0.0.1，只让本机的 nginx 访问。 */
+  host: string | null;
   dbPath: string; // DB_PATH，默认 data/try-catch.db
   staticDir: string | null; // STATIC_DIR，默认 dist；设为空字符串时为 null（不提供静态文件）
   backupDir: string; // BACKUP_DIR，默认 data/backups
@@ -56,6 +58,7 @@ export function readEnv(env: Record<string, string | undefined>): ServerEnv {
   // TODO(规则待定): PORT、DB_PATH、BACKUP_DIR 设成空字符串时按「没设置」处理（STATIC_DIR 的空字符串有专门含义）
   return {
     port: parsePort(nonEmpty(env.PORT)),
+    host: nonEmpty(env.HOST) ?? null,
     dbPath: nonEmpty(env.DB_PATH) ?? 'data/try-catch.db',
     staticDir: staticDirFrom(env.STATIC_DIR),
     backupDir: nonEmpty(env.BACKUP_DIR) ?? 'data/backups',

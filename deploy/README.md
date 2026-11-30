@@ -1,175 +1,161 @@
-# Try Catch 部署说明（v0.3）
+# Try Catch 部署说明
 
-写给负责人。按顺序做，命令可以直接复制。
+和修仙游戏部署在同一台服务器（Debian 12 + 宝塔 + pm2），做法也一样：
 
-- 服务跑在服务器的 `127.0.0.1:8790`，前端页面和 `/api` 接口都由同一个 Node 进程提供。
-- 外部访问由 nginx 负责 HTTPS，nginx 反代到 8790。
-- 下面的命令假设：Ubuntu / Debian 系 Linux（64 位），有 sudo 权限，域名已经解析到这台服务器。
-- 代码放在 `/opt/try-catch`，数据库在 `/opt/try-catch/data/`。
+- **推送 `main` 自动部署。** GitHub Actions 在 GitHub 的机器上跑测试、构建、打包，通过 SSH 传到服务器，再执行服务器上的部署脚本。
+- **服务器上不拉代码、不构建、不用 `npm install`。** 包里已经带好数据库驱动。
+- 一个 Node 进程同时提供页面和 `/api` 接口，只监听 `127.0.0.1:8790`，由宝塔的 nginx 对外提供 HTTPS。
+- 数据库是一个 SQLite 文件。
+
+部署脚本 `deploy/server/deploy.sh` 每次做的事：
+
+1. 检查新包能在服务器上加载数据库驱动，备份数据库；
+2. 切换到新版本，旧版本留作 `app.prev`；
+3. 用 pm2 重启（服务启动时自己执行数据库迁移）；
+4. 健康检查。
+
+重启或健康检查失败时，代码切回旧版本，数据库恢复到部署前的备份，服务照常运行。
 
 ---
 
-## 1. 服务器要求
+## 一、第一次部署前（只做一次）
 
-- Linux（x86_64），能访问外网（安装 Node 和 npm 包）。
-- Node.js 22。用 NodeSource 装到系统里，systemd 服务才能找到 `node`：
+### 1. 服务器
 
+服务器上已经有修仙游戏用的 Node 22 和 pm2，不用再装。确认一下：
+
+```bash
+node -v    # v22.x
+pm2 -v
+```
+
+建目录：
+
+```bash
+mkdir -p /www/wwwroot/try-catch
+```
+
+- 修仙游戏的目录里如果有 `deploy.env`（用来给 SSH 补 node / pm2 的路径），把它也复制一份过来：
+  `cp /www/wwwroot/xiuxian/deploy.env /www/wwwroot/try-catch/`。没有就跳过。
+- 配置文件 `/www/wwwroot/try-catch/.env` 第一次部署时自动生成，不用自己写。
+
+### 2. 宝塔站点（反向代理 + HTTPS）
+
+1. 网站 → 添加站点：填 Try Catch 的域名，PHP 版本选「纯静态」。
+2. 站点设置 → 反向代理 → 添加：目标 URL `http://127.0.0.1:8790`，发送域名 `$host`。
+3. 站点设置 → SSL → Let's Encrypt 申请证书，打开「强制 HTTPS」。
+4. 防火墙和安全组**不要**放行 8790：服务只监听本机，统一由 nginx 对外。
+
+### 3. GitHub 仓库设置
+
+打开 try-catch 仓库的 Settings → Secrets and variables → Actions，填这几项：
+
+| 类型 | 名称 | 值 |
+|---|---|---|
+| Secret | `SERVER_HOST` | 服务器 IP 或域名 |
+| Secret | `SERVER_USER` | 部署用户，例如 `root` |
+| Secret | `SERVER_SSH_KEY` | SSH 私钥文件的完整内容 |
+| Secret | `SERVER_PORT` | SSH 端口，是 22 可以不填 |
+| Variable | `DEPLOY_SERVER` | `true` |
+| Variable | `SERVER_APP_DIR` | `/www/wwwroot/try-catch`，就是这个值可以不填 |
+
+- 值和修仙游戏仓库里填的一样。
+- SSH 私钥可以用修仙游戏那一把（`xiuxian_deploy` 文件）。GitHub 上保存过的 Secret 看不到内容，要从你电脑上的那个文件里复制。
+- 私钥文件找不到了，就重新生成一把：
   ```bash
-  curl -fsSL https://deb.nodesource.com/setup_22.x | sudo -E bash -
-  sudo apt-get install -y nodejs git
-  node -v    # 应显示 v22.x
+  ssh-keygen -t ed25519 -f trycatch_deploy -N "" -C "github-deploy"
   ```
+  再把 `trycatch_deploy.pub` 的内容追加到服务器上部署用户的 `~/.ssh/authorized_keys`。
+- `DEPLOY_SERVER` 没设成 `true` 之前，推送 `main` 只会跳过部署，不会报错。
 
-  用 nvm 装也可以，但 node 只在那个用户下可用，systemd 找不到。那样要把 `try-catch.service` 里的 `ExecStart` 改成 node 的绝对路径。
-- git。
-- 只有当 npm 下载不到 better-sqlite3 的预编译包时才需要编译工具：`sudo apt-get install -y build-essential python3`。
+### 4. 第一次部署
 
-## 2. 拿代码
+上面都配好后，推送一次 `main`。或者在 GitHub 的 Actions → Deploy → Run workflow 手动运行，可以选分支。
 
-推荐在服务器上直接 `git clone`：
+部署成功后：
 
-```bash
-sudo mkdir -p /opt/try-catch
-sudo git clone <你的仓库地址> /opt/try-catch
-```
+- 打开 `https://你的域名/` 应该能看到游戏；
+- `https://你的域名/api/health` 应该返回 `{"ok":true,"version":"0.3.0",...}`。
 
-备选：在本地执行 `npm run build` 后，只把 `dist/`、`dist-server/`、`package.json`、`package-lock.json` 上传到 `/opt/try-catch`，然后到第 3 节执行 `npm ci --omit=dev`（不执行 `npm run build`）。
+---
 
-## 3. 创建运行用户，安装依赖，构建
+## 二、日常
 
-服务用单独的 `trycatch` 用户运行（只做一次）：
+- **更新**：推送 `main` 就行，部署进度在 GitHub 的 Actions 页面看。
+- **日志**：`pm2 logs try-catch`
+- **重启**：`pm2 restart try-catch`
 
-```bash
-sudo useradd --create-home --shell /usr/sbin/nologin trycatch
-sudo chown -R trycatch:trycatch /opt/try-catch
-```
+### 运维命令
 
-以后的 npm 命令都以 `trycatch` 用户执行，在 `/opt/try-catch` 里：
+都在 `/www/wwwroot/try-catch` 里执行：
 
 ```bash
-cd /opt/try-catch
-sudo -u trycatch npm ci
-sudo -u trycatch npm run build
+cd /www/wwwroot/try-catch
+node --env-file=.env app/dist-server/admin.js info                          # 数据库路径、表结构版本、创建时间
+node --env-file=.env app/dist-server/admin.js backup                        # 立刻备份一次，打印备份文件路径
+node --env-file=.env app/dist-server/admin.js list-users                    # 列出用户
+node --env-file=.env app/dist-server/admin.js reset-password 用户名 新密码   # 重置密码（至少 6 位），这个人所有设备都要重新登录
+node --env-file=.env app/dist-server/admin.js delete-user 用户名 --yes      # 删除用户和他的存档；不加 --yes 只提示，不删除
 ```
 
-`npm run build` 生成两份产物：`dist/`（前端页面）和 `dist-server/`（服务端）。
+- 用户名不区分大小写。
+- 玩家忘了密码，就用 `reset-password` 给他一个新密码，再告诉他。
+- 命令行里的密码会留在 shell 历史里，用完可以执行 `history -c` 清掉。
+- 删除用户不可恢复，想留底先执行 `backup`。
 
-如果用的是第 2 节的备选方式（上传了构建产物），第三步改成只执行 `sudo -u trycatch npm ci --omit=dev`，不要执行 `npm run build`。
+### 备份
 
-## 4. 注册 systemd 服务
+- **每天自动备份**：每天 04:00（北京时间）备份到 `data/backups/`，只保留最近 7 份。
+- **部署前自动备份**：每次部署前备份到 `backups/`，只保留最近 14 份。
+
+### 恢复数据库
+
+会丢掉备份时间之后的所有数据，先确认要恢复哪一份：
 
 ```bash
-sudo cp /opt/try-catch/deploy/try-catch.service /etc/systemd/system/
-sudo systemctl daemon-reload
-sudo systemctl enable --now try-catch
-sudo systemctl status try-catch --no-pager
-curl -s http://127.0.0.1:8790/api/health
+cd /www/wwwroot/try-catch
+ls backups data/backups                     # 找到要恢复的备份
+pm2 stop try-catch
+mkdir -p data/broken && mv data/try-catch.db* data/broken/   # 数据库连同 -wal、-shm 一起挪走留底
+cp backups/某个备份.db data/try-catch.db
+pm2 start try-catch
 ```
 
-`curl` 应返回 `{"ok":true,"version":"0.3.0",...}`。
+- 数据库是 WAL 模式，`-wal`、`-shm` 是它的配套文件，要和主文件一起挪走。
+- 只覆盖主文件、留下旧的 `-wal` 的话，旧的改动会被接到备份后面，数据就乱了。
+- 确认恢复好了以后，`data/broken/` 可以删掉。
 
-查看日志：`journalctl -u try-catch -f`（Ctrl+C 退出）。正常启动时日志里有一行：`try-catch server v0.3.0 listening on :8790 (db: data/try-catch.db, static: dist)`。
-
-可以在 `try-catch.service` 的 `Environment=` 里加下面这些变量（不加就用默认值，路径相对于 `/opt/try-catch`）：
-
-| 变量 | 默认值 | 说明 |
-| --- | --- | --- |
-| `PORT` | `8790` | 监听端口 |
-| `DB_PATH` | `data/try-catch.db` | 数据库文件 |
-| `STATIC_DIR` | `dist` | 前端页面目录（设为空字符串则不提供页面） |
-| `BACKUP_DIR` | `data/backups` | 备份目录 |
-
-改完 `.service` 文件后执行 `sudo systemctl daemon-reload && sudo systemctl restart try-catch`。
-
-## 5. nginx 反向代理和 HTTPS
+### 手动回滚代码
 
 ```bash
-sudo apt-get install -y nginx certbot
-sudo cp /opt/try-catch/deploy/nginx.conf.example /etc/nginx/sites-available/try-catch
-sudo ln -sf /etc/nginx/sites-available/try-catch /etc/nginx/sites-enabled/try-catch
-sudo rm -f /etc/nginx/sites-enabled/default
-sudo mkdir -p /var/www/html
+cd /www/wwwroot/try-catch && mv app app.bad && mv app.prev app && pm2 restart try-catch
 ```
 
-1. 编辑 `/etc/nginx/sites-available/try-catch`，把所有 `your.domain.example` 换成你的域名。
-2. **第一次部署**：证书还没有，`nginx -t` 会因为找不到证书文件而失败。先把文件里第二个 `server { ... }` 块（带 `listen 443 ssl` 的那一整块）每一行前面加 `#` 注释掉，然后：
+### 配置
 
-   ```bash
-   sudo nginx -t && sudo systemctl reload nginx
-   sudo certbot certonly --webroot -w /var/www/html -d 你的域名
-   ```
+`.env` 是第一次部署时自动生成的，内容如下：
 
-3. 证书申请成功后，取消注释那一段，再执行：
-
-   ```bash
-   sudo nginx -t && sudo systemctl reload nginx
-   ```
-
-4. 在浏览器打开 `https://你的域名/`，应能看到游戏页面；`https://你的域名/api/health` 应返回健康检查的 JSON。
-
-证书由 certbot 自动续期，续期走的是 webroot 方式，所以 80 端口那段 `/.well-known/acme-challenge/` 不能删。测试续期：`sudo certbot renew --dry-run`。
-
-## 6. 备份与恢复
-
-- 自动备份：每天 04:00 备份到 `/opt/try-catch/data/backups/`，文件名 `try-catch-YYYYMMDD.db`，只保留最近 7 份。时刻按 `server/config.ts` 里的 UTC+8 计算，和服务器系统时区无关。
-- 手动备份：
-
-  ```bash
-  cd /opt/try-catch
-  sudo -u trycatch npm run admin -- backup
-  ```
-
-  命令会打印备份文件的路径。
-
-- 恢复（会丢掉备份时间之后的所有数据，操作前先确认要恢复哪一份）：
-
-  ```bash
-  cd /opt/try-catch
-  ls data/backups                                   # 找到要恢复的备份文件
-  sudo systemctl stop try-catch
-  sudo -u trycatch mkdir -p data/broken
-  sudo -u trycatch mv data/try-catch.db* data/broken/   # 数据库连同 -wal、-shm 一起挪走留底
-  sudo -u trycatch cp data/backups/try-catch-YYYYMMDD.db data/try-catch.db   # YYYYMMDD 换成日期
-  sudo systemctl start try-catch
-  ```
-
-  为什么要一起挪 `-wal`、`-shm`：数据库是 WAL 模式，这两个文件是它的配套文件。如果只覆盖主文件、留下旧的 `-wal`，旧的改动会被接到备份后面，数据就乱了。备份文件本身已经包含全部数据，恢复时不需要这两个文件。
-
-  恢复后检查：`sudo -u trycatch npm run admin -- info` 能打印表结构版本和创建时间。确认没问题后，`data/broken/` 里的旧数据库可以自己删除。
-
-## 7. 运维命令
-
-在 `/opt/try-catch` 里以 `trycatch` 用户执行：
-
-```bash
-sudo -u trycatch npm run admin -- info     # 数据库路径、表结构版本、创建时间
-sudo -u trycatch npm run admin -- backup   # 立刻备份一次，打印备份文件路径
+```
+PORT=8790
+HOST=127.0.0.1
+DB_PATH=data/try-catch.db
+STATIC_DIR=app/dist
+BACKUP_DIR=data/backups
 ```
 
-### 用户管理（C2 起）
+- 路径都相对于 `/www/wwwroot/try-catch`。
+- 改了端口要同时改宝塔里的反向代理。
+- 改完执行 `pm2 restart try-catch` 生效。
 
-在 `/opt/try-catch` 里以 `trycatch` 用户执行：
+## 目录结构
 
-```bash
-cd /opt/try-catch
-sudo -u trycatch npm run admin -- list-users                       # 列出用户：编号、用户名、注册时间、最后在线、存档版本、收藏数量
-sudo -u trycatch npm run admin -- reset-password 用户名 新密码      # 重置密码（至少 6 位），这个人所有设备都要重新登录
-sudo -u trycatch npm run admin -- delete-user 用户名 --yes        # 删除用户和他的存档；不加 --yes 只提示，不删除
 ```
-
-- 用户名不区分大小写，和注册时一样。
-- 命令行里的密码会留在 shell 历史里，用完可以执行 `history -c` 清掉当前会话的记录。
-- 玩家忘记密码，就用 `reset-password` 给他一个新密码，然后告诉他。
-- 删除用户不可恢复。想先留底，先执行 `npm run admin -- backup`。
-
-## 8. 更新版本
-
-```bash
-cd /opt/try-catch
-sudo -u trycatch git pull
-sudo -u trycatch npm ci
-sudo -u trycatch npm run build
-sudo systemctl restart try-catch
+/www/wwwroot/try-catch/
+  .env                配置
+  deploy.env          （可选）给部署脚本补 PATH
+  app/                当前版本（dist/ 页面、dist-server/ 服务端、node_modules/ 数据库驱动、deploy.sh）
+  app.prev/           上一个版本
+  data/try-catch.db   数据库
+  data/backups/       每天的自动备份
+  backups/            每次部署前的备份
 ```
-
-更新前建议先手动备份一次（见第 6 节）。

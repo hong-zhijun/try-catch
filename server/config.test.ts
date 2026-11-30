@@ -5,6 +5,7 @@ describe('readEnv', () => {
   it('没有设置时用默认值', () => {
     expect(readEnv({})).toEqual({
       port: 8790,
+      host: null,
       dbPath: 'data/try-catch.db',
       staticDir: 'dist',
       backupDir: 'data/backups',
@@ -15,12 +16,14 @@ describe('readEnv', () => {
     expect(
       readEnv({
         PORT: '9000',
+        HOST: '127.0.0.1',
         DB_PATH: '/var/lib/try-catch/main.db',
         STATIC_DIR: 'public',
         BACKUP_DIR: '/var/backups/try-catch',
       }),
     ).toEqual({
       port: 9000,
+      host: '127.0.0.1',
       dbPath: '/var/lib/try-catch/main.db',
       staticDir: 'public',
       backupDir: '/var/backups/try-catch',
