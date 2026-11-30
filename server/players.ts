@@ -5,7 +5,7 @@
 import type Database from 'better-sqlite3';
 import type { Clock } from '../src/core/clock';
 import type { PvpFighterView } from '../src/core/pvp';
-import { emptyGym, type SaveV8 } from '../src/core/save';
+import { emptyGym, type SaveV9 } from '../src/core/save';
 import { calcStats } from '../src/core/stats';
 import { serverConfig } from './config';
 import { requireUser } from './auth';
@@ -80,7 +80,7 @@ function findPlayerId(db: Database.Database, id: number): { id: number } | undef
  * 防守队的卡片数据。maxHp 按配置算的基础值（不含作息），卡片上不显示，只为满足 PvpFighterView 的类型。
  * TODO(规则待定): 同事列表按用户名的 name_key 排序（文档只写了「按用户名排序」）。
  */
-function viewsOf(save: SaveV8): PvpFighterView[] {
+function viewsOf(save: SaveV9): PvpFighterView[] {
   return entrantsOf(save, save.defense).map(({ member, shiny }) => ({
     uid: member.uid,
     creatureId: member.creatureId,

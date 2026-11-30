@@ -5,7 +5,7 @@
 import { stageConfig } from '../data/stage-config';
 import type { StageId } from '../data/types';
 import { versionOf } from './individual';
-import { LOG_LIMIT, recordBestStage, type Individual, type LogEntry, type SaveV8 } from './save';
+import { LOG_LIMIT, recordBestStage, type Individual, type LogEntry, type SaveV9 } from './save';
 import { findCreature } from './spawn';
 
 /** 还能升阶的阶段（lts 之外）。 */
@@ -38,7 +38,7 @@ export function mergeCostOf(ind: Individual): number | null {
  * 同等级保持收藏里的原顺序。目标不存在、或目标本身在 excluded 里（交换中不能当目标）时返回空数组。
  */
 export function mergeCandidates(
-  save: SaveV8,
+  save: SaveV9,
   targetUid: string,
   excluded: readonly string[] = [],
 ): Individual[] {
@@ -65,11 +65,11 @@ export function mergeCandidates(
  * materialUids 的数量必须正好等于 mergeCostOf，不能重复，且都在 mergeCandidates 里，否则抛错。
  */
 export function mergeBranch(
-  save: SaveV8,
+  save: SaveV9,
   targetUid: string,
   materialUids: string[],
   now: number,
-): SaveV8 {
+): SaveV9 {
   const target = save.collection.find((item) => item.uid === targetUid);
   if (target === undefined) {
     throw new Error(`找不到要升阶的个体 ${targetUid}`);
@@ -99,7 +99,7 @@ export function mergeBranch(
     text: `merged: ${findCreature(target.creatureId).name} → ${versionOf(target.level, next)}`,
     tone: 'ok',
   };
-  const merged: SaveV8 = {
+  const merged: SaveV9 = {
     ...save,
     collection,
     log: [entry, ...save.log].slice(0, LOG_LIMIT),

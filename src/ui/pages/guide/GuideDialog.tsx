@@ -30,6 +30,8 @@ import styles from './GuideDialog.module.css';
 export interface GuideDialogProps {
   open: boolean;
   onClose: () => void;
+  /** 底部「更新日志」：手机顶栏放不下更新日志按钮，从这里进。不给就不显示。 */
+  onOpenChangelog?: () => void;
 }
 
 /** 克制链：从续命系开始，顺着「克制谁」走一圈回到起点（01 文档 3.3）。 */
@@ -72,7 +74,7 @@ const SAMPLE_GYM = gyms[0];
  * 玩法说明：顶栏「玩法」按钮打开，每个账号第一次进游戏时自动弹一次。
  * 说明里的数字都从配置里读，族群、稀有度、阶段、徽章用游戏里一样的标签和章。
  */
-export function GuideDialog({ open, onClose }: GuideDialogProps) {
+export function GuideDialog({ open, onClose, onOpenChangelog }: GuideDialogProps) {
   const chain = counterChain();
   return (
     <Modal
@@ -81,9 +83,12 @@ export function GuideDialog({ open, onClose }: GuideDialogProps) {
       size="wide"
       title="玩法说明"
       footer={
-        <Button variant="primary" onClick={onClose}>
-          知道了
-        </Button>
+        <>
+          {onOpenChangelog !== undefined && <Button onClick={onOpenChangelog}>更新日志</Button>}
+          <Button variant="primary" onClick={onClose}>
+            知道了
+          </Button>
+        </>
       }
     >
       <p className={styles.lead}>

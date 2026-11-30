@@ -1,9 +1,9 @@
 import { describe, expect, it } from 'vitest';
 import { createRng } from '../../../core/rng';
-import { newSave, type SaveV8 } from '../../../core/save';
+import { newSave, type SaveV9 } from '../../../core/save';
 import { bagSections } from './bag-view';
 
-function withBlocks(blocks: Partial<SaveV8['supplies']['blocks']>): SaveV8 {
+function withBlocks(blocks: Partial<SaveV9['supplies']['blocks']>): SaveV9 {
   const save = newSave(0, createRng(1));
   return {
     ...save,

@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { supplyConfig } from '../data/supply-config';
 import { createRng } from './rng';
-import { migrate, newSave, parseSave, SAVE_VERSION, type Individual, type SaveV8 } from './save';
+import { migrate, newSave, parseSave, SAVE_VERSION, type Individual, type SaveV9 } from './save';
 import { skillFieldsOf } from './stats';
 import {
   archive,
@@ -43,11 +43,11 @@ function ind(overrides: Partial<Individual> & Pick<Individual, 'uid'>): Individu
   };
 }
 
-function fresh(): SaveV8 {
+function fresh(): SaveV9 {
   return newSave(NOW, createRng(7));
 }
 
-function withSupplies(save: SaveV8, patch: Partial<SaveV8['supplies']>): SaveV8 {
+function withSupplies(save: SaveV9, patch: Partial<SaveV9['supplies']>): SaveV9 {
   return { ...save, supplies: { ...save.supplies, ...patch } };
 }
 
@@ -164,7 +164,7 @@ describe('兑换（R14）', () => {
 });
 
 describe('归档（R6、R7、R13、R25）', () => {
-  const base = (): SaveV8 => {
+  const base = (): SaveV9 => {
     const save = fresh();
     return {
       ...save,

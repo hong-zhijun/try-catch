@@ -3,7 +3,7 @@ import { creatures } from '../data/creatures';
 import { learnsetOf } from '../data/learnsets';
 import { createRng } from './rng';
 import { applyBattleGrowth, evolutionTarget, evolve, learnForLevels } from './growth';
-import { newSave, type Individual, type SaveV8 } from './save';
+import { newSave, type Individual, type SaveV9 } from './save';
 import { defaultLoadout, expToNext, skillsKnownAt } from './stats';
 
 /** 本地时间。2026-11-27 是周五，2026-11-26 是周四。 */
@@ -37,7 +37,7 @@ function individual(overrides: Partial<Individual> = {}): Individual {
 }
 
 /** 收藏里放这些个体的存档（其余是新存档）。 */
-function saveOf(...collection: Individual[]): SaveV8 {
+function saveOf(...collection: Individual[]): SaveV9 {
   return {
     ...newSave(0, createRng(1)),
     collection,

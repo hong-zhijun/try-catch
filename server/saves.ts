@@ -5,7 +5,7 @@
  */
 import type Database from 'better-sqlite3';
 import type { Clock } from '../src/core/clock';
-import { parseSave, SAVE_VERSION, type SaveV8 } from '../src/core/save';
+import { parseSave, SAVE_VERSION, type SaveV9 } from '../src/core/save';
 import { battleConfig } from '../src/data/battle-config';
 import type {
   SaveConflictBody,
@@ -36,7 +36,7 @@ export interface SaveDeps {
  * 服务端的基本检查（S2）：parseSave 已经查过结构、精灵编号、队伍和图鉴，这里只补等级范围。
  * 通过返回 null，否则返回中文原因。
  */
-export function checkSave(save: SaveV8): string | null {
+export function checkSave(save: SaveV9): string | null {
   for (const item of save.collection) {
     if (!Number.isInteger(item.level) || item.level < 1 || item.level > battleConfig.maxLevel) {
       return `收藏里有精灵的等级不在 1 到 ${battleConfig.maxLevel} 之间`;

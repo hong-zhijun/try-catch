@@ -6,6 +6,7 @@ import { hasSeenGuide, markGuideSeen } from '../../state/guide-seen';
 import { useSession, type SyncStatus } from '../../state/session-store';
 import { localStorageAdapter } from '../../state/storage';
 import { Button } from '../components/Button';
+import { ChangelogDialog } from '../pages/changelog/ChangelogDialog';
 import { GuideDialog } from '../pages/guide/GuideDialog';
 import styles from './AppShell.module.css';
 
@@ -24,9 +25,10 @@ export interface AppShellProps {
 }
 
 /**
- * 应用框架（U1 1.2）：顶栏只有 logo（回工作台）、时间和时段、玩法说明、同步状态、用户名、退出登录；
+ * 应用框架（U1 1.2）：顶栏只有 logo（回工作台）、时间和时段、玩法说明、更新日志、同步状态、用户名、退出登录；
  * 页面导航和手机底部导航都已去掉，各功能是工作台上的区块。时间和时段从游戏状态的 now 计算。
  * 玩法说明：每个账号第一次进游戏时自动弹一次，关掉后记下来；之后点顶栏的「玩法」再看。
+ * 更新日志：电脑端在「玩法」旁边；手机端顶栏放不下第二个按钮（360px 宽会溢出），从玩法说明底部进。
  */
 export function AppShell({ children }: AppShellProps) {
   const now = useGame((s) => s.now);
@@ -37,6 +39,8 @@ export function AppShell({ children }: AppShellProps) {
   const [guideOpen, setGuideOpen] = useState(
     () => user !== null && !hasSeenGuide(localStorageAdapter, user.id),
   );
+
+  const [changelogOpen, setChangelogOpen] = useState(false);
 
   const closeGuide = () => {
     setGuideOpen(false);
@@ -80,6 +84,9 @@ export function AppShell({ children }: AppShellProps) {
                   ?
                 </span>
               </Button>
+              <Button size="sm" className={styles.changelog} onClick={() => setChangelogOpen(true)}>
+                更新日志
+              </Button>
               <span className={styles.sync} data-status={status} title={SYNC_LABEL[status]}>
                 <i className={styles.dot} aria-hidden="true" />
                 <span className={styles.syncText}>{SYNC_LABEL[status]}</span>
@@ -100,7 +107,15 @@ export function AppShell({ children }: AppShellProps) {
       </header>
 
       <main className={styles.page}>{children}</main>
-      <GuideDialog open={guideOpen} onClose={closeGuide} />
+      <GuideDialog
+        open={guideOpen}
+        onClose={closeGuide}
+        onOpenChangelog={() => {
+          closeGuide();
+          setChangelogOpen(true);
+        }}
+      />
+      <ChangelogDialog open={changelogOpen} onClose={() => setChangelogOpen(false)} />
     </>
   );
 }

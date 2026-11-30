@@ -2,7 +2,7 @@ import type Database from 'better-sqlite3';
 import { afterEach, describe, expect, it } from 'vitest';
 import { createManualClock } from '../src/core/clock';
 import { createRng } from '../src/core/rng';
-import { newSave, SAVE_VERSION, type SaveV8 } from '../src/core/save';
+import { newSave, SAVE_VERSION, type SaveV9 } from '../src/core/save';
 import { CLIENT_VERSION } from '../src/shared/api';
 import { createApp, type App } from './app';
 import { APP_VERSION, serverConfig } from './config';
@@ -66,7 +66,7 @@ async function account(app: App, name: string): Promise<string> {
   return tokenOf(res);
 }
 
-function freshSave(): SaveV8 {
+function freshSave(): SaveV9 {
   return newSave(NOW, createRng(1));
 }
 

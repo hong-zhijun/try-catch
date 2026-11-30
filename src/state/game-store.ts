@@ -19,11 +19,12 @@ import {
   type LogEntry,
   type NewIndividual,
   type SaveEvent,
-  type SaveV8,
+  type SaveV9,
 } from '../core/save';
 import { displayInfo, onPageHidden, onPageVisible } from '../core/specials';
 import { applyBattleGrowth, learnForLevels, type GrowthReport } from '../core/growth';
 import { applyDelivery, type Delivery, type DeliveryOutcome } from '../core/delivery';
+import { receiveGifts as receiveGiftsInSave } from '../core/gift';
 import { mergeBranch as mergeBranchInSave } from '../core/stage';
 import {
   archive as archiveInSave,
@@ -54,6 +55,7 @@ import {
   type WorldEvent,
 } from '../core/world';
 import type { AreaId } from '../data/areas';
+import type { GiftDef } from '../data/gift-config';
 import { catchBlocks, type CatchBlockId } from '../data/catch-blocks';
 import { battleConfig } from '../data/battle-config';
 import { creatures } from '../data/creatures';
@@ -82,7 +84,7 @@ export interface GameState {
   /** 游戏时间，每次 tick 更新。 */
   now: number;
   /** 统一存档：世界、日志、收集、图鉴、事件流水、队伍都在这里。 */
-  save: SaveV8;
+  save: SaveV9;
   /** 调试用：下一次生成的遭遇为闪光，用掉后自动关闭。 */
   nextShiny: boolean;
   /** 调试用：按住判定必定成功（07 E23，只替换掷骰，方便验收别的功能）。只存在内存里，不写进存档。 */
@@ -173,6 +175,8 @@ export interface GameState {
   mergeBranch(targetUid: string, materialUids: string[]): void;
   /** 每日领用（09 R4、R5）：能领时领掉并返回报告，不能领返回 null。 */
   claimSupplies(): ClaimReport | null;
+  /** 发还没收的礼包（src/data/gift-config.ts），返回这次发了哪些；都收过时返回空数组、存档不变。 */
+  receiveGifts(): GiftDef[];
   /** 用复用点兑换捕获块（R14）。点数不够等不合法时抛错，由界面提示。 */
   exchangeBlocks(id: CatchBlockId, count: number): void;
   /**
@@ -241,7 +245,7 @@ export function createGameStore(deps: GameStoreDeps): StoreApi<GameState> {
   const loaded = loadSave(storage, clock.now(), rng, () => reportSaveError(clock.now()));
 
   return createStore<GameState>()((set, get) => {
-    const persist = (save: SaveV8): void => {
+    const persist = (save: SaveV9): void => {
       try {
         writeSave(storage, save);
       } catch (error) {
@@ -254,7 +258,7 @@ export function createGameStore(deps: GameStoreDeps): StoreApi<GameState> {
      * 用一个新存档替换当前存档，更新 updatedAt 并写入。所有写存档的路径都从这里过：
      * 图鉴已捕获种数增加时，看有没有区域刚好在这次解锁（07 E1、E6），有就写一条日志，并记进 unlockedNotice。
      */
-    const replaceSave = (next: SaveV8, now: number): void => {
+    const replaceSave = (next: SaveV9, now: number): void => {
       const opened = newlyUnlocked(get().save.dex.caught.length, next.dex.caught.length);
       const notices = opened.map((area): LogEntry => ({
         at: now,
@@ -275,7 +279,7 @@ export function createGameStore(deps: GameStoreDeps): StoreApi<GameState> {
     const commit = (
       patch: Partial<
         Pick<
-          SaveV8,
+          SaveV9,
           'world' | 'collection' | 'dex' | 'events' | 'team' | 'defense' | 'supplies' | 'gym'
         >
       >,
@@ -392,7 +396,7 @@ export function createGameStore(deps: GameStoreDeps): StoreApi<GameState> {
           text: resultLogText(gymId, tier, settled.report),
           tone: won ? 'ok' : 'bad',
         };
-        const withResult: SaveV8 = {
+        const withResult: SaveV9 = {
           ...settled.save,
           log: [entry, ...settled.save.log].slice(0, LOG_LIMIT),
         };
@@ -736,6 +740,14 @@ export function createGameStore(deps: GameStoreDeps): StoreApi<GameState> {
         }
         replaceSave(result.save, now);
         return result.report;
+      },
+      receiveGifts() {
+        const now = clock.now();
+        const result = receiveGiftsInSave(get().save, now);
+        if (result.received.length > 0) {
+          replaceSave(result.save, now);
+        }
+        return result.received;
       },
       exchangeBlocks(id, count) {
         const now = clock.now();

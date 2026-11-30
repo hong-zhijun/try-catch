@@ -1,5 +1,5 @@
 import { gymUsage } from '../../../core/gym';
-import type { SaveV8 } from '../../../core/save';
+import type { SaveV9 } from '../../../core/save';
 import { gyms } from '../../../data/gyms';
 import { GymBadge } from '../../components/GymBadge';
 import { usageText } from '../../gym-view';
@@ -7,7 +7,7 @@ import { DeskBlock } from './DeskBlock';
 import styles from './GymBlock.module.css';
 
 export interface GymBlockProps {
-  save: SaveV8;
+  save: SaveV9;
   now: number;
   className?: string;
 }

@@ -1,11 +1,11 @@
 import { batchArchivePlan } from '../../../core/supply';
-import type { SaveV8 } from '../../../core/save';
+import type { SaveV9 } from '../../../core/save';
 import { speciesCount } from '../roster/roster';
 import { DeskBlock } from './DeskBlock';
 import styles from './RosterBlock.module.css';
 
 export interface RosterBlockProps {
-  save: SaveV8;
+  save: SaveV9;
   /** 交换中的个体（S23）：不算进可以归档的重复。 */
   locked: readonly string[];
   className?: string;

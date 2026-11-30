@@ -16,7 +16,7 @@ import type { BlockBundle } from '../data/supply-config';
 import type { WildSpec } from './battle';
 import { rollTraits } from './individual';
 import type { Rng } from './rng';
-import { addBundle, type SaveV8 } from './save';
+import { addBundle, type SaveV9 } from './save';
 import { bundleText, gameDay } from './supply';
 
 /** 1970-01-04 是周日，它的日编号是 3。 */
@@ -39,7 +39,7 @@ export function gameWeek(ms: number): number {
  * 今天和本周还能挑战几次（G6、G8）。记下的日期（周）等于现在 → 上限减已用；
  * 记下的早于现在 → 已经过期，按没用过算；记下的晚于现在（调试面板往回拨了时钟）→ 当作已经用满，不能刷次数（同 R18）。
  */
-export function gymUsage(save: SaveV8, now: number): { dayLeft: number; weekLeft: number } {
+export function gymUsage(save: SaveV9, now: number): { dayLeft: number; weekLeft: number } {
   const { gym } = save;
   return {
     dayLeft: leftIn(gym.dayKey, gym.dayCount, gameDay(now), gymConfig.dailyLimit),
@@ -63,7 +63,7 @@ function leftIn(key: number | null, count: number, current: number, limit: numbe
  */
 export type TierState = 'open' | 'cleared' | 'locked-tier' | 'locked-gym';
 
-export function tierState(save: SaveV8, gymId: GymId, tier: GymTier): TierState {
+export function tierState(save: SaveV9, gymId: GymId, tier: GymTier): TierState {
   const { requires } = findGym(gymId);
   if (
     requires !== undefined &&
@@ -83,7 +83,7 @@ export function tierState(save: SaveV8, gymId: GymId, tier: GymTier): TierState 
  * 依次检查：这一轮开放了没有、今天次数、本周次数、出战队伍。
  */
 export function canChallenge(
-  save: SaveV8,
+  save: SaveV9,
   gymId: GymId,
   tier: GymTier,
   now: number,
@@ -115,7 +115,7 @@ export function canChallenge(
  * 开打时扣一次（G6）：不管输赢、中途关掉都算用掉。返回扣过之后的新存档（不写日志，日志由 store 写）。
  * 不能开打（canChallenge 不为 null）时抛错。
  */
-export function startGymChallenge(save: SaveV8, gymId: GymId, tier: GymTier, now: number): SaveV8 {
+export function startGymChallenge(save: SaveV9, gymId: GymId, tier: GymTier, now: number): SaveV9 {
   const reason = canChallenge(save, gymId, tier, now);
   if (reason !== null) {
     throw new Error(reason);
@@ -169,11 +169,11 @@ export interface GymReport {
  * 没赢：存档原样返回，report 写明没过。调用方保证这一轮是开放的（startGymChallenge 检查过）。
  */
 export function settleGym(
-  save: SaveV8,
+  save: SaveV9,
   gymId: GymId,
   tier: GymTier,
   won: boolean,
-): { save: SaveV8; report: GymReport } {
+): { save: SaveV9; report: GymReport } {
   const before = save.gym.cleared[gymId];
   if (!won) {
     return {
@@ -184,7 +184,7 @@ export function settleGym(
   const def = findGym(gymId).tiers[tier];
   const first = tier > before;
   const badge: GymClear = first ? tier : before;
-  const next: SaveV8 = {
+  const next: SaveV9 = {
     ...save,
     supplies: {
       ...save.supplies,

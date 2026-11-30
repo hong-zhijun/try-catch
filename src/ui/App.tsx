@@ -1,4 +1,5 @@
 import { lazy, Suspense, useEffect, type ReactNode } from 'react';
+import { giftText, pendingGifts } from '../core/gift';
 import { findCreature } from '../core/spawn';
 import { areas } from '../data/areas';
 import { locations } from '../data/locations';
@@ -121,6 +122,7 @@ function GameRoot() {
     <>
       <SaveErrorWatcher />
       <UnlockWatcher />
+      <GiftWatcher />
       <VisibilityWatcher />
       <TradeEvolutions />
       <BossKey />
@@ -194,6 +196,30 @@ function UnlockWatcher() {
     }
     dismiss(notice);
   }, [notice, dismiss, toast]);
+  return null;
+}
+
+/**
+ * 礼包（src/data/gift-config.ts）：存档读好、没有等着选的冲突时，把没收的礼包发了，每个弹一条提示。
+ * 换成云端存档后如果那份还没收，会再发一次（礼包编号记在存档里，同一份存档只收一次）。
+ */
+function GiftWatcher() {
+  const toast = useToast();
+  const pending = useGame((s) => pendingGifts(s.save).length);
+  const conflict = useSession((s) => s.conflict);
+  const status = useSession((s) => s.status);
+  useEffect(() => {
+    if (pending === 0 || conflict !== null || status === 'outdated') {
+      return;
+    }
+    for (const gift of gameStore.getState().receiveGifts()) {
+      toast({
+        type: 'success',
+        title: `${gift.title}，送你一份礼包`,
+        text: `${giftText(gift)}，已经放进背包。`,
+      });
+    }
+  }, [pending, conflict, status, toast]);
   return null;
 }
 

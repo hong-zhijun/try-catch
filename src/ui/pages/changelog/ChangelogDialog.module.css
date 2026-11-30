@@ -1,0 +1,38 @@
+/* 更新日志弹窗：一次更新一节，小标题照玩法说明（GuideDialog.module.css）。颜色、字号、间距只用样式变量。 */
+.entry + .entry {
+  margin-top: var(--sp-5);
+}
+.head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: var(--sp-1) var(--sp-3);
+  margin: 0 0 var(--sp-2);
+  padding-bottom: var(--sp-1);
+  border-bottom: 1px solid var(--c-line);
+}
+.date {
+  font-family: var(--font-num);
+  font-size: var(--fs-sm);
+  color: var(--c-ink-2);
+}
+.title {
+  font-family: var(--font-title);
+  font-weight: 900;
+  font-size: var(--fs-md);
+  letter-spacing: 0.1em;
+}
+.items {
+  display: grid;
+  gap: var(--sp-1);
+  margin: 0;
+  padding-left: var(--sp-5);
+  font-size: var(--fs-md);
+  line-height: 1.7;
+}
+
+@media (max-width: 768px) {
+  .items {
+    font-size: var(--fs-sm);
+  }
+}
