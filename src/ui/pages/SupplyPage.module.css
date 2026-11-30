@@ -164,18 +164,6 @@
   color: var(--c-ink-2);
 }
 
-/* 去花名册的一句话 */
-.toRoster {
-  margin: var(--sp-5) 0 0;
-  font-size: var(--fs-sm);
-  color: var(--c-ink-2);
-}
-.toRoster a {
-  font-family: var(--font-hand);
-  font-size: var(--fs-md);
-  color: var(--c-pen);
-}
-
 @media (max-width: 768px) {
   .claimRow {
     flex-direction: column;

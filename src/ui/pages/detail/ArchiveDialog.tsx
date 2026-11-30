@@ -1,3 +1,4 @@
+import { mergeTargetFor } from '../../../core/stage';
 import { archivePointsOf, preciousReasons } from '../../../core/supply';
 import { versionOf } from '../../../core/individual';
 import type { Individual } from '../../../core/save';
@@ -16,7 +17,7 @@ export interface ArchiveDialogProps {
 
 /**
  * 单只归档的确认框（09 R7、R23）：写明得多少复用点、不能撤销；
- * 闪光、升过阶、等级高的另外用红字提醒一次（R7 ③）。
+ * 闪光、升过阶、等级高的另外用红字提醒一次（R7 ③）；能给同种当合并材料的也提醒（R51）。
  */
 export function ArchiveDialog({ individual, onClose }: ArchiveDialogProps) {
   const archive = useGame((s) => s.archive);
@@ -25,6 +26,8 @@ export function ArchiveDialog({ individual, onClose }: ArchiveDialogProps) {
   const creature = findCreature(individual.creatureId);
   const points = archivePointsOf(individual);
   const precious = preciousReasons(individual);
+  const save = useGame((s) => s.save);
+  const target = mergeTargetFor(save, individual.uid, locked);
 
   const confirm = () => {
     onClose();
@@ -58,6 +61,12 @@ export function ArchiveDialog({ individual, onClose }: ArchiveDialogProps) {
         <span className="num">{versionOf(individual.level, individual.stage)}</span>{' '}
         归档后就离开收藏了，能得 <span className="num">{points}</span> 复用点，不能撤销。
       </p>
+      {target !== null && (
+        <p className={styles.warn}>
+          它可以给 {creature.name}{' '}
+          <span className="num">{versionOf(target.level, target.stage)}</span> 升阶用。
+        </p>
+      )}
       {precious.length > 0 && (
         <p className={styles.warn}>注意：这只是{precious.join('、')}的，确定要归档吗？</p>
       )}

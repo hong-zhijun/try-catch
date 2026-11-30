@@ -138,7 +138,8 @@ export const theme = {
   '--sz-encounter-chrome': '380px',
 
   // 老板键的假表格：只用灰色系和系统无衬线字体（03 文档 2.5）
-  '--font-sans': '"Segoe UI", "Microsoft YaHei", "PingFang SC", "Hiragino Sans GB", "Helvetica Neue", Arial, sans-serif',
+  '--font-sans':
+    '"Segoe UI", "Microsoft YaHei", "PingFang SC", "Hiragino Sans GB", "Helvetica Neue", Arial, sans-serif',
   '--c-boss-bg': '#F5F5F5',
   '--c-boss-bar': '#EBEBEB', // 工具栏、菜单栏
   '--c-boss-bar-d': '#DCDCDC', // 窗口按钮、工具按钮
@@ -167,6 +168,7 @@ export const theme = {
   // 队伍页和进化窗口（B4）
   '--sz-team-art': '150px', // 队伍格子里的立绘宽度（再按体型缩放）
   '--sz-thumb': '56px', // 待命人员的缩略图
+  '--sz-roster-card': '150px', // 花名册宫格一格的最小宽度（电脑端，09 R52）
   '--sz-evo-art': '150px', // 进化窗口里的新旧立绘
 
   // 发布阶段（B5）：履历表的合并分支弹窗

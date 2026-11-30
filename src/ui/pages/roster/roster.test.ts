@@ -4,9 +4,9 @@ import { newSave, type Individual, type SaveV9 } from '../../../core/save';
 import { skillFieldsOf } from '../../../core/stats';
 import {
   defaultRosterFilter,
-  liveSelection,
+  groupMarks,
+  mergeableSpecies,
   rosterGroups,
-  selectBlockedReason,
   speciesCount,
 } from './roster';
 
@@ -80,22 +80,28 @@ describe('rosterGroups（R30、R31）', () => {
   });
 });
 
-describe('勾选（R33）', () => {
+describe('宫格标记（09 R52、R53）', () => {
   const save: SaveV9 = { ...newSave(NOW, createRng(1)), collection, team: ['a'], defense: [] };
+  const groupOf = (id: string) => {
+    const group = rosterGroups(collection, defaultRosterFilter()).find((g) => g.creatureId === id);
+    if (group === undefined) throw new Error(`没有 ${id}`);
+    return group;
+  };
 
-  it('出战队伍里的、交换中的不能勾', () => {
-    expect(selectBlockedReason(save, [], 'a', [])).toBe('在出战队伍里');
-    expect(selectBlockedReason(save, [], 'c', ['c'])).toBe('交换中');
+  it('组里有在队伍、交换中的就标出来', () => {
+    expect(groupMarks(groupOf('003'), save, []).tags).toEqual(['出战']);
+    expect(groupMarks(groupOf('001'), save, ['c']).tags).toEqual(['交换中']);
+    expect(groupMarks(groupOf('002'), save, []).tags).toEqual([]);
   });
 
-  it('勾了会让一种一只不剩的不能勾；已经勾着的总能取消', () => {
-    expect(selectBlockedReason(save, ['b', 'c'], 'e', [])).toBe('每种至少要留一只');
-    expect(selectBlockedReason(save, [], 'd', [])).toBe('每种至少要留一只');
-    expect(selectBlockedReason(save, ['b'], 'c', [])).toBeNull();
-    expect(selectBlockedReason(save, ['b'], 'b', [])).toBeNull();
+  it('凑够材料才标可合并：001 三只 alpha 能合并，002、003 只有一只不能', () => {
+    expect(groupMarks(groupOf('001'), save, []).mergeable).toBe(true);
+    expect(groupMarks(groupOf('002'), save, []).mergeable).toBe(false);
+    expect(groupMarks(groupOf('003'), save, []).mergeable).toBe(false);
+    expect(mergeableSpecies(save, [])).toBe(1);
   });
 
-  it('liveSelection 去掉已经不在收藏里的', () => {
-    expect(liveSelection(save, ['b', 'gone'])).toEqual(['b']);
+  it('交换中的不能当目标也不能当材料：001 只剩一只能用时不可合并', () => {
+    expect(groupMarks(groupOf('001'), save, ['b', 'c']).mergeable).toBe(false);
   });
 });

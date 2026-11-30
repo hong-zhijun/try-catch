@@ -271,35 +271,6 @@ export function archive(
   };
 }
 
-/**
- * 一键归档重复的清单（R8、R24）：只挑普通的重复个体（不在队伍、防守队、交换中，也不珍贵）。
- * 每种精灵如果已经有一只不在清单范围里，普通个体全部归档；否则普通个体里留等级最高的一只（同等级留先抓到的）。
- * 按收藏顺序返回。
- */
-export function batchArchivePlan(save: SaveV9, locked: readonly string[] = []): Individual[] {
-  const plain = (ind: Individual): boolean =>
-    !save.team.includes(ind.uid) &&
-    !save.defense.includes(ind.uid) &&
-    !locked.includes(ind.uid) &&
-    preciousReasons(ind).length === 0;
-
-  const keep = new Set<string>();
-  const byCreature = new Map<string, Individual[]>();
-  for (const ind of save.collection) {
-    const list = byCreature.get(ind.creatureId) ?? [];
-    list.push(ind);
-    byCreature.set(ind.creatureId, list);
-  }
-  for (const list of byCreature.values()) {
-    const plainOnes = list.filter(plain);
-    if (plainOnes.length === list.length && plainOnes.length > 0) {
-      const best = [...plainOnes].sort((a, b) => b.level - a.level || a.caughtAt - b.caughtAt)[0];
-      keep.add(best.uid);
-    }
-  }
-  return save.collection.filter((ind) => plain(ind) && !keep.has(ind.uid));
-}
-
 /** 「Runtime ×5、Exception ×2」：按捕获块等级排，数量为 0 的不写。 */
 export function bundleText(bundle: BlockBundle): string {
   return catchBlocks

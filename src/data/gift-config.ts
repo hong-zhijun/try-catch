@@ -11,6 +11,8 @@ export interface GiftDef {
   title: string;
   /** 发的捕获块。拼写捕获块不限量，不用发。 */
   blocks: BlockBundle;
+  /** 发的复用点，不发就不写。 */
+  points?: number;
 }
 
 export const gifts: GiftDef[] = [
@@ -20,5 +22,12 @@ export const gifts: GiftDef[] = [
     id: 'launch-2026-11',
     title: '庆祝开服',
     blocks: { runtime: 10, exception: 5, throwable: 3, 'catch-all': 1 },
+  },
+  {
+    // 花名册改版补偿（2026-11-30）：去掉一键归档前，有人误把升阶材料一键归档了，负责人定每人补 120 复用点（约 1 个万能块）。
+    id: 'roster-2026-11-30',
+    title: '花名册改版补偿',
+    blocks: {},
+    points: 120,
   },
 ];

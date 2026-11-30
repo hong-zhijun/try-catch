@@ -12,9 +12,11 @@ import {
   type GymTier,
 } from '../../../data/gyms';
 import { rarities } from '../../../data/rarities';
+import { skills } from '../../../data/skills';
 import { spawnConfig } from '../../../data/spawn-config';
 import { stageConfig } from '../../../data/stage-config';
 import { supplyConfig } from '../../../data/supply-config';
+import { editors, indentLabels, scheduleLabels, traitConfig } from '../../../data/traits';
 import type { FamilyId, RarityId } from '../../../data/types';
 import { cx } from '../../cx';
 import { Button } from '../../components/Button';
@@ -65,6 +67,48 @@ const DEX_SAMPLES: { status: FileStatus; label: string }[] = [
   { status: 'unseen', label: '没遇到：问号' },
 ];
 const DEX_CREATURES = creatures.filter((creature) => creature.wild).slice(0, DEX_SAMPLES.length);
+
+/** 倍率写成「+5%」。 */
+function plusPercent(multiplier: number): string {
+  return `+${Math.round((multiplier - 1) * 100)}%`;
+}
+
+/** 缩进流派加成的属性名（D43）：倍率大于 1 的那几项。 */
+const STAT_NAMES = { hp: '体力', atk: '攻击', def: '防御', spd: '速度' } as const;
+function indentEffect(id: keyof typeof traitConfig.indent): string {
+  const stats = traitConfig.indent[id];
+  const boosted = (Object.keys(STAT_NAMES) as (keyof typeof STAT_NAMES)[]).filter(
+    (key) => stats[key] > 1,
+  );
+  const multiplier = boosted.length > 0 ? stats[boosted[0]] : 1;
+  return `${boosted.map((key) => STAT_NAMES[key]).join('、')} ${plusPercent(multiplier)}`;
+}
+
+/** 编辑器对应的隐藏技能名（D45），例如「Vim :wq」。 */
+const EDITOR_SKILLS = editors.map((editor) => ({
+  editor,
+  skill: skills.find((skill) => skill.id === traitConfig.editorSkill[editor])?.name ?? '',
+}));
+
+/**
+ * 有缩进经验倍率被动的精灵（D43，缩进蛇一系），按配置识别，不写死编号。
+ * 倍率一样的写成一句：「缩进蛇、缩进巨蟒：空格派经验 ×1.2，Tab 派 ×0.8。」没有这类精灵时为 null。
+ */
+const INDENT_EXP_TEXT = (() => {
+  const groups = new Map<string, string[]>();
+  for (const creature of creatures) {
+    for (const passive of creature.passives ?? []) {
+      if (passive.kind === 'indent-exp') {
+        const key = `空格派经验 ×${passive.space}，Tab 派 ×${passive.tab}`;
+        groups.set(key, [...(groups.get(key) ?? []), creature.name]);
+      }
+    }
+  }
+  if (groups.size === 0) {
+    return null;
+  }
+  return [...groups].map(([rule, names]) => `${names.join('、')}：${rule}。`).join('');
+})();
 
 const STAGES = stageConfig.order;
 const GYM_TIERS: GymTier[] = [1, 2, 3];
@@ -177,8 +221,8 @@ export function GuideDialog({ open, onClose, onOpenChangelog }: GuideDialogProps
         <p className={styles.text}>
           拼写捕获块不限量；其他的每天去工作台的领用处领（每天运行时 ×{supplyConfig.daily.runtime}
           、异常 ×{supplyConfig.daily.exception}，连续领 {supplyConfig.streakLength}{' '}
-          天有额外奖励），也可以把重复的精灵在花名册里归档换复用点，再拿复用点兑换。抓到 ERROR
-          及以上会全服广播。
+          天有额外奖励），也可以在花名册里点开一种精灵，把用不上的归档换复用点，再拿复用点兑换。重复的精灵也是合并升阶的材料，归档前想一想。抓到
+          ERROR 及以上会全服广播。
         </p>
       </section>
 
@@ -193,6 +237,58 @@ export function GuideDialog({ open, onClose, onOpenChangelog }: GuideDialogProps
           <span className="num">{versionOf(23, 'beta')}</span>
           <ExpBar exp={120} need={300} />
         </div>
+      </section>
+
+      <section className={styles.block}>
+        <h4 className={styles.sub}>个体差异：缩进、作息、编辑器</h4>
+        <p className={styles.text}>
+          每只精灵抓到时随机定下这三项，同一种精灵的两只也可能不一样，在履历表里能看到。它们只在战斗里起作用，抓到重复的时候可以挑一只顺手的留下。
+        </p>
+        <div className={styles.table}>
+          <div className={styles.head}>
+            <span>项目</span>
+            <span>类型</span>
+            <span>效果</span>
+          </div>
+          {(['tab', 'space'] as const).map((id) => (
+            <div key={id} className={styles.row}>
+              <span>缩进</span>
+              <span>{indentLabels[id]}</span>
+              <span>{indentEffect(id)}</span>
+            </div>
+          ))}
+          {(['early', 'night'] as const).map((id) => {
+            const rule = traitConfig.schedule[id];
+            return (
+              <div key={id} className={styles.row}>
+                <span>作息</span>
+                <span>{scheduleLabels[id]}</span>
+                <span>
+                  <span className="num">
+                    {rule.window.start}–{rule.window.end}
+                  </span>{' '}
+                  开战，四项属性 {plusPercent(rule.multiplier)}
+                </span>
+              </div>
+            );
+          })}
+          <div className={styles.row}>
+            <span>编辑器</span>
+            <span>{editors.length} 种</span>
+            <span>Lv.{traitConfig.editorSkillLevel} 学会这个编辑器的专属技能</span>
+          </div>
+        </div>
+        <p className={styles.text}>
+          作息按开战那一刻的时间算，整场不变。编辑器和专属技能：
+          {EDITOR_SKILLS.map(({ editor, skill }, index) => (
+            <span key={editor}>
+              {index > 0 && '、'}
+              {editor} <code className={styles.code}>{skill}</code>
+            </span>
+          ))}
+          。
+        </p>
+        {INDENT_EXP_TEXT !== null && <p className={styles.text}>{INDENT_EXP_TEXT}</p>}
       </section>
 
       <section className={styles.block}>

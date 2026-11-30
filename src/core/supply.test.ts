@@ -6,7 +6,6 @@ import { skillFieldsOf } from './stats';
 import {
   archive,
   archiveBlockedReason,
-  batchArchivePlan,
   blockCount,
   bundleText,
   claimableDays,
@@ -208,39 +207,6 @@ describe('归档（R6、R7、R13、R25）', () => {
       '升过阶',
       'Lv.20',
     ]);
-  });
-});
-
-describe('一键归档重复（R24）', () => {
-  it('每种留等级最高的一只；队伍里有一只时普通的全归档；珍贵的不进清单', () => {
-    const save = fresh();
-    const plan = batchArchivePlan({
-      ...save,
-      team: ['t1'],
-      collection: [
-        ind({ uid: 'low', creatureId: '001', level: 3 }),
-        ind({ uid: 'high', creatureId: '001', level: 6 }),
-        ind({ uid: 'mid', creatureId: '001', level: 4 }),
-        ind({ uid: 't1', creatureId: '002' }),
-        ind({ uid: 'p1', creatureId: '002' }),
-        ind({ uid: 'shiny', creatureId: '002', shiny: true }),
-        ind({ uid: 'solo', creatureId: '003' }),
-      ],
-    });
-    expect(plan.map((item) => item.uid)).toEqual(['low', 'mid', 'p1']);
-  });
-
-  it('同等级留先抓到的', () => {
-    const save = fresh();
-    const plan = batchArchivePlan({
-      ...save,
-      team: [],
-      collection: [
-        ind({ uid: 'late', creatureId: '001', caughtAt: NOW + 1000 }),
-        ind({ uid: 'early', creatureId: '001', caughtAt: NOW }),
-      ],
-    });
-    expect(plan.map((item) => item.uid)).toEqual(['late']);
   });
 });
 

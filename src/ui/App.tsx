@@ -322,7 +322,7 @@ function overlayOf(route: Route) {
     case 'detail':
       return <DetailPage id={route.id} />;
     case 'roster-detail':
-      return <DetailPage id={route.id} backTo="/roster" />;
+      return <DetailPage id={route.id} backTo="/roster" manage />;
     case 'encounter':
       // 单独一个 Suspense：Phaser 加载时只让弹窗位置空着，底层页面照常显示
       return (

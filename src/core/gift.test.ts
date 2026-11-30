@@ -39,6 +39,15 @@ describe('receiveGifts', () => {
     ]);
   });
 
+  it('复用点也能发：加到 supplies.points，日志写「复用点 +N」', () => {
+    const save = fresh();
+    const pointsGift: GiftDef[] = [{ id: 'p', title: '补偿', blocks: {}, points: 120 }];
+    const { save: next } = receiveGifts(save, NOW, pointsGift);
+    expect(next.supplies.points).toBe(save.supplies.points + 120);
+    expect(next.supplies.blocks).toEqual(save.supplies.blocks);
+    expect(next.log[0].text).toBe('补偿：复用点 +120');
+  });
+
   it('只发一次：再调一次原样返回', () => {
     const once = receiveGifts(fresh(), NOW, list).save;
     const twice = receiveGifts(once, NOW, list);

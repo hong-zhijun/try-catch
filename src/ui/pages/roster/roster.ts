@@ -1,7 +1,7 @@
 /**
- * 花名册（09 文档第 4 节）的筛选、排序、叠放和勾选规则。纯函数，不碰 DOM。
+ * 花名册（09 文档第 4、8 节）的筛选、排序、叠放和宫格上的标记。纯函数，不碰 DOM。
  */
-import { archiveBlockedReason } from '../../../core/supply';
+import { canMergeNow } from '../../../core/stage';
 import type { Individual, SaveV9 } from '../../../core/save';
 import { findCreature } from '../../../core/spawn';
 import { rarities } from '../../../data/rarities';
@@ -96,28 +96,6 @@ export function speciesCount(collection: readonly Individual[]): number {
   return new Set(collection.map((item) => item.creatureId)).size;
 }
 
-/**
- * 这一只现在能不能勾上（R33）：已经勾着的总能取消（返回 null）；
- * 没勾的，加上它以后这一批还能归档才行，否则返回原因（出战队伍、防守队、交换中、每种至少留一只）。
- */
-export function selectBlockedReason(
-  save: SaveV9,
-  selected: readonly string[],
-  uid: string,
-  locked: readonly string[],
-): string | null {
-  if (selected.includes(uid)) {
-    return null;
-  }
-  return archiveBlockedReason(save, [...selected, uid], locked);
-}
-
-/** 只保留还在收藏里的勾选（归档、交换、合并之后有的个体已经不在了）。 */
-export function liveSelection(save: SaveV9, selected: readonly string[]): string[] {
-  const uids = new Set(save.collection.map((item) => item.uid));
-  return selected.filter((uid) => uids.has(uid));
-}
-
 /** 一只个体的小标签（R32）：在出战队伍、防守队里，交换中。 */
 export function rosterTags(
   uid: string,
@@ -136,4 +114,31 @@ export function rosterTags(
     tags.push('交换中');
   }
   return tags;
+}
+
+/**
+ * 宫格一格上的标记（09 R52）：这一种里有没有在出战、防守、交换中、闪光的，凑没凑够材料能合并。
+ * tags 的顺序固定：出战、防守、交换中。
+ */
+export function groupMarks(
+  group: RosterGroup,
+  save: SaveV9,
+  locked: readonly string[],
+): { tags: string[]; shiny: boolean; mergeable: boolean } {
+  const has = new Set(
+    group.items.flatMap((item) => rosterTags(item.uid, save.team, save.defense, locked)),
+  );
+  return {
+    tags: ['出战', '防守', '交换中'].filter((tag) => has.has(tag)),
+    shiny: group.items.some((item) => item.shiny),
+    mergeable: group.items.some((item) => canMergeNow(save, item.uid, locked)),
+  };
+}
+
+/** 收藏里有几种精灵现在能合并（09 R53，工作台区块）。 */
+export function mergeableSpecies(save: SaveV9, locked: readonly string[]): number {
+  const ids = new Set(
+    save.collection.filter((item) => canMergeNow(save, item.uid, locked)).map((i) => i.creatureId),
+  );
+  return ids.size;
 }

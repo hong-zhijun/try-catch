@@ -3,10 +3,12 @@ import { createRng } from './rng';
 import { newSave, type Individual, type SaveV9 } from './save';
 import { skillFieldsOf } from './stats';
 import {
+  canMergeNow,
   levelCapOf,
   mergeBranch,
   mergeCandidates,
   mergeCostOf,
+  mergeTargetFor,
   nextStage,
 } from './stage';
 
@@ -121,7 +123,9 @@ describe('mergeBranch 合并分支（D33、D36）', () => {
   it('数量不对、材料重复、材料不是同种或在队伍里、目标是 LTS 都抛错', () => {
     const save = saveWith([target, material, other], ['tttttttttttt']);
     expect(() => mergeBranch(save, 'tttttttttttt', [], NOW)).toThrow();
-    expect(() => mergeBranch(save, 'tttttttttttt', ['mmmmmmmmmmmm', 'oooooooooooo'], NOW)).toThrow();
+    expect(() =>
+      mergeBranch(save, 'tttttttttttt', ['mmmmmmmmmmmm', 'oooooooooooo'], NOW),
+    ).toThrow();
     expect(() => mergeBranch(save, 'tttttttttttt', ['zzzzzzzzzzzz'], NOW)).toThrow();
     expect(() => mergeBranch(save, 'tttttttttttt', ['tttttttttttt'], NOW)).toThrow();
 
@@ -188,9 +192,9 @@ describe('mergeCandidates 的 excluded（C4，4.4：交换中的个体不能当�
     const locked = ind({ uid: 'llllllllllll', creatureId: '001', level: 3 });
     const free = ind({ uid: 'ffffffffffff', creatureId: '001', level: 4 });
     const save = saveWith([target, locked, free], ['tttttttttttt']);
-    expect(
-      mergeCandidates(save, 'tttttttttttt', ['llllllllllll']).map((item) => item.uid),
-    ).toEqual(['ffffffffffff']);
+    expect(mergeCandidates(save, 'tttttttttttt', ['llllllllllll']).map((item) => item.uid)).toEqual(
+      ['ffffffffffff'],
+    );
   });
 
   it('目标本身在 excluded 里（交换中）时没有候选', () => {
@@ -198,5 +202,38 @@ describe('mergeCandidates 的 excluded（C4，4.4：交换中的个体不能当�
     const other = ind({ uid: 'ffffffffffff', creatureId: '001' });
     const save = saveWith([target, other], ['tttttttttttt']);
     expect(mergeCandidates(save, 'tttttttttttt', ['tttttttttttt'])).toEqual([]);
+  });
+});
+
+describe('canMergeNow / mergeTargetFor（09 R51、R52）', () => {
+  // a：beta 要 2 只材料；b、c：alpha 各要 1 只；d：别的种
+  const a = ind({ uid: 'a', stage: 'beta', level: 25 });
+  const b = ind({ uid: 'b', level: 8 });
+  const c = ind({ uid: 'c', level: 3 });
+  const d = ind({ uid: 'd', creatureId: '002' });
+
+  it('材料够才能合并；LTS、防守队、交换中的不能当目标', () => {
+    const save = saveWith([a, b, c, d], []);
+    expect(canMergeNow(save, 'a')).toBe(true);
+    expect(canMergeNow(save, 'b')).toBe(true);
+    expect(canMergeNow(save, 'd')).toBe(false);
+    expect(canMergeNow({ ...save, defense: ['a'] }, 'a')).toBe(false);
+    expect(canMergeNow(save, 'a', ['a'])).toBe(false);
+    expect(canMergeNow(saveWith([ind({ uid: 'x', stage: 'lts' }), b], []), 'x')).toBe(false);
+  });
+
+  it('材料在队伍里不算', () => {
+    expect(canMergeNow(saveWith([a, b, c], ['b']), 'a')).toBe(false);
+  });
+
+  it('能当材料时挑阶段最高的目标', () => {
+    const save = saveWith([a, b, c, d], []);
+    expect(mergeTargetFor(save, 'c')?.uid).toBe('a');
+    expect(mergeTargetFor(save, 'a')?.uid).toBe('b');
+  });
+
+  it('同种只有自己、或者自己在队伍里不能当材料：null', () => {
+    expect(mergeTargetFor(saveWith([a, b, c, d], []), 'd')).toBeNull();
+    expect(mergeTargetFor(saveWith([a, b, c], ['c']), 'c')).toBeNull();
   });
 });

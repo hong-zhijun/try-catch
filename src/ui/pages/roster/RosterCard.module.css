@@ -1,0 +1,115 @@
+/* 花名册宫格（09 R52）：白纸卡片，外观照公共按钮（墨线、底部实色阴影）。颜色、字号、间距只用样式变量。 */
+.grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(var(--sz-roster-card), 1fr));
+  gap: var(--sp-3);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.card {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: var(--sp-1);
+  height: 100%;
+  padding: var(--sp-3) var(--sp-2) var(--sp-2);
+  color: var(--c-ink);
+  text-align: center;
+  text-decoration: none;
+  background: var(--c-sheet);
+  border: 1.5px solid var(--c-ink);
+  border-bottom-width: 4px;
+  border-radius: var(--radius-sm);
+  box-shadow: var(--shadow-btn);
+  transition:
+    transform 0.06s,
+    box-shadow 0.06s;
+}
+.card:hover {
+  background: var(--c-sheet-hover);
+}
+.card:active {
+  transform: translateY(2px);
+  box-shadow: none;
+}
+/* 能合并：笔色描边 */
+.mergeable {
+  border-color: var(--c-pen);
+}
+.merge {
+  position: absolute;
+  top: var(--sp-1);
+  left: var(--sp-1);
+  padding: 0 var(--sp-1);
+  font-family: var(--font-hand);
+  font-size: var(--fs-xs);
+  color: var(--c-sheet);
+  background: var(--c-pen);
+  border-radius: var(--radius-sm);
+}
+.count {
+  position: absolute;
+  top: var(--sp-1);
+  right: var(--sp-2);
+  font-size: var(--fs-sm);
+  font-weight: 700;
+}
+.art {
+  width: 72%;
+  aspect-ratio: 1;
+}
+.nm {
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-family: var(--font-title);
+  font-weight: 900;
+  font-size: var(--fs-md);
+}
+.shiny {
+  margin-left: var(--sp-1);
+  color: var(--c-pen);
+}
+.no {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  align-items: center;
+  gap: var(--sp-1);
+  font-size: var(--fs-xs);
+  color: var(--c-ink-2);
+}
+.tags {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: var(--sp-1);
+  margin-top: auto;
+}
+/* 出战、防守、交换中：楷体虚线小框（同列表行） */
+.tag {
+  padding: 0 var(--sp-1);
+  font-family: var(--font-hand);
+  font-size: var(--fs-xs);
+  color: var(--c-ink-2);
+  border: 1px dashed var(--c-ink-2);
+}
+
+@media (max-width: 768px) {
+  .grid {
+    grid-template-columns: 1fr 1fr;
+    gap: var(--sp-2);
+  }
+  .nm {
+    font-size: var(--fs-sm);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .card {
+    transition: none;
+  }
+}

@@ -14,7 +14,7 @@ const BONUS_TEXT = bundleText(supplyConfig.streakBonus);
 
 /**
  * 领用处（09 文档）：工作台上的弹窗。每日领用和连续进度、库存、用复用点兑换。
- * 归档在花名册和精灵履历表里（R23），这里只放一个去花名册的链接。
+ * 归档在花名册打开的履历表里（R48、R50），这里不放说明（AGENTS 第 13 条）。
  */
 export function SupplyPage() {
   const save = useGame((s) => s.save);
@@ -139,11 +139,6 @@ export function SupplyPage() {
           );
         })}
       </ul>
-
-      {/* 09 R23：归档在花名册里，这里只放一个去处 */}
-      <p className={styles.toRoster}>
-        复用点从归档重复的精灵得来，去 <a href="#/roster">花名册 →</a>
-      </p>
     </section>
   );
 }

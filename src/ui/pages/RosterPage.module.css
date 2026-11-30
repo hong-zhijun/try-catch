@@ -1,27 +1,14 @@
 /*
- * 花名册（09 文档第 4 节）：整页。列表的样子照队伍弹窗的待命人员（白纸、表格线、同种叠放）。
+ * 花名册（09 文档第 4、8 节）：整页。宫格的样子在 roster/RosterCard.module.css。
  * 颜色、字号、间距只用样式变量。
  */
 
-/* 顶上一行：在职数 + 一键归档重复 */
-.summary {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  justify-content: space-between;
-  gap: var(--sp-3);
-}
+/* 页头右边：几只 · 几种 */
 .count {
-  margin: 0;
-  font-family: var(--font-title);
-  font-weight: 900;
-  font-size: var(--fs-17);
-  letter-spacing: 0.05em;
-}
-.note {
-  margin: var(--sp-2) 0 var(--sp-4);
+  font-family: var(--font-num);
   font-size: var(--fs-sm);
-  color: var(--c-ink-3);
+  color: var(--c-ink-2);
+  white-space: nowrap;
 }
 
 .noMatch {
@@ -35,79 +22,4 @@
   font-family: var(--font-hand);
   font-size: var(--fs-md);
   color: var(--c-ink-3);
-}
-
-.picked {
-  background: var(--c-toast);
-}
-.pick {
-  flex: none;
-  display: flex;
-  align-items: center;
-  min-width: var(--touch);
-  min-height: var(--touch);
-  justify-content: center;
-}
-/* 「履历 →」：楷体蓝笔（同工作台的去向提示） */
-.detail {
-  display: inline-flex;
-  align-items: center;
-  min-height: var(--touch);
-  font-family: var(--font-hand);
-  font-size: var(--fs-md);
-  color: var(--c-pen);
-  white-space: nowrap;
-}
-/* 勾了以后的操作条：贴在屏幕底部 */
-.bar {
-  position: sticky;
-  bottom: var(--sp-3);
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: var(--sp-3);
-  margin-top: var(--sp-4);
-  padding: var(--sp-3) var(--sp-4);
-  background: var(--c-toast);
-  border: 1.5px solid var(--c-ink);
-  box-shadow: var(--shadow-paper);
-}
-.barText {
-  flex: 1;
-  min-width: 0;
-  font-size: var(--fs-md);
-}
-
-/* 确认框 */
-.planList {
-  list-style: none;
-  margin: 0;
-  padding: 0;
-  max-height: 40vh;
-  overflow-y: auto;
-}
-.planList li {
-  display: flex;
-  justify-content: space-between;
-  gap: var(--sp-3);
-  padding: var(--sp-1) 0;
-  border-bottom: 1px dashed var(--c-line);
-}
-.warn {
-  margin: var(--sp-3) 0 0;
-  font-family: var(--font-hand);
-  font-size: var(--fs-md);
-  color: var(--c-seal);
-}
-.planTotal {
-  margin: var(--sp-3) 0 0;
-}
-
-.srOnly {
-  position: absolute;
-  width: 1px;
-  height: 1px;
-  overflow: hidden;
-  clip: rect(0 0 0 0);
-  white-space: nowrap;
 }

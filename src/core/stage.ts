@@ -34,6 +34,48 @@ export function mergeCostOf(ind: Individual): number | null {
 }
 
 /**
+ * 这一只现在能不能当合并目标并且材料够（09 R52 的「可合并」）：还能升阶、不在防守队（C3）、不在交换中，
+ * 能当材料的同种个体不少于 mergeCostOf。和履历表里「合并分支」按钮可用的条件一致。
+ */
+export function canMergeNow(save: SaveV9, uid: string, excluded: readonly string[] = []): boolean {
+  const target = save.collection.find((item) => item.uid === uid);
+  if (target === undefined || save.defense.includes(uid) || excluded.includes(uid)) {
+    return false;
+  }
+  const cost = mergeCostOf(target);
+  return cost !== null && mergeCandidates(save, uid, excluded).length >= cost;
+}
+
+/**
+ * 这一只能给哪一只当合并材料（09 R51，单只归档时提醒）：同种的其他个体里，还能升阶、不在防守队、不在交换中，
+ * 而且这一只在它的材料候选里的；挑阶段最高、同阶段等级最高的那只。没有返回 null。
+ */
+export function mergeTargetFor(
+  save: SaveV9,
+  uid: string,
+  excluded: readonly string[] = [],
+): Individual | null {
+  const self = save.collection.find((item) => item.uid === uid);
+  if (self === undefined) {
+    return null;
+  }
+  const targets = save.collection.filter(
+    (item) =>
+      item.creatureId === self.creatureId &&
+      item.uid !== uid &&
+      mergeCostOf(item) !== null &&
+      !save.defense.includes(item.uid) &&
+      !excluded.includes(item.uid) &&
+      mergeCandidates(save, item.uid, excluded).some((cand) => cand.uid === uid),
+  );
+  const rank = (ind: Individual) => stageConfig.order.indexOf(ind.stage);
+  return (
+    targets.sort((a, b) => rank(b) - rank(a) || b.level - a.level || a.caughtAt - b.caughtAt)[0] ??
+    null
+  );
+}
+
+/**
  * 能当材料的个体（D35、D36）：同一个 creatureId、不是目标本身、不在队伍里、不在防守队里（C3）、不在 excluded 里（C4，交换中的个体）；按等级从低到高排。
  * 同等级保持收藏里的原顺序。目标不存在、或目标本身在 excluded 里（交换中不能当目标）时返回空数组。
  */

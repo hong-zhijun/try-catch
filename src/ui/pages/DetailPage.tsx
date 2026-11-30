@@ -36,13 +36,15 @@ export interface DetailPageProps {
   id: string;
   /** 关掉回到哪里：默认图鉴；从花名册打开时回花名册（09 R35）。 */
   backTo?: string;
+  /** 显示合并分支、归档按钮：只有从花名册打开时才有，图鉴打开的只看资料（09 R48）。 */
+  manage?: boolean;
 }
 
 /**
  * 精灵履历表弹窗（样张 4）：盖在图鉴上面。已捕获显示完整档案，遇到未抓显示剪影和「照片待补」。
  * 「×」关闭回到图鉴（#/dex）。
  */
-export function DetailPage({ id, backTo = '/dex' }: DetailPageProps) {
+export function DetailPage({ id, backTo = '/dex', manage = false }: DetailPageProps) {
   const save = useGame((s) => s.save);
   /** 交换中（锁定）的个体 uid（C4，S23）：履历表标「交换中」，合并时不能当目标也不能当材料。 */
   const locked = useSession((s) => s.locked);
@@ -190,7 +192,7 @@ export function DetailPage({ id, backTo = '/dex' }: DetailPageProps) {
                   <th>编辑器</th>
                   <th />
                   <th>捕获于</th>
-                  <th />
+                  {manage && <th />}
                 </tr>
               </thead>
               <tbody>
@@ -255,40 +257,42 @@ export function DetailPage({ id, backTo = '/dex' }: DetailPageProps) {
                           </span>
                         )}
                       </td>
-                      <td className={styles.merge}>
-                        {cost !== null && (
+                      {manage && (
+                        <td className={styles.merge}>
+                          {cost !== null && (
+                            <Button
+                              size="sm"
+                              disabled={missing > 0 || inDefense || isLocked}
+                              title={
+                                inDefense
+                                  ? '在防守队里'
+                                  : isLocked
+                                    ? '交换中'
+                                    : missing > 0
+                                      ? `还需要 ${missing} 只同种个体`
+                                      : undefined
+                              }
+                              onClick={() => setMergingUid(individual.uid)}
+                            >
+                              合并分支
+                              {missing > 0 && (
+                                <span className="num">
+                                  {' '}
+                                  {have}/{cost}
+                                </span>
+                              )}
+                            </Button>
+                          )}
                           <Button
                             size="sm"
-                            disabled={missing > 0 || inDefense || isLocked}
-                            title={
-                              inDefense
-                                ? '在防守队里'
-                                : isLocked
-                                  ? '交换中'
-                                  : missing > 0
-                                    ? `还需要 ${missing} 只同种个体`
-                                    : undefined
-                            }
-                            onClick={() => setMergingUid(individual.uid)}
+                            disabled={archiveReason !== null}
+                            title={archiveReason ?? '换成复用点'}
+                            onClick={() => setArchivingUid(individual.uid)}
                           >
-                            合并分支
-                            {missing > 0 && (
-                              <span className="num">
-                                {' '}
-                                {have}/{cost}
-                              </span>
-                            )}
+                            归档
                           </Button>
-                        )}
-                        <Button
-                          size="sm"
-                          disabled={archiveReason !== null}
-                          title={archiveReason ?? '换成复用点'}
-                          onClick={() => setArchivingUid(individual.uid)}
-                        >
-                          归档
-                        </Button>
-                      </td>
+                        </td>
+                      )}
                     </tr>
                   );
                 })}
