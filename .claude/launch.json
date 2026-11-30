@@ -31,6 +31,15 @@
         "--bypass-lock"
       ],
       "port": 5183
+    },
+    {
+      "name": "server",
+      "runtimeExecutable": "npm",
+      "runtimeArgs": [
+        "run",
+        "dev:server"
+      ],
+      "port": 8790
     }
   ]
 }

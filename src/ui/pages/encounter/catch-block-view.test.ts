@@ -2,7 +2,9 @@ import { describe, expect, it } from 'vitest';
 import { catchBlocks } from '../../../data/catch-blocks';
 import {
   blockColor,
+  cheaperBlock,
   countText,
+  hasCoveringStock,
   holdPercentText,
   overTierShort,
   overTierTag,
@@ -31,9 +33,15 @@ describe('overTierTag', () => {
     expect(overTierTag(block('catch-all'), 'debug')).toBe('范围太宽 −34%');
   });
 
-  it('接不住或稀有度不知道时没有标签', () => {
+  it('越级硬接：差 1 级 −80%，差 2 级 −96%（按 0.2^n 算）', () => {
+    expect(overTierTag(block('exception'), 'error')).toBe('范围不够，差 1 级 −80%');
+    expect(overTierTag(block('runtime'), 'error')).toBe('范围不够，差 2 级 −96%');
+  });
+
+  it('拼写块越级或稀有度不知道时没有标签', () => {
     expect(overTierTag(block('typo'), 'error')).toBeNull();
     expect(overTierTag(block('catch-all'), null)).toBeNull();
+    expect(overTierTag(block('runtime'), null)).toBeNull();
   });
 });
 
@@ -61,6 +69,7 @@ describe('overTierShort', () => {
   it('只留扣减的百分比', () => {
     expect(overTierShort(block('runtime'), 'debug')).toBe('−10%');
     expect(overTierShort(block('catch-all'), 'debug')).toBe('−34%');
+    expect(overTierShort(block('exception'), 'error')).toBe('−80%');
   });
 
   it('没有标签时为 null', () => {
@@ -88,8 +97,20 @@ describe('pickBlock（09 R20、R21）', () => {
     expect(pickBlock('debug', stock({}), null)).toBe('typo');
   });
 
-  it('都没货时选刚好够用的那一级', () => {
-    expect(pickBlock('error', stock({ runtime: 3 }), null)).toBe('throwable');
+  it('够用的都没货：有货、能越级的最高一级（09 R41）', () => {
+    expect(pickBlock('error', stock({ runtime: 3 }), null)).toBe('runtime');
+    expect(pickBlock('error', stock({ runtime: 3, exception: 1 }), null)).toBe('exception');
+  });
+
+  it('连能越级的也没货：选刚好够用的那一级，不选拼写块', () => {
+    expect(pickBlock('error', stock({}), null)).toBe('throwable');
+    expect(pickBlock('info', stock({}), null)).toBe('runtime');
+  });
+
+  it('hasCoveringStock：够用的里有没有货', () => {
+    expect(hasCoveringStock('error', stock({ runtime: 3 }))).toBe(false);
+    expect(hasCoveringStock('error', stock({ 'catch-all': 1 }))).toBe(true);
+    expect(hasCoveringStock('debug', stock({}))).toBe(true);
   });
 
   it('稀有度不知道：有货的最高一级', () => {
@@ -100,5 +121,29 @@ describe('pickBlock（09 R20、R21）', () => {
   it('countText：不限量写 ∞', () => {
     expect(countText(Infinity)).toBe('∞');
     expect(countText(3)).toBe('×3');
+  });
+});
+
+describe('cheaperBlock（09 R46、R47）', () => {
+  const stock =
+    (counts: Record<string, number>) =>
+    (id: string): number =>
+      id === 'typo' ? Infinity : (counts[id] ?? 0);
+
+  it('高级块抓低级、有更便宜够用的：返回最便宜的', () => {
+    expect(cheaperBlock('debug', 'catch-all', stock({}))?.id).toBe('typo');
+    expect(cheaperBlock('info', 'throwable', stock({ runtime: 0, exception: 2 }))?.id).toBe(
+      'exception',
+    );
+  });
+
+  it('更便宜够用的都没货：不问', () => {
+    expect(cheaperBlock('info', 'exception', stock({ runtime: 0 }))).toBeNull();
+  });
+
+  it('刚好够用、越级、稀有度不知道：不问', () => {
+    expect(cheaperBlock('warn', 'exception', stock({ runtime: 5 }))).toBeNull();
+    expect(cheaperBlock('error', 'runtime', stock({ runtime: 5 }))).toBeNull();
+    expect(cheaperBlock(null, 'catch-all', stock({ runtime: 5 }))).toBeNull();
   });
 });

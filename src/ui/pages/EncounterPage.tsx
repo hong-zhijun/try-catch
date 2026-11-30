@@ -36,6 +36,7 @@ import { findCatchBlock, type CatchBlockDef, type CatchBlockId } from '../../dat
 import { blockCount } from '../../core/supply';
 import { coopConfig } from '../../data/coop-config';
 import { locations } from '../../data/locations';
+import { rarities } from '../../data/rarities';
 import { spawnConfig } from '../../data/spawn-config';
 import { scheduleLabels } from '../../data/traits';
 import type { LocationId, RarityId, StageId } from '../../data/types';
@@ -64,7 +65,7 @@ import { BattleControls } from './encounter/BattleControls';
 import { BreakpointBar, type BreakpointBarHandle } from './encounter/BreakpointBar';
 import { CatchTray } from './encounter/CatchTray';
 import { SupplyPage } from './SupplyPage';
-import { pickBlock } from './encounter/catch-block-view';
+import { cheaperBlock, overTierShort, pickBlock } from './encounter/catch-block-view';
 import { formatGrowth, growthNotice } from './encounter/battle-log';
 import { canSwitch, fieldTags, hpViewOf, statusTags, type HpView } from './encounter/battle-view';
 import { playBattleEvents } from './encounter/play-events';
@@ -125,7 +126,7 @@ function directAim(params: CaptureParams): AimState {
   return { params, zone: rollZone(params.zoneWidth * captureZoneFactor(1), rng) };
 }
 
-/** 没抓到的结果文字：断错行（U3）；挣脱了；接不住（等级不够，按住直接失败）。 */
+/** 没抓到的结果文字：断错行（U3）；挣脱了；接不住（拼写块等级不够，按住直接失败，09 R38）。 */
 function missText(note: StrikeNote, name: string, attemptsLeft: number): string {
   switch (note.result) {
     case 'broke-free':
@@ -137,7 +138,7 @@ function missText(note: StrikeNote, name: string, attemptsLeft: number): string 
   }
 }
 
-/** 这次停笔用掉的捕获块（09 R3、R21）：接住了（抓到、挣脱）才扣；没打中、接不住不扣。 */
+/** 这次停笔用掉的捕获块（09 R3、R21、R39）：接住了（抓到、挣脱，含越级硬接）才扣；没打中、接不住不扣。 */
 function spentBy(result: CatchResult, block: CatchBlockId): CatchBlockId | null {
   return result === 'caught' || result === 'broke-free' ? block : null;
 }
@@ -198,6 +199,10 @@ export function EncounterPage({ location }: EncounterPageProps) {
   const [blockPick, setBlockPick] = useState<{ encounterId: string; block: CatchBlockId } | null>(
     null,
   );
+  /** 高级块抓低级的确认（09 R46）：开着时是建议换成的那个更便宜的块。 */
+  const [overAsk, setOverAsk] = useState<CatchBlockId | null>(null);
+  /** 这个遭遇里点过「就用这个」的块（09 R47）：同一个块不再问。 */
+  const [overOk, setOverOk] = useState<{ encounterId: string; block: CatchBlockId } | null>(null);
   /** 同一个遭遇里选过的捕获块；换了遭遇就不记。 */
   const remembered =
     encounter !== null && blockPick !== null && blockPick.encounterId === encounter.id
@@ -211,8 +216,10 @@ export function EncounterPage({ location }: EncounterPageProps) {
   /** 每个捕获块现在有几个：不限量的为 Infinity。 */
   const countOf = (id: CatchBlockId): number =>
     findCatchBlock(id).unlimited ? Infinity : supplies.blocks[id];
-  /** 现在选中的捕获块（09 R20、R21）：选过的还有货就用它，否则刚好够用、有货的最低一级。 */
+  /** 现在选中的捕获块（09 R20、R21、R41）：选过的还有货就用它，否则够用、有货的最低一级，再不行越级硬接。 */
   const chosenBlock: CatchBlockId = pickBlock(shownRarity, countOf, remembered);
+  /** 确认框里写的扣减（09 R46），例如「−34%」。 */
+  const overCut = overTierShort(findCatchBlock(chosenBlock), shownRarity);
   /** 选中的捕获块没货：不能开始打断点。 */
   const noStock = countOf(chosenBlock) <= 0;
   /** 战斗里点了「捕捉」、托盘开着（U3 A3.4）。 */
@@ -555,18 +562,68 @@ export function EncounterPage({ location }: EncounterPageProps) {
     setBlockPick({ encounterId: encounter.id, block });
   };
 
-  /** 主按钮：就绪时「捕捉」直接开始打断点（U3，不再弹窗）；瞄准时「打断点」。 */
+  /**
+   * 开始打断点（就绪时「捕捉」、战斗托盘里「捕捉」、确认框里选完）：
+   * 战斗里按野生方当前体力算判定区（captureZoneWidth），直接捕捉沿用进页面时的判定区。
+   */
+  const beginAim = () => {
+    if (encounter === null || busyRef.current || phaseRef.current !== 'ready') {
+      return;
+    }
+    const current = battleRef.current;
+    if (current !== null) {
+      const params = captureParams(encounter, gameStore.getState().now);
+      setAim({ params, zone: rollZone(captureZoneWidth(params.zoneWidth, current), rng) });
+    }
+    setMark(null);
+    setPhase('aiming');
+  };
+
+  /**
+   * 点「捕捉」：选中的没货不能开始（09 R20）；高级块抓低级、又有更便宜够用的有货时先确认（09 R46、R47）。
+   */
+  const tryBeginAim = () => {
+    if (encounter === null || isHidden(encounter)) {
+      return;
+    }
+    if (blockCount(gameStore.getState().save, chosenBlock) <= 0) {
+      return;
+    }
+    const cheaper = cheaperBlock(shownRarity, chosenBlock, countOf);
+    const confirmed =
+      overOk !== null && overOk.encounterId === encounter.id && overOk.block === chosenBlock;
+    if (cheaper !== null && !confirmed) {
+      setOverAsk(cheaper.id);
+      return;
+    }
+    beginAim();
+  };
+
+  /** 确认框「换成 catch (Z)」：换成更便宜的，直接开始打断点。 */
+  const overSwitch = () => {
+    if (overAsk !== null) {
+      chooseBlock(overAsk);
+    }
+    setOverAsk(null);
+    beginAim();
+  };
+
+  /** 确认框「就用这个」：记下来，这个遭遇里这个块不再问。 */
+  const overKeep = () => {
+    if (encounter !== null) {
+      setOverOk({ encounterId: encounter.id, block: chosenBlock });
+    }
+    setOverAsk(null);
+    beginAim();
+  };
+
+  /** 主按钮：就绪时「捕捉」开始打断点（U3，不再弹窗）；瞄准时「打断点」。 */
   const handlePrimary = () => {
     if (encounter !== null && isHidden(encounter)) {
       return;
     }
     if (phase === 'ready') {
-      // 09 R20：选中的捕获块没货时不能开始
-      if (blockCount(gameStore.getState().save, chosenBlock) <= 0) {
-        return;
-      }
-      setMark(null);
-      setPhase('aiming');
+      tryBeginAim();
       return;
     }
     if (phase === 'aiming') {
@@ -768,20 +825,12 @@ export function EncounterPage({ location }: EncounterPageProps) {
     setBattleTray(true);
   };
 
-  /** 托盘里「捕捉」：按野生方当前体力算判定区（captureZoneWidth），开始打断点。 */
+  /** 托盘里「捕捉」：按野生方当前体力算判定区（beginAim），开始打断点；高级块抓低级的照样先确认。 */
   const aimInBattle = () => {
-    const current = battleRef.current;
-    if (current === null || busyRef.current || phase !== 'ready') {
+    if (battleRef.current === null || busyRef.current || phase !== 'ready') {
       return;
     }
-    // 09 R20：选中的捕获块没货时不能开始
-    if (blockCount(gameStore.getState().save, chosenBlock) <= 0) {
-      return;
-    }
-    const params = captureParams(encounter, gameStore.getState().now);
-    setAim({ params, zone: rollZone(captureZoneWidth(params.zoneWidth, current), rng) });
-    setMark(null);
-    setPhase('aiming');
+    tryBeginAim();
   };
 
   /** 托盘的「返回」：回到技能按钮，不占回合。 */
@@ -1046,7 +1095,13 @@ export function EncounterPage({ location }: EncounterPageProps) {
       attemptsTotal={spawnConfig.attempts}
       mark={mark}
       disabled={
-        phase === 'animating' || leaveOpen || fleeOpen || switchOpen || supplyOpen || hidden
+        phase === 'animating' ||
+        leaveOpen ||
+        fleeOpen ||
+        switchOpen ||
+        supplyOpen ||
+        overAsk !== null ||
+        hidden
       }
     />
   );
@@ -1206,6 +1261,28 @@ export function EncounterPage({ location }: EncounterPageProps) {
           )}
         </div>
       </Modal>
+
+      {overAsk !== null && shownRarity !== null && (
+        <Modal
+          open
+          onClose={() => setOverAsk(null)}
+          title={`用 ${findCatchBlock(chosenBlock).short} 抓 ${rarities[shownRarity].label} 级？`}
+          footer={
+            <>
+              <Button onClick={overKeep}>就用这个</Button>
+              <Button variant="primary" onClick={overSwitch}>
+                换成 {findCatchBlock(overAsk).short}
+              </Button>
+            </>
+          }
+        >
+          <p>
+            {findCatchBlock(overAsk).code}（{findCatchBlock(overAsk).name}
+            ）就够用了，高级的留着抓更难的。
+            {overCut !== null && `用太高级的范围太宽，还更容易挣脱（按住概率 ${overCut}）。`}
+          </p>
+        </Modal>
+      )}
 
       <Modal
         open={supplyOpen}

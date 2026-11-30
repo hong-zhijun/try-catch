@@ -6,6 +6,7 @@ import {
   blockBlockedReason,
   canUseBlock,
   captureZoneFactor,
+  coversRarity,
   defaultBlock,
   holdChance,
   judgeCatch,
@@ -42,13 +43,20 @@ const fixedChance = (value: boolean): Rng => ({
   chance: () => value,
 });
 
-describe('canUseBlock / defaultBlock（E20、E21）', () => {
-  it('等级不低于稀有度序号才接得住', () => {
+describe('coversRarity / canUseBlock / defaultBlock（E20、E21、09 R37、R38）', () => {
+  it('等级不低于稀有度序号才够用', () => {
+    expect(coversRarity(block('typo'), 'debug')).toBe(true);
+    expect(coversRarity(block('typo'), 'info')).toBe(false);
+    expect(coversRarity(block('throwable'), 'error')).toBe(true);
+    expect(coversRarity(block('throwable'), 'fatal')).toBe(false);
+    expect(coversRarity(block('catch-all'), 'fatal')).toBe(true);
+  });
+
+  it('拼写块不能越级，其余四种都能越级硬接', () => {
     expect(canUseBlock(block('typo'), 'debug')).toBe(true);
     expect(canUseBlock(block('typo'), 'info')).toBe(false);
-    expect(canUseBlock(block('throwable'), 'error')).toBe(true);
-    expect(canUseBlock(block('throwable'), 'fatal')).toBe(false);
-    expect(canUseBlock(block('catch-all'), 'fatal')).toBe(true);
+    expect(canUseBlock(block('runtime'), 'fatal')).toBe(true);
+    expect(canUseBlock(block('throwable'), 'fatal')).toBe(true);
   });
 
   it('默认选中刚好够用的那一级', () => {
@@ -66,9 +74,10 @@ describe('canUseBlock / defaultBlock（E20、E21）', () => {
 });
 
 describe('blockBlockedReason', () => {
-  it('能用返回 null', () => {
+  it('能用（含越级）返回 null', () => {
     expect(blockBlockedReason(block('throwable'), 'error')).toBeNull();
     expect(blockBlockedReason(block('catch-all'), 'debug')).toBeNull();
+    expect(blockBlockedReason(block('runtime'), 'error')).toBeNull();
   });
 
   it('接不住时写出需要的最低一级', () => {
@@ -96,9 +105,16 @@ describe('holdChance（E25）', () => {
   const chance = (rarity: RarityId, id: CatchBlockId, hpRatio: number, hasStatus = false): number =>
     holdChance({ rarity, hpRatio, hasStatus, block: block(id) });
 
-  it('不能用的捕获块为 0', () => {
+  it('拼写块越级为 0', () => {
     expect(chance('error', 'typo', 1)).toBe(0);
-    expect(chance('fatal', 'throwable', 0, true)).toBe(0);
+    expect(chance('info', 'typo', 0, true)).toBe(0);
+  });
+
+  it('越级硬接每差一级 × 0.2（09 R37）', () => {
+    expect(chance('warn', 'runtime', 1)).toBeCloseTo(0.4 * 0.2);
+    expect(chance('fatal', 'runtime', 1)).toBeCloseTo(0.2 * 0.2 ** 3);
+    // (0.2 + 0.5 × 0.9 + 0.1) × 0.2 = 0.15
+    expect(chance('fatal', 'throwable', 0.1, true)).toBeCloseTo(0.15);
   });
 
   it('满血、刚好够用：就是稀有度的基础按住率', () => {
@@ -161,7 +177,15 @@ describe('judgeCatch（E23 两步判定）', () => {
     expect(judgeCatch({ ...base, zoneHit: false, block: block('typo') }, noRoll)).toBe('zone-miss');
   });
 
-  it('接不住（等级不够）：不掷骰，按住直接失败', () => {
+  it('越级硬接：照常掷按住', () => {
+    const input = { zoneHit: true, rarity: 'error' as RarityId, hpRatio: 1, hasStatus: false };
+    expect(judgeCatch({ ...input, block: block('exception') }, fixedChance(true))).toBe('caught');
+    expect(judgeCatch({ ...input, block: block('runtime') }, fixedChance(false))).toBe(
+      'broke-free',
+    );
+  });
+
+  it('接不住（拼写块等级不够）：不掷骰，按住直接失败', () => {
     expect(
       judgeCatch(
         { zoneHit: true, rarity: 'error', hpRatio: 1, hasStatus: false, block: block('typo') },
@@ -237,5 +261,51 @@ describe('E28 设计目标（按每次停笔命中率 = min(1, 判定区宽度 �
 
   it('ERROR 打到三成血，用刚好够用的捕获块：六成以上', () => {
     expect(threeTries(battleZone('error', 0.3), 'error', 0.3)).toBeGreaterThan(0.6);
+  });
+});
+
+describe('09 R40 越级硬接的数字核对（同 E28 粗算，打残到一成血、三次机会）', () => {
+  const battleZone = (rarity: RarityId, hpRatio: number): number => {
+    const state = { wild: { hp: hpRatio * 100, stats: { hp: 100 } } } as BattleState;
+    return captureZoneWidth(captureConfig[rarity].zoneWidth, state);
+  };
+  const hold = (rarity: RarityId, id: CatchBlockId): number =>
+    holdChance({ rarity, hpRatio: 0.1, hasStatus: false, block: block(id) });
+  const threeTries = (rarity: RarityId, id: CatchBlockId): number => {
+    const hit = Math.min(1, battleZone(rarity, 0.1) * 3);
+    return 1 - (1 - hit * hold(rarity, id)) ** 3;
+  };
+  /** 复用点兑换价（09 R14）：抓一只平均扣的块 = 1 ÷ 接住后按住的概率。 */
+  const price: Record<CatchBlockId, number> = {
+    typo: 0,
+    runtime: 4,
+    exception: 10,
+    throwable: 40,
+    'catch-all': 120,
+  };
+  const costPerCatch = (rarity: RarityId, id: CatchBlockId): number => price[id] / hold(rarity, id);
+
+  it('运行时抓 WARN 约四成，异常抓 ERROR 两到三成，全量抓 FATAL 一到两成', () => {
+    expect(threeTries('warn', 'runtime')).toBeGreaterThan(0.3);
+    expect(threeTries('warn', 'runtime')).toBeLessThan(0.5);
+    expect(threeTries('error', 'exception')).toBeGreaterThan(0.2);
+    expect(threeTries('error', 'exception')).toBeLessThan(0.3);
+    expect(threeTries('fatal', 'throwable')).toBeGreaterThan(0.1);
+    expect(threeTries('fatal', 'throwable')).toBeLessThan(0.2);
+  });
+
+  it('越级抓一只比用刚好够用的块更贵', () => {
+    const pairs: [RarityId, CatchBlockId][] = [
+      ['warn', 'runtime'],
+      ['error', 'exception'],
+      ['error', 'runtime'],
+      ['fatal', 'throwable'],
+      ['fatal', 'exception'],
+    ];
+    for (const [rarity, id] of pairs) {
+      expect(costPerCatch(rarity, id)).toBeGreaterThan(
+        costPerCatch(rarity, defaultBlock(rarity).id),
+      );
+    }
   });
 });

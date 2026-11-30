@@ -13,6 +13,8 @@ export interface CatchBlockDef {
   tier: number;
   /** 不限量（09 文档 R1）：只有拼写捕获块。其余的有数量，存在存档的 supplies 里。 */
   unlimited: boolean;
+  /** 能不能越级硬接比自己高级的精灵（09 R37、R38）：拼写捕获块不能，其余能。 */
+  reachUp: boolean;
 }
 
 /** 五级捕获块，按等级升序（07 文档第 3 节）。 */
@@ -24,6 +26,7 @@ export const catchBlocks: CatchBlockDef[] = [
     short: 'Typo',
     tier: 0,
     unlimited: true,
+    reachUp: false,
   },
   {
     id: 'runtime',
@@ -32,6 +35,7 @@ export const catchBlocks: CatchBlockDef[] = [
     short: 'Runtime',
     tier: 1,
     unlimited: false,
+    reachUp: true,
   },
   {
     id: 'exception',
@@ -40,6 +44,7 @@ export const catchBlocks: CatchBlockDef[] = [
     short: 'Exception',
     tier: 2,
     unlimited: false,
+    reachUp: true,
   },
   {
     id: 'throwable',
@@ -48,6 +53,7 @@ export const catchBlocks: CatchBlockDef[] = [
     short: 'Throwable',
     tier: 3,
     unlimited: false,
+    reachUp: true,
   },
   {
     id: 'catch-all',
@@ -56,13 +62,15 @@ export const catchBlocks: CatchBlockDef[] = [
     short: '...',
     tier: 4,
     unlimited: false,
+    reachUp: true,
   },
 ];
 
 /**
  * 捕捉的数字（07 文档 E24、E25）。逻辑里只读这里。
  * 判定区体力系数 = hpZoneMin + hpZoneSpan × (1 − 剩余体力比例)。
- * 按住概率 = (baseHold[稀有度] + hpHoldBonus × (1 − 剩余体力比例) + 有状态时 statusHoldBonus) × overTierHoldMult^(高出的等级)，最高 maxHold。
+ * 按住概率 = (baseHold[稀有度] + hpHoldBonus × (1 − 剩余体力比例) + 有状态时 statusHoldBonus)
+ *   × overTierHoldMult^(高出的等级)，或越级硬接时 × underTierHoldMult^(差的等级)（09 R37），最高 maxHold。
  */
 export const captureBalance = {
   hpZoneMin: 0.6,
@@ -71,6 +79,7 @@ export const captureBalance = {
   hpHoldBonus: 0.5,
   statusHoldBonus: 0.1,
   overTierHoldMult: 0.9,
+  underTierHoldMult: 0.2,
   maxHold: 0.95,
 } as const;
 

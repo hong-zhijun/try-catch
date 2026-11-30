@@ -1,25 +1,20 @@
-/* 捕获块托盘（U3）：五格一排，等宽平分；外观照公共按钮（白纸、墨线、底部实色阴影）。 */
+/* 捕获块托盘（09 R44）：只放选中的那一格，外观照公共按钮（白纸、墨线、底部实色阴影），左边色条是它最高能抓的稀有度色。 */
 .tray {
   min-width: 0;
 }
-.cells {
-  display: grid;
-  grid-template-columns: repeat(5, minmax(0, 1fr));
-  gap: var(--sp-2);
-}
-.cell {
+.current {
   position: relative;
   display: flex;
-  flex-direction: column;
   align-items: center;
-  justify-content: center;
-  gap: var(--sp-1);
-  min-width: 0;
-  height: var(--sz-tray-cell);
-  padding: var(--sp-1);
+  gap: var(--sp-3);
+  width: 100%;
+  min-height: var(--sz-tray-cell);
+  padding: var(--sp-2) var(--sp-3);
   color: var(--c-ink);
+  text-align: left;
   background: var(--c-sheet);
   border: 1.5px solid var(--c-ink);
+  border-left-width: 6px;
   border-bottom-width: 4px;
   border-radius: var(--radius-sm);
   box-shadow: var(--shadow-btn);
@@ -28,110 +23,86 @@
     transform 0.06s,
     box-shadow 0.06s;
 }
-.cell:hover:not(:disabled) {
+.current:hover:not(:disabled) {
   background: var(--c-sheet-hover);
 }
-.cell:active:not(:disabled) {
+.current:active:not(:disabled) {
   transform: translateY(2px);
   box-shadow: none;
 }
+.current:disabled {
+  cursor: default;
+}
 .icon {
+  flex: none;
   width: var(--sz-block-icon);
   height: var(--sz-block-icon);
   object-fit: contain;
-  transition: transform 0.15s ease-out;
   pointer-events: none;
 }
+/* 短名一行，中文名 + 数量 + 扣减标签一行 */
+.names {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  gap: var(--sp-1);
+  min-width: 0;
+}
 .short {
-  max-width: 100%;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
   font-family: var(--font-num);
-  font-size: var(--fs-xs);
+  font-size: var(--fs-md);
   font-weight: 700;
+  color: var(--c-ink);
+}
+/* 代码写法：托盘下面一行跟着行文字号，弹窗里每行是主文字 */
+.code {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-family: var(--font-num);
+  font-weight: 700;
+  color: var(--c-ink);
+}
+.row .code {
+  font-size: var(--fs-md);
+}
+.name {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: var(--sp-1) var(--sp-2);
+  font-size: var(--fs-xs);
+  color: var(--c-ink-2);
 }
 /* 数量（09 R20）：等宽小字；没货写印章红 */
 .count {
   font-family: var(--font-num);
-  font-size: var(--fs-10);
-  line-height: 1;
+  font-size: var(--fs-xs);
   color: var(--c-ink-2);
 }
 .none {
   color: var(--c-seal);
 }
-/* 选中的没货时的提示行 */
-/* 没货的提示和「去领用处」按钮排一行，放不下就换行 */
-.emptyRow {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: var(--sp-2) var(--sp-3);
-  margin-top: var(--sp-1);
-}
-.empty {
-  margin: 0;
-  font-family: var(--font-hand);
-  font-size: var(--fs-md);
-  color: var(--c-seal);
-}
-/* 选中：笔色描边、便签底，图标放大一点 */
-.selected {
-  color: var(--c-pen);
-  border-top-color: var(--c-pen);
-  border-left-color: var(--c-pen);
-  border-right-color: var(--c-pen);
-  outline: 1.5px solid var(--c-pen);
-  outline-offset: -3px;
-  background: var(--c-toast);
-}
-.selected .icon {
-  transform: scale(1.12);
-}
-/* 接不住：图标灰掉，右上角挂锁 */
-.blocked {
-  color: var(--c-ink-3);
-  border-color: var(--c-ink-3);
-  background: transparent;
-  box-shadow: none;
-  cursor: not-allowed;
-}
-.blocked .icon {
-  filter: grayscale(1);
-  opacity: 0.45;
-}
-.cell:disabled:not(.blocked) {
-  cursor: default;
-}
-.lock {
-  position: absolute;
-  top: var(--sp-1);
-  right: var(--sp-1);
-}
-/* 范围太宽：右上角的小红字 */
+/* 范围太宽 / 越级的扣减：小红框 */
 .tag {
-  position: absolute;
-  top: var(--sp-1);
-  right: var(--sp-1);
   padding: 0 var(--sp-1);
   font-family: var(--font-num);
   font-size: var(--fs-10);
   line-height: 1.4;
   color: var(--c-seal);
-  background: var(--c-sheet);
   border: 1px solid var(--c-seal);
   border-radius: var(--radius-sm);
 }
-.srOnly {
-  position: absolute;
-  width: 1px;
-  height: 1px;
-  overflow: hidden;
-  clip: rect(0 0 0 0);
-  white-space: nowrap;
+.swap {
+  flex: none;
+  font-family: var(--font-hand);
+  font-size: var(--fs-md);
+  color: var(--c-pen);
 }
-/* 下面一行：代码写法 · 按住概率，剩余次数靠右 */
+/* 下面一行：按住概率，剩余次数靠右 */
 .info {
   display: flex;
   flex-wrap: wrap;
@@ -140,11 +111,6 @@
   margin: var(--sp-2) 0 0;
   font-size: var(--fs-sm);
   color: var(--c-ink-2);
-}
-.code {
-  font-family: var(--font-num);
-  font-weight: 700;
-  color: var(--c-ink);
 }
 .sep {
   color: var(--c-ink-3);
@@ -161,33 +127,114 @@
   font-size: var(--fs-18);
   letter-spacing: 0.1em;
 }
+/* 没货、越级的提示和「去领用处」按钮排一行，放不下就换行 */
+.emptyRow {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--sp-2) var(--sp-3);
+  margin-top: var(--sp-1);
+}
+.empty {
+  margin: 0;
+  font-family: var(--font-hand);
+  font-size: var(--fs-md);
+  color: var(--c-seal);
+}
+
+/* 「换捕获块」弹窗（09 R45）：一行一个 */
+.list {
+  display: flex;
+  flex-direction: column;
+  gap: var(--sp-2);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.row {
+  display: flex;
+  align-items: center;
+  gap: var(--sp-3);
+  width: 100%;
+  min-height: var(--touch);
+  padding: var(--sp-2) var(--sp-3);
+  color: var(--c-ink);
+  text-align: left;
+  background: var(--c-sheet);
+  border: 1.5px solid var(--c-ink);
+  border-left-width: 6px;
+  border-radius: var(--radius-sm);
+  cursor: pointer;
+}
+.row:hover:not(:disabled) {
+  background: var(--c-sheet-hover);
+}
+/* 选中：笔色描边、便签底 */
+.selected {
+  border-top-color: var(--c-pen);
+  border-right-color: var(--c-pen);
+  border-bottom-color: var(--c-pen);
+  outline: 1.5px solid var(--c-pen);
+  outline-offset: -3px;
+  background: var(--c-toast);
+}
+/* 不能用：灰掉，右边挂锁 */
+.blocked {
+  color: var(--c-ink-3);
+  border-color: var(--c-ink-3);
+  cursor: not-allowed;
+}
+.blocked .code {
+  color: var(--c-ink-3);
+}
+.blocked .rowIcon {
+  filter: grayscale(1);
+  opacity: 0.45;
+}
+.rowIcon {
+  flex: none;
+  width: var(--sz-block-icon);
+  height: var(--sz-block-icon);
+  object-fit: contain;
+}
+.reason {
+  font-size: var(--fs-xs);
+  color: var(--c-seal);
+}
+.blocked .reason {
+  color: var(--c-ink-3);
+}
+.rowHold {
+  flex: none;
+  font-size: var(--fs-sm);
+  color: var(--c-ink-2);
+}
+.rowLock {
+  flex: none;
+}
 
 @media (max-width: 768px) {
-  .cells {
-    gap: var(--sp-1);
-  }
-  .cell {
-    height: auto;
+  .current {
     min-height: var(--touch);
-    padding: var(--sp-1) 0;
+    gap: var(--sp-2);
+    padding: var(--sp-1) var(--sp-2);
   }
-  .icon {
+  .icon,
+  .rowIcon {
     width: var(--sz-block-icon-sm);
     height: var(--sz-block-icon-sm);
   }
-  .short {
-    font-size: var(--fs-10);
+  .short,
+  .row .code {
+    font-size: var(--fs-sm);
   }
-  .count {
-    font-size: var(--fs-8);
-  }
+  .swap,
   .empty {
     font-size: var(--fs-sm);
   }
-  .tag {
-    top: 0;
-    right: 0;
-    font-size: var(--fs-8);
+  .row {
+    gap: var(--sp-2);
+    padding: var(--sp-1) var(--sp-2);
   }
   .info {
     font-size: var(--fs-xs);
@@ -195,11 +242,7 @@
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .icon,
-  .cell {
+  .current {
     transition: none;
-  }
-  .selected .icon {
-    transform: none;
   }
 }
