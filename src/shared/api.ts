@@ -67,7 +67,7 @@ export interface SyncResponse {
   /** 别人挂着的、还没过期的协作求助数（C6，S33）：大于 0 时前端去取 GET /api/coop。 */
   coopOpen?: number;
   /**
-   * 别人发的、还在有效期内的最新一条广播喇叭花的编号（J3，11 文档 2.3）：比手里的水位大，就去取 GET /api/horns。
+   * 别人发的、还在有效期内的最新一条广播喇叭花的编号（J3，12 文档 2.3）：比手里的水位大，就去取 GET /api/horns。
    * 没有就不带。
    */
   latestHorn?: number;
@@ -164,7 +164,7 @@ export interface FirstCatchesResponse {
   entries: FirstCatchEntry[];
 }
 
-/** POST /api/horns 的请求体（J3，11 文档 2.3）：自然刷出一只广播喇叭花的游戏时间（毫秒）。 */
+/** POST /api/horns 的请求体（J3，12 文档 2.3）：自然刷出一只广播喇叭花的游戏时间（毫秒）。 */
 export interface CreateHornRequest {
   at: number;
 }

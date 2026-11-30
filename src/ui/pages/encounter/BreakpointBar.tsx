@@ -36,7 +36,7 @@ export interface BreakpointBarProps {
   mark?: 'hit' | 'miss' | null;
   /** 不可用：不响应点击和空格。 */
   disabled?: boolean;
-  /** 长相（11 文档 2.1）：nan 不画报错段、报错行写 NaN；white 代码窗口整片白。不传是普通的。 */
+  /** 长相（12 文档 2.1）：nan 不画报错段、报错行写 NaN；white 代码窗口整片白。不传是普通的。 */
   look?: BarLook;
   /** 滚到的位置（0–1），按这一轮已经滚过的毫秒数算。不传用 scrollPos（单步蜗传 barPos）。 */
   posOf?: (elapsedMs: number) => number;

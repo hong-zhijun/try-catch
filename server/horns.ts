@@ -1,5 +1,5 @@
 /**
- * 广播喇叭花（J3，11 文档 2.3）：某人的存档里自然刷出一只喇叭花时告诉服务器（POST /api/horns）；
+ * 广播喇叭花（J3，12 文档 2.3）：某人的存档里自然刷出一只喇叭花时告诉服务器（POST /api/horns）；
  * 别人轮询时从 GET /api/sync 的 latestHorn 知道有新的，再来取（GET /api/horns?after=）。
  * 服务器只记「谁、什么时候、在哪」，不改任何人的存档（S16）。有效期的规则在 src/core/horn.ts。
  */

@@ -131,7 +131,7 @@ export const schemaMigrations: readonly Migration[] = [
     helper_id INTEGER REFERENCES users(id) ON DELETE SET NULL
   );
   `,
-  // 版本 6 → 7（J3）：广播喇叭花（11 文档 2.3）。at 是喇叭花刷出的游戏时间，received_at 是服务器收到的时间（毫秒）。
+  // 版本 6 → 7（J3）：广播喇叭花（12 文档 2.3）。at 是喇叭花刷出的游戏时间，received_at 是服务器收到的时间（毫秒）。
   `
   CREATE TABLE horns (
     id INTEGER PRIMARY KEY,

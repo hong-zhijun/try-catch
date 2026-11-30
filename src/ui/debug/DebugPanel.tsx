@@ -301,6 +301,16 @@ function Panel() {
         </button>
       </div>
 
+      {/* 11 文档 W39：派遣 */}
+      <div className={styles.row}>
+        <button type="button" onClick={act(() => debug.rerollDispatchBoard())}>
+          重刷今天的工单
+        </button>
+        <button type="button" onClick={act(() => debug.finishDispatchJobs())}>
+          进行中的工单立刻干完
+        </button>
+      </div>
+
       <Modal
         open={resetOpen}
         onClose={() => setResetOpen(false)}

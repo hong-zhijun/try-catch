@@ -1,0 +1,93 @@
+/*
+ * 进行中的工单（11 文档 W34 ①）：白纸、回形针、纸的投影，排法同道馆的馆主卡。
+ * 颜色、字号、间距只用样式变量；按钮的点击区域在手机端由 Button 保证不低于 --touch。
+ */
+.card {
+  position: relative;
+  display: grid;
+  align-content: start;
+  gap: var(--sp-3);
+  padding: var(--sp-5) var(--sp-4) var(--sp-3);
+  background: var(--c-sheet);
+  box-shadow: var(--shadow-file);
+}
+/* 回形针夹在卡片顶边正中（同道馆的馆主卡） */
+.clip {
+  position: absolute;
+  top: -6px;
+  left: 50%;
+  transform: translateX(-50%);
+}
+
+.head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--sp-2);
+  min-width: 0;
+}
+.name {
+  min-width: 0;
+  margin: 0;
+  font-family: var(--font-title);
+  font-weight: 900;
+  font-size: var(--fs-md);
+  letter-spacing: 0.1em;
+  overflow-wrap: anywhere;
+}
+
+/* 派出去的几只：小立绘（--sz-thumb）加名字，排成一行，放不下就换行 */
+.crew {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--sp-3);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.member {
+  display: grid;
+  justify-items: center;
+  gap: var(--sp-1);
+  min-width: var(--sz-thumb);
+}
+.art {
+  display: block;
+  width: var(--sz-thumb);
+}
+.memberName {
+  font-family: var(--font-title);
+  font-weight: 900;
+  font-size: var(--fs-xs);
+  text-align: center;
+  overflow-wrap: anywhere;
+}
+
+.meta {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--sp-2) var(--sp-3);
+  font-size: var(--fs-sm);
+}
+.chance {
+  font-family: var(--font-num);
+  font-size: var(--fs-md);
+}
+.left {
+  font-family: var(--font-num);
+  font-size: var(--fs-md);
+}
+
+/* 叫回来在右下角 */
+.foot {
+  display: flex;
+  justify-content: flex-end;
+}
+
+@media (max-width: 768px) {
+  .card {
+    padding: var(--sp-5) var(--sp-3) var(--sp-3);
+  }
+}

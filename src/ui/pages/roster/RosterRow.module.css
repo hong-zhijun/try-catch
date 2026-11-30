@@ -64,6 +64,15 @@
   border: 1px dashed var(--c-ink-2);
   padding: 0 var(--sp-1);
 }
+/* 派人弹窗的候选：名字下面一行，等级、族群、个体特点和称号挤在一起 */
+.note {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--sp-1) var(--sp-2);
+  font-size: var(--fs-xs);
+  color: var(--c-ink-2);
+}
 .btns {
   display: flex;
   flex: none;

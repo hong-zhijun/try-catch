@@ -21,6 +21,8 @@ export type Route =
   | { name: 'roster' }
   /** 道馆（10 文档 G16）：整页，和楼层、图鉴、花名册同级。 */
   | { name: 'gym' }
+  /** 派遣（11 文档 W33）：整页，和道馆同级。 */
+  | { name: 'dispatch' }
   /** 从花名册打开的精灵履历表：盖在花名册上，关掉回到花名册。 */
   | { name: 'roster-detail'; id: string }
   | { name: 'battle'; id: number }
@@ -69,6 +71,9 @@ export function matchRoute(path: string): Route | null {
   }
   if (clean === '/gym') {
     return { name: 'gym' };
+  }
+  if (clean === '/dispatch') {
+    return { name: 'dispatch' };
   }
   if (clean === ASSETS_ROUTE) {
     return { name: 'assets' };

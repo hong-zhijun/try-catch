@@ -3,7 +3,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { createGameClock, createManualClock, type ManualClock } from '../core/clock';
 import type { CoopDelivery, TradeDelivery } from '../core/delivery';
 import { createRng } from '../core/rng';
-import { newSave, SAVE_VERSION, type Individual, type SaveV9 } from '../core/save';
+import { newSave, SAVE_VERSION, type Individual, type SaveV10 } from '../core/save';
 import { defaultLoadout, skillsKnownAt } from '../core/stats';
 import { coopConfig } from '../data/coop-config';
 import { creatures } from '../data/creatures';
@@ -50,7 +50,7 @@ function syncMeta(ownerId: number | null, rev: number, dirty: boolean): string {
 }
 
 /** 按 JSON 往返一次：和云端存进去、读出来的样子一致。 */
-function asCloud(save: SaveV9): unknown {
+function asCloud(save: SaveV10): unknown {
   const value: unknown = JSON.parse(JSON.stringify(save));
   return value;
 }
@@ -970,7 +970,7 @@ function hornWatermarkOf(storage: KeyValueStorage): unknown {
   return raw === null ? null : JSON.parse(raw);
 }
 
-describe('广播喇叭花（J3，11 文档 2.3）', () => {
+describe('广播喇叭花（J3，12 文档 2.3）', () => {
   it('登录后第一次轮询：水位设成当前最新，不补历史（不取列表、不弹、不引来）', async () => {
     const h = syncedHarness();
     h.game.getState().debug.markAllCaught();

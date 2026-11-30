@@ -64,7 +64,7 @@ export function rollSpawn(
 }
 
 /**
- * 脏读狐（084，11 文档 2.2）的伪装：同地点出没的其他普通精灵（wild 为 true、没有 special）。这个地点没有就从所有
+ * 脏读狐（084，12 文档 2.2）的伪装：同地点出没的其他普通精灵（wild 为 true、没有 special）。这个地点没有就从所有
  * 普通精灵里选。只看出没地点，不看时段。没有可选的返回 undefined。
  */
 export function rollDisguise(

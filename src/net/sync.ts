@@ -2,7 +2,7 @@ import type { StoreApi } from 'zustand/vanilla';
 import type { Clock } from '../core/clock';
 import { isRecord } from '../core/world';
 import type { Delivery, DeliveryOutcome } from '../core/delivery';
-import { migrate, newSave, SAVE_VERSION, type SaveV9 } from '../core/save';
+import { migrate, newSave, SAVE_VERSION, type SaveV10 } from '../core/save';
 import type { Rng } from '../core/rng';
 import { coopConfig } from '../data/coop-config';
 import { syncConfig } from '../data/sync-config';
@@ -305,7 +305,7 @@ export function createSyncEngine(deps: SyncEngineDeps): SyncEngine {
   /** 弹出冲突弹窗，等玩家选（S14）。已经在问时不重复弹。 */
   const askConflict = (rev: number, save: unknown): void => {
     if (session.getState().conflict !== null) return;
-    const cloudSave: SaveV9 = migrate(save, clock.now(), rng);
+    const cloudSave: SaveV10 = migrate(save, clock.now(), rng);
     const prompt: ConflictPrompt = {
       cloud: summarize(cloudSave),
       local: summarize(game.getState().save),
@@ -622,7 +622,7 @@ export function createSyncEngine(deps: SyncEngineDeps): SyncEngine {
   };
 
   /**
-   * 广播喇叭花（J3，11 文档 2.3）：轮询发现别人发的最新喇叭花编号比水位大，就取编号比水位大的（服务器只给别人的、有效期内的），
+   * 广播喇叭花（J3，12 文档 2.3）：轮询发现别人发的最新喇叭花编号比水位大，就取编号比水位大的（服务器只给别人的、有效期内的），
    * 按编号从小到大逐条：弹 Toast（老板键模式下不弹），再在自己的消息队列里引来一只（store 的 receiveHorn 决定能不能生成）。
    * 水位记在本机（tc.horn，按账号），处理过的不再处理，刷新页面也一样。这个账号在这台设备上第一次轮询时，
    * 水位直接设成当前最新，不补历史。

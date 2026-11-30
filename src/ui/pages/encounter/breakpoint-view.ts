@@ -25,7 +25,7 @@ export function errorRowRange(zone: Zone): { first: number; end: number } {
 /**
  * 一圈代码：trackLines 行。判定区 [start, start + width] 换算成行（start × trackLines 向下取整到
  * (start + width) × trackLines 向上取整），落在里面的是报错段：第一行 error，其余 stack（调用栈循环取）；
- * 其余是 fillerLines 按顺序循环。NaN 精（look 为 nan，11 文档 2.1）的报错行文字换成 NaN，其余照常。
+ * 其余是 fillerLines 按顺序循环。NaN 精（look 为 nan，12 文档 2.1）的报错行文字换成 NaN，其余照常。
  */
 export function buildTrack(zone: Zone, family: FamilyId, look: BarLook = 'normal'): CodeRow[] {
   const { first, end } = errorRowRange(zone);

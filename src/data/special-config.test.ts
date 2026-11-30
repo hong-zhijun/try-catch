@@ -18,7 +18,7 @@ describe('specialHints', () => {
     expect(encounterHintsOf(undefined)).toEqual([]);
   });
 
-  it('11 文档第 2 节的 15 种都有遭遇提示', () => {
+  it('12 文档第 2 节的 15 种都有遭遇提示', () => {
     const added: SpecialId[] = [
       'cursor-blink',
       'single-step',

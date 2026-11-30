@@ -1,0 +1,16 @@
+/* 称号小章（11 文档 W29）：样式照阶段章 StageStamp，颜色用蓝笔色；字用标题字体。 */
+.chip {
+  display: inline-block;
+  padding: 1px 6px;
+  border: 2px solid currentColor;
+  color: var(--c-pen);
+  background: var(--c-sheet);
+  font-family: var(--font-title);
+  font-weight: 900;
+  font-size: var(--fs-xs);
+  letter-spacing: 0.08em;
+  line-height: 1.2;
+  white-space: nowrap;
+  transform: rotate(-3deg);
+  opacity: 0.92;
+}

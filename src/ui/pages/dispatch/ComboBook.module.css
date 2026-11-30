@@ -1,0 +1,87 @@
+/* 组合彩蛋（11 文档 W26）：页面底部。颜色、字号、间距只用样式变量。 */
+.section {
+  min-width: 0;
+}
+.head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: var(--sp-2) var(--sp-3);
+  margin-bottom: var(--sp-3);
+  padding-bottom: var(--sp-1);
+  border-bottom: 1px solid var(--c-line);
+}
+.sub {
+  margin: 0;
+  font-family: var(--font-title);
+  font-weight: 900;
+  font-size: var(--fs-md);
+  letter-spacing: 0.1em;
+}
+.count {
+  font-size: var(--fs-sm);
+  color: var(--c-ink-2);
+  white-space: nowrap;
+}
+.num {
+  font-family: var(--font-num);
+}
+
+.grid {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--sp-3);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+@media (min-width: 769px) {
+  .grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+.cell {
+  display: grid;
+  align-content: start;
+  gap: var(--sp-1);
+  min-width: 0;
+  padding: var(--sp-3) var(--sp-4);
+  background: var(--c-sheet);
+  border: 1px solid var(--c-line);
+  box-shadow: var(--shadow-file);
+}
+/* 没发现的：灰色，虚线框，写「？？？」 */
+.unknown {
+  background: var(--c-th-head);
+  border-style: dashed;
+  box-shadow: none;
+}
+.unknown .title {
+  color: var(--c-ink-3);
+}
+
+.title {
+  margin: 0;
+  font-family: var(--font-title);
+  font-weight: 900;
+  font-size: var(--fs-sm);
+  letter-spacing: 0.05em;
+  overflow-wrap: anywhere;
+}
+.members {
+  margin: 0;
+  font-size: var(--fs-xs);
+  color: var(--c-ink-2);
+  overflow-wrap: anywhere;
+}
+/* 那句描述：楷体蓝笔 */
+.text {
+  margin: 0;
+  font-family: var(--font-hand);
+  font-size: var(--fs-sm);
+  line-height: 1.6;
+  color: var(--c-pen);
+  overflow-wrap: anywhere;
+}

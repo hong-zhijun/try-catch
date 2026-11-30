@@ -1,0 +1,58 @@
+/*
+ * 派遣（11 文档 W34）：整页。页头右边「进行中 N / 2」，下面三段：进行中、今天的工单、组合彩蛋。
+ * 电脑两列卡片，手机一列。颜色、字号、间距只用样式变量。
+ */
+.page {
+  min-width: 0;
+}
+
+/* 页头右边：进行中 N / 2，和花名册的几只 · 几种同一种写法 */
+.count {
+  font-size: var(--fs-sm);
+  color: var(--c-ink-2);
+  white-space: nowrap;
+}
+
+.section {
+  min-width: 0;
+  margin-top: var(--sp-5);
+}
+/* 每段的小标题：照道馆结算弹窗的小标题（同一种字体和下划线） */
+.sub {
+  margin: 0 0 var(--sp-3);
+  padding-bottom: var(--sp-1);
+  border-bottom: 1px solid var(--c-line);
+  font-family: var(--font-title);
+  font-weight: 900;
+  font-size: var(--fs-md);
+  letter-spacing: 0.1em;
+}
+
+.grid {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--sp-4);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.grid > li {
+  display: flex;
+  min-width: 0;
+}
+.grid > li > * {
+  flex: 1;
+  min-width: 0;
+}
+@media (min-width: 769px) {
+  .grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+.empty {
+  margin: 0;
+  font-family: var(--font-hand);
+  font-size: var(--fs-md);
+  color: var(--c-ink-3);
+}

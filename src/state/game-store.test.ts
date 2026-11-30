@@ -12,7 +12,7 @@ import type { Encounter } from '../core/world';
 import { defaultLoadout, expGain, skillsKnownAt } from '../core/stats';
 import { gymOpponents } from '../core/gym';
 import { teamMembers } from './team';
-import { createRng } from '../core/rng';
+import { createRng, type Rng } from '../core/rng';
 import { newSave } from '../core/save';
 import { createWorld, LOCATION_IDS } from '../core/world';
 import { COLLECTION_KEY } from './collection';
@@ -80,7 +80,7 @@ describe('统一存档', () => {
 
     store.getState().tick();
     const raw = saved(storage);
-    expect(raw).toMatchObject({ version: 9, playerId: expect.any(String), updatedAt: WED_0930 });
+    expect(raw).toMatchObject({ version: 10, playerId: expect.any(String), updatedAt: WED_0930 });
     expect(raw.collection).toHaveLength(1);
   });
 
@@ -1233,7 +1233,7 @@ describe('道馆（10 文档第 5 节，G2、G4、G6、G12）', () => {
   });
 });
 
-describe('第二批特殊捕捉（11 文档 2.1、2.2）', () => {
+describe('第二批特殊捕捉（12 文档 2.1、2.2）', () => {
   /** 指定地点的当前遭遇；没有就抛错，免得测试里悄悄拿到 null。 */
   function encAt(store: ReturnType<typeof setup>['store'], location: LocationId): Encounter {
     const found = store.getState().save.world.locations[location].encounter;
@@ -1362,7 +1362,7 @@ describe('第二批特殊捕捉（11 文档 2.1、2.2）', () => {
   });
 });
 
-describe('第二批特殊捕捉的存档行为（11 文档 2.2）', () => {
+describe('第二批特殊捕捉的存档行为（12 文档 2.2）', () => {
   /** 指定地点的当前遭遇；没有就抛错，免得测试里悄悄拿到 null。 */
   function encOn(store: ReturnType<typeof setup>['store'], location: LocationId): Encounter {
     const found = store.getState().save.world.locations[location].encounter;
@@ -1591,7 +1591,7 @@ describe('第二批特殊捕捉的存档行为（11 文档 2.2）', () => {
   });
 });
 
-describe('广播喇叭花（J3，11 文档 2.3）', () => {
+describe('广播喇叭花（J3，12 文档 2.3）', () => {
   const WINDOW = specialConfig.horn.windowMs;
 
   /** 带上刷出通知的游戏状态：onHornSpawn 记下每次通知的游戏时间。 */
@@ -1693,5 +1693,160 @@ describe('广播喇叭花（J3，11 文档 2.3）', () => {
       }
     }
     throw new Error('300 个种子里都没有刷出广播喇叭花，检查测试的前提');
+  });
+});
+
+describe('派遣（11 文档 W1–W17、W38、W39）', () => {
+  /**
+   * 结果固定的随机数源：掷骰只在概率为 1 时中；抽签取第一项；取整数时轮流给（每只精灵的 uid 不一样）。
+   */
+  function rigged(): Rng {
+    let turn = 0;
+    return {
+      next: () => 0,
+      int: (min, max) => {
+        turn += 1;
+        return min + (turn % (max - min + 1));
+      },
+      pick: <T>(items: readonly T[]): T => items[0],
+      chance: (p) => p >= 1,
+    };
+  }
+
+  /** 收藏里有开局的蛋（在队伍里）和两只复制的（不在队伍里，可以派出去）。 */
+  function withSpares() {
+    const base = createManualClock(WED_0930);
+    const store = createGameStore({
+      clock: createGameClock(base),
+      rng: rigged(),
+      storage: memoryStorage(),
+    });
+    store.getState().debug.cloneTeamLeader(2);
+    store.getState().refreshDispatch();
+    return { base, store };
+  }
+
+  /** 把进行中的工单的成功率改成 chance（测试里固定干成或没干成）。 */
+  function setChance(store: ReturnType<typeof withSpares>['store'], chance: number) {
+    const { save } = store.getState();
+    store.setState({
+      save: {
+        ...save,
+        dispatch: {
+          ...save.dispatch,
+          jobs: save.dispatch.jobs.map((job) => ({ ...job, chance })),
+        },
+      },
+    });
+  }
+
+  it('今天没有工单就抽 4 张（简单 2、普通 1、难 1）；同一天再刷新不变', () => {
+    const { store } = withSpares();
+    const { board, dayKey } = store.getState().save.dispatch;
+    expect(board.map((item) => item.difficulty)).toEqual(['easy', 'easy', 'normal', 'hard']);
+    expect(dayKey).not.toBeNull();
+    const before = store.getState().save;
+    store.getState().refreshDispatch();
+    expect(store.getState().save).toBe(before);
+  });
+
+  it('派出去的错误原因不写存档；派出去后那只打工中、名单少一张、进行中多一张，日志写「派」', () => {
+    const { store } = withSpares();
+    const { board } = store.getState().save.dispatch;
+    const [first] = board;
+    const before = store.getState().save;
+    expect(store.getState().startDispatch(first.id, [], [])).toEqual({
+      error: `人数不对，要派 ${first.slots} 只`,
+    });
+    expect(store.getState().startDispatch('nope', [], [])).toEqual({
+      error: '这张工单不在今天的名单里',
+    });
+    expect(store.getState().save).toBe(before);
+
+    const crew = store.getState().save.collection.slice(1, 1 + first.slots).map((item) => item.uid);
+    expect(store.getState().startDispatch(first.id, crew, [])).toBeNull();
+    const started = store.getState().save;
+    expect(started.dispatch.jobs).toHaveLength(1);
+    expect(started.dispatch.board).toHaveLength(3);
+    expect(started.log[0].text.startsWith('dispatch: 派 ')).toBe(true);
+    // 打工中的不能归档（W15）
+    expect(() => store.getState().archive(crew, [])).toThrow('打工中');
+  });
+
+  it('叫回来：什么都不给，工单作废；叫回一张不在进行中的返回原因', () => {
+    const { store } = withSpares();
+    const [first] = store.getState().save.dispatch.board;
+    const crew = store.getState().save.collection.slice(1, 1 + first.slots).map((item) => item.uid);
+    store.getState().startDispatch(first.id, crew, []);
+    const points = store.getState().save.supplies.points;
+    expect(store.getState().recallDispatch(first.id)).toBeNull();
+    expect(store.getState().save.dispatch.jobs).toEqual([]);
+    expect(store.getState().save.supplies.points).toBe(points);
+    expect(store.getState().recallDispatch(first.id)).toEqual({ error: '这张工单不在进行中' });
+  });
+
+  it('没到点不能收工：返回原因，存档不变', () => {
+    const { store } = withSpares();
+    const [first] = store.getState().save.dispatch.board;
+    const crew = store.getState().save.collection.slice(1, 1 + first.slots).map((item) => item.uid);
+    store.getState().startDispatch(first.id, crew, []);
+    const before = store.getState().save;
+    expect(store.getState().settleDispatch(first.id)).toEqual({ error: '还没到收工的时间' });
+    expect(store.getState().save).toBe(before);
+  });
+
+  it('收工干成：复用点加上，经验走战斗的成长（存档里的经验跟着变），日志写干成', () => {
+    const { store } = withSpares();
+    const [first] = store.getState().save.dispatch.board;
+    const crew = store.getState().save.collection.slice(1, 1 + first.slots).map((item) => item.uid);
+    store.getState().startDispatch(first.id, crew, []);
+    setChance(store, 1);
+    const points = store.getState().save.supplies.points;
+    store.getState().debug.finishDispatchJobs();
+    const result = store.getState().settleDispatch(first.id);
+    if (!('report' in result)) throw new Error(result.error);
+    expect(result.report.success).toBe(true);
+    expect(result.report.points).toBe(3);
+    expect(result.growth.map((item) => item.expGained)).toEqual(crew.map(() => 27));
+    const after = store.getState().save;
+    expect(after.supplies.points).toBe(points + 3);
+    expect(after.dispatch.jobs).toEqual([]);
+    for (const uid of crew) {
+      expect(after.collection.find((item) => item.uid === uid)?.exp).toBe(27);
+    }
+    expect(after.log[0].text).toBe('dispatch: 「修个小 Bug」干成了 +3 复用点');
+  });
+
+  it('收工没干成：只给辛苦费（简单为 0），没有经验，经历记一次没干成', () => {
+    const { store } = withSpares();
+    const [first] = store.getState().save.dispatch.board;
+    const crew = store.getState().save.collection.slice(1, 1 + first.slots).map((item) => item.uid);
+    store.getState().startDispatch(first.id, crew, []);
+    setChance(store, 0);
+    store.getState().debug.finishDispatchJobs();
+    const result = store.getState().settleDispatch(first.id);
+    if (!('report' in result)) throw new Error(result.error);
+    expect(result.report.success).toBe(false);
+    expect(result.report.points).toBe(0);
+    expect(result.growth).toEqual([]);
+    const after = store.getState().save;
+    expect(after.collection.find((item) => item.uid === crew[0])?.work).toMatchObject({
+      shifts: 1,
+      failed: 1,
+    });
+    expect(after.collection.find((item) => item.uid === crew[0])?.exp).toBe(0);
+    expect(after.log[0].text).toBe('dispatch: 「修个小 Bug」没干成 +0 辛苦费');
+  });
+
+  it('调试按钮：重刷今天的工单换一批；进行中的工单立刻到点', () => {
+    const { store } = withSpares();
+    const [first] = store.getState().save.dispatch.board;
+    const crew = store.getState().save.collection.slice(1, 1 + first.slots).map((item) => item.uid);
+    store.getState().startDispatch(first.id, crew, []);
+    store.getState().debug.rerollDispatchBoard();
+    expect(store.getState().save.dispatch.board).toHaveLength(4);
+    store.getState().debug.finishDispatchJobs();
+    const job = store.getState().save.dispatch.jobs[0];
+    expect(job.endsAt).toBe(store.getState().now);
   });
 });

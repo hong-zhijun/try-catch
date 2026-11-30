@@ -4,9 +4,18 @@
  */
 import { stageConfig } from '../data/stage-config';
 import type { StageId } from '../data/types';
+import { workingUids } from './dispatch';
 import { versionOf } from './individual';
-import { LOG_LIMIT, recordBestStage, type Individual, type LogEntry, type SaveV9 } from './save';
+import { LOG_LIMIT, recordBestStage, type Individual, type LogEntry, type SaveV10 } from './save';
 import { findCreature } from './spawn';
+
+/**
+ * 合并时不能动的个体：调用方给的（交换中，S23）加上打工中的（11 文档 W15）。
+ * 打工中的在这里并进去，调用方不用记得传。
+ */
+function busyOf(save: SaveV10, excluded: readonly string[]): string[] {
+  return [...excluded, ...workingUids(save)];
+}
 
 /** 还能升阶的阶段（lts 之外）。 */
 type UpgradableStage = Exclude<StageId, 'lts'>;
@@ -34,24 +43,25 @@ export function mergeCostOf(ind: Individual): number | null {
 }
 
 /**
- * 这一只现在能不能当合并目标并且材料够（09 R52 的「可合并」）：还能升阶、不在防守队（C3）、不在交换中，
+ * 这一只现在能不能当合并目标并且材料够（09 R52 的「可合并」）：还能升阶、不在防守队（C3）、不在交换中、不在打工中（W15），
  * 能当材料的同种个体不少于 mergeCostOf。和履历表里「合并分支」按钮可用的条件一致。
  */
-export function canMergeNow(save: SaveV9, uid: string, excluded: readonly string[] = []): boolean {
+export function canMergeNow(save: SaveV10, uid: string, excluded: readonly string[] = []): boolean {
+  const busy = busyOf(save, excluded);
   const target = save.collection.find((item) => item.uid === uid);
-  if (target === undefined || save.defense.includes(uid) || excluded.includes(uid)) {
+  if (target === undefined || save.defense.includes(uid) || busy.includes(uid)) {
     return false;
   }
   const cost = mergeCostOf(target);
-  return cost !== null && mergeCandidates(save, uid, excluded).length >= cost;
+  return cost !== null && mergeCandidates(save, uid, busy).length >= cost;
 }
 
 /**
- * 这一只能给哪一只当合并材料（09 R51，单只归档时提醒）：同种的其他个体里，还能升阶、不在防守队、不在交换中，
+ * 这一只能给哪一只当合并材料（09 R51，单只归档时提醒）：同种的其他个体里，还能升阶、不在防守队、不在交换中、不在打工中，
  * 而且这一只在它的材料候选里的；挑阶段最高、同阶段等级最高的那只。没有返回 null。
  */
 export function mergeTargetFor(
-  save: SaveV9,
+  save: SaveV10,
   uid: string,
   excluded: readonly string[] = [],
 ): Individual | null {
@@ -59,14 +69,15 @@ export function mergeTargetFor(
   if (self === undefined) {
     return null;
   }
+  const busy = busyOf(save, excluded);
   const targets = save.collection.filter(
     (item) =>
       item.creatureId === self.creatureId &&
       item.uid !== uid &&
       mergeCostOf(item) !== null &&
       !save.defense.includes(item.uid) &&
-      !excluded.includes(item.uid) &&
-      mergeCandidates(save, item.uid, excluded).some((cand) => cand.uid === uid),
+      !busy.includes(item.uid) &&
+      mergeCandidates(save, item.uid, busy).some((cand) => cand.uid === uid),
   );
   const rank = (ind: Individual) => stageConfig.order.indexOf(ind.stage);
   return (
@@ -76,16 +87,18 @@ export function mergeTargetFor(
 }
 
 /**
- * 能当材料的个体（D35、D36）：同一个 creatureId、不是目标本身、不在队伍里、不在防守队里（C3）、不在 excluded 里（C4，交换中的个体）；按等级从低到高排。
- * 同等级保持收藏里的原顺序。目标不存在、或目标本身在 excluded 里（交换中不能当目标）时返回空数组。
+ * 能当材料的个体（D35、D36）：同一个 creatureId、不是目标本身、不在队伍里、不在防守队里（C3）、不在 excluded 里（C4，交换中的个体）、
+ * 不在打工中（W15）；按等级从低到高排。同等级保持收藏里的原顺序。目标不存在、或目标本身在 excluded 里或打工中
+ * （交换中、打工中都不能当目标）时返回空数组。
  */
 export function mergeCandidates(
-  save: SaveV9,
+  save: SaveV10,
   targetUid: string,
   excluded: readonly string[] = [],
 ): Individual[] {
+  const busy = busyOf(save, excluded);
   const target = save.collection.find((item) => item.uid === targetUid);
-  if (target === undefined || excluded.includes(targetUid)) {
+  if (target === undefined || busy.includes(targetUid)) {
     return [];
   }
   // TODO(规则待定): 同等级的材料按收藏里的原顺序排，文档只写了按等级从低到高。
@@ -96,7 +109,7 @@ export function mergeCandidates(
         item.uid !== targetUid &&
         !save.team.includes(item.uid) &&
         !save.defense.includes(item.uid) &&
-        !excluded.includes(item.uid),
+        !busy.includes(item.uid),
     )
     .sort((a, b) => a.level - b.level);
 }
@@ -107,14 +120,18 @@ export function mergeCandidates(
  * materialUids 的数量必须正好等于 mergeCostOf，不能重复，且都在 mergeCandidates 里，否则抛错。
  */
 export function mergeBranch(
-  save: SaveV9,
+  save: SaveV10,
   targetUid: string,
   materialUids: string[],
   now: number,
-): SaveV9 {
+): SaveV10 {
   const target = save.collection.find((item) => item.uid === targetUid);
   if (target === undefined) {
     throw new Error(`找不到要升阶的个体 ${targetUid}`);
+  }
+  const working = workingUids(save);
+  if (working.includes(targetUid)) {
+    throw new Error('打工中的精灵不能合并');
   }
   const cost = mergeCostOf(target);
   const next = nextStage(target.stage);
@@ -126,6 +143,9 @@ export function mergeBranch(
   }
   if (new Set(materialUids).size !== materialUids.length) {
     throw new Error('材料不能重复');
+  }
+  if (materialUids.some((uid) => working.includes(uid))) {
+    throw new Error('打工中的精灵不能当材料');
   }
   const candidates = mergeCandidates(save, targetUid);
   if (!materialUids.every((uid) => candidates.some((item) => item.uid === uid))) {
@@ -141,7 +161,7 @@ export function mergeBranch(
     text: `merged: ${findCreature(target.creatureId).name} → ${versionOf(target.level, next)}`,
     tone: 'ok',
   };
-  const merged: SaveV9 = {
+  const merged: SaveV10 = {
     ...save,
     collection,
     log: [entry, ...save.log].slice(0, LOG_LIMIT),

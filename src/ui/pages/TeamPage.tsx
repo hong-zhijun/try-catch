@@ -20,7 +20,7 @@ import { cx } from '../cx';
 import { skillMetaText } from '../skill-meta';
 import { LoadoutDialog } from './team/LoadoutDialog';
 import { PickDialog } from './team/PickDialog';
-import { placeInList } from './team/pick';
+import { pickCandidates, placeInList } from './team/pick';
 import styles from './TeamPage.module.css';
 
 /** 页签：出战队伍，或者防守队（C3，4.6）。 */
@@ -132,6 +132,7 @@ function Roster({
   onSave,
   onEdit,
 }: RosterProps) {
+  const save = useGame((s) => s.save);
   const byUid = new Map(collection.map((item) => [item.uid, item] as const));
   /** 正在给第几个格子选人（09 R36）；null 表示没有打开选精灵弹窗。空格子统一记成名单长度（补到队尾）。 */
   const [picking, setPicking] = useState<number | null>(null);
@@ -198,7 +199,7 @@ function Roster({
               ? `选一只上${pickLabel}`
               : `换下 ${findCreature(pickingItem.creatureId).name}`
           }
-          list={list}
+          candidates={pickCandidates(save, list)}
           onClose={() => setPicking(null)}
           onPick={(uid) => {
             onSave(placeInList(list, picking, uid));

@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
+import type { Job } from './dispatch';
 import { createRng } from './rng';
-import { newSave, type Individual, type SaveV9 } from './save';
+import { newSave, type Individual, type SaveV10 } from './save';
 import { skillFieldsOf } from './stats';
 import {
   canMergeNow,
@@ -34,7 +35,7 @@ function ind(overrides: Partial<Individual> & Pick<Individual, 'uid'>): Individu
 }
 
 /** 只替换收藏和队伍的存档（其余是新存档，图鉴里有开局的蛋）。 */
-function saveWith(collection: Individual[], team: string[]): SaveV9 {
+function saveWith(collection: Individual[], team: string[]): SaveV10 {
   return { ...newSave(NOW, createRng(3)), collection, team };
 }
 
@@ -152,7 +153,7 @@ describe('mergeBranch 合并分支（D33、D36）', () => {
 
   it('更新 bestStage：只升不降（图鉴里已经记过更高的阶段，升阶时不会被降回去）', () => {
     const base = saveWith([target, material], ['tttttttttttt']);
-    const withRecord: SaveV9 = {
+    const withRecord: SaveV10 = {
       ...base,
       dex: { ...base.dex, bestStage: { '001': 'rc' } },
     };
@@ -237,3 +238,37 @@ describe('canMergeNow / mergeTargetFor（09 R51、R52）', () => {
     expect(mergeTargetFor(saveWith([a, b, c], ['c']), 'c')).toBeNull();
   });
 });
+
+describe('打工中的不能合并（11 文档 W15）', () => {
+  /** 同种两只：t 是目标，m 是材料（alpha 合并只要 1 只）。 */
+  const t = ind({ uid: 'tttttttttttt', creatureId: '001', level: 3 });
+  const m = ind({ uid: 'mmmmmmmmmmmm', creatureId: '001', level: 4 });
+  const free = saveWith([t, m], []);
+
+  it('材料在打工中：不能当材料，也不能合并', () => {
+    const busy: SaveV10 = { ...free, dispatch: { ...free.dispatch, jobs: [workingJob([m.uid])] } };
+    expect(canMergeNow(free, t.uid)).toBe(true);
+    expect(mergeCandidates(busy, t.uid)).toEqual([]);
+    expect(canMergeNow(busy, t.uid)).toBe(false);
+    expect(mergeTargetFor(busy, m.uid)).toBeNull();
+    expect(() => mergeBranch(busy, t.uid, [m.uid], NOW)).toThrow('打工中的精灵不能当材料');
+  });
+
+  it('目标在打工中：不能当目标，也不能合并', () => {
+    const busy: SaveV10 = { ...free, dispatch: { ...free.dispatch, jobs: [workingJob([t.uid])] } };
+    expect(canMergeNow(busy, t.uid)).toBe(false);
+    expect(mergeCandidates(busy, t.uid)).toEqual([]);
+    expect(() => mergeBranch(busy, t.uid, [m.uid], NOW)).toThrow('打工中的精灵不能合并');
+  });
+});
+
+/** 占位用的进行中工单：派出去的是 uids（只为让这些个体显示为打工中）。 */
+function workingJob(uids: string[]): Job {
+  return {
+    ticket: { id: 'job-1', templateId: 'hotfix', difficulty: 'easy', slots: 1, level: 5, reqs: [] },
+    uids,
+    startedAt: NOW,
+    endsAt: NOW + 1,
+    chance: 0.9,
+  };
+}

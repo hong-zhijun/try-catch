@@ -59,7 +59,7 @@ export function spriteCaptureParams(encounter: Encounter, now: number): CaptureP
 
 /**
  * 捕捉参数：在 spriteCaptureParams 上加闹钟鸡（103）的整点加宽。游戏时钟的本地时间分钟为 0（整点那一分钟）时，
- * 判定区乘 alarm.onTheHourZoneScale（11 文档 2.2）。判定区要在开始打断点时定，整点中途的变化由页面按开始时的参数算。
+ * 判定区乘 alarm.onTheHourZoneScale（12 文档 2.2）。判定区要在开始打断点时定，整点中途的变化由页面按开始时的参数算。
  * TODO(规则待定): 脏读狐伪装期间，判定区和打断点速度仍按真身的稀有度算（文档只写了捕获块的判定按真身），这里沿用。
  */
 export function captureParams(encounter: Encounter, now: number): CaptureParams {
@@ -111,7 +111,7 @@ export function isHidden(encounter: Encounter): boolean {
   return encounter.hidden === true;
 }
 
-/** 打断点条的长相（11 文档 2.1）：normal 普通；nan 不画报错段、报错行写 NaN；white 代码窗口整片白。 */
+/** 打断点条的长相（12 文档 2.1）：normal 普通；nan 不画报错段、报错行写 NaN；white 代码窗口整片白。 */
 export type BarLook = 'normal' | 'nan' | 'white';
 
 /** 没中时结果行要写的特殊说法：回滚鼹鼠「rollback: 这次不算」，Vim 隐士「它也退不出去」。 */

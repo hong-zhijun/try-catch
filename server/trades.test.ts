@@ -1,7 +1,7 @@
 import type Database from 'better-sqlite3';
 import { afterEach, describe, expect, it } from 'vitest';
 import { createManualClock, type ManualClock } from '../src/core/clock';
-import { addCaught, newSave, type Individual, type SaveV9 } from '../src/core/save';
+import { addCaught, newSave, type Individual, type SaveV10 } from '../src/core/save';
 import { createRng } from '../src/core/rng';
 import { defaultLoadout, skillsKnownAt } from '../src/core/stats';
 import type { TradeView } from '../src/shared/api';
@@ -74,12 +74,12 @@ function individual(uid: string, creatureId: string, level: number): Individual 
 }
 
 /** 新存档（开局那只蛋）加上这些个体。 */
-function saveWith(...items: Individual[]): SaveV9 {
+function saveWith(...items: Individual[]): SaveV10 {
   return items.reduce((save, item) => addCaught(save, item), newSave(NOW, createRng(2)));
 }
 
 /** 按当前的 rev 上传整份存档（第一次传 rev 为 0）。 */
-async function upload(app: App, token: string, save: SaveV9): Promise<void> {
+async function upload(app: App, token: string, save: SaveV10): Promise<void> {
   const current = await app.handle(request('GET', '/api/save', { token }));
   const rev = (current.body as { rev: number }).rev;
   const res = await app.handle(
@@ -329,6 +329,39 @@ describe('交换：锁定、数量上限和发起检查（S23）', () => {
     const listed = await app.handle(request('GET', '/api/trades', { token: a.token }));
     expect((listed.body as { outgoing: TradeView[] }).outgoing[0].status).toBe('failed');
     expect(await sync(app, b.token)).toMatchObject({ deliveries: 0 });
+  });
+
+  it('打工中的精灵：不能发请求（409 working）；挂着的请求在对方派它去打工后同意不了，但请求保留', async () => {
+    const { app } = setup();
+    const { a, b } = await twoPlayers(app);
+    const created = tradeOf(await trade(app, a.token, b.id, 'aaaaaaaaaaaa', 'bbbbbbbbbbbb'));
+    // 乙把那只派去打工（W15）
+    const working = (save: SaveV10, uid: string): SaveV10 => ({
+      ...save,
+      dispatch: {
+        ...save.dispatch,
+        jobs: [
+          {
+            ticket: { id: 'tttttttttttt', templateId: 'hotfix', difficulty: 'easy', slots: 1, level: 1, reqs: [] },
+            uids: [uid],
+            startedAt: NOW,
+            endsAt: NOW + 7_200_000,
+            chance: 0.95,
+          },
+        ],
+      },
+    });
+    await upload(app, b.token, working(saveWith(individual('bbbbbbbbbbbb', '001', 5)), 'bbbbbbbbbbbb'));
+
+    const res = await app.handle(request('POST', `/api/trades/${created.id}/accept`, { token: b.token }));
+    expect(res.status).toBe(409);
+    expect(errorCodeOf(res)).toBe('working');
+    const listed = await app.handle(request('GET', '/api/trades', { token: a.token }));
+    expect((listed.body as { outgoing: TradeView[] }).outgoing[0].status).toBe('pending');
+
+    // 再发一个想要这只的请求：直接拒绝
+    await upload(app, a.token, saveWith(individual('aaaaaaaaaaaa', '001', 5), individual('dddddddddddd', '001', 6)));
+    expect(errorCodeOf(await trade(app, a.token, b.id, 'dddddddddddd', 'bbbbbbbbbbbb'))).toBe('working');
   });
 
   it('同意后，其他还在等的、涉及这两只精灵的请求都变成 failed', async () => {

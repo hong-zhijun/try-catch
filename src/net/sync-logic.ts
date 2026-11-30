@@ -1,4 +1,4 @@
-import type { SaveV9 } from '../core/save';
+import type { SaveV10 } from '../core/save';
 import type { SaveGetResponse } from '../shared/api';
 import type { SaveSummary } from '../state/session-store';
 
@@ -32,7 +32,7 @@ export type InitialPlan = 'none' | 'upload-local' | 'use-cloud' | 'ask' | 'new-t
 export function planInitial(
   meta: SyncMeta,
   userId: number,
-  local: SaveV9,
+  local: SaveV10,
   cloud: SaveGetResponse,
 ): InitialPlan {
   const hasCloud = cloud.save !== null;
@@ -59,10 +59,10 @@ export function planPoll(meta: SyncMeta, serverRev: number): PollPlan {
 }
 
 /**
- * S14：两份存档之间是不是「要尽快传」的变化：收藏、图鉴、队伍、防守队（C3）、事件、捕获块和复用点（09 R28）、道馆（10 G24）任一引用不同。
- * 只有世界（遭遇、倒计时）、日志变了返回 false。
+ * S14：两份存档之间是不是「要尽快传」的变化：收藏、图鉴、队伍、防守队（C3）、事件、捕获块和复用点（09 R28）、道馆（10 G24）、
+ * 派遣（11 W43）任一引用不同。只有世界（遭遇、倒计时）、日志变了返回 false。
  */
-export function isSignificantChange(prev: SaveV9, next: SaveV9): boolean {
+export function isSignificantChange(prev: SaveV10, next: SaveV10): boolean {
   return (
     prev.collection !== next.collection ||
     prev.dex !== next.dex ||
@@ -71,12 +71,13 @@ export function isSignificantChange(prev: SaveV9, next: SaveV9): boolean {
     prev.events !== next.events ||
     prev.supplies !== next.supplies ||
     prev.gym !== next.gym ||
-    prev.gifts !== next.gifts
+    prev.gifts !== next.gifts ||
+    prev.dispatch !== next.dispatch
   );
 }
 
 /** 冲突弹窗上的摘要。 */
-export function summarize(save: SaveV9): SaveSummary {
+export function summarize(save: SaveV10): SaveSummary {
   return {
     collection: save.collection.length,
     caught: save.dex.caught.length,

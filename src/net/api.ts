@@ -137,7 +137,7 @@ export interface ApiClient {
   broadcasts(after?: number): Promise<BroadcastItem[]>;
   /** 每种精灵的首抓（C5，S31）。 */
   firstCatches(): Promise<FirstCatchEntry[]>;
-  /** 告诉服务器自己刷出了一只广播喇叭花（J3，11 文档 2.3）。同一个人 windowMs 内只记一条。 */
+  /** 告诉服务器自己刷出了一只广播喇叭花（J3，12 文档 2.3）。同一个人 windowMs 内只记一条。 */
   sendHorn(req: CreateHornRequest): Promise<CreateHornResponse>;
   /** 别人发的、有效期内、编号比 after 大的广播喇叭花，编号从小到大（J3）。 */
   horns(after?: number): Promise<HornItem[]>;

@@ -19,7 +19,7 @@ import {
   type LogEntry,
   type NewIndividual,
   type SaveEvent,
-  type SaveV9,
+  type SaveV10,
 } from '../core/save';
 import {
   afterMiss,
@@ -41,9 +41,19 @@ import {
   archive as archiveInSave,
   claimSupplies as claimInSave,
   exchange as exchangeInSave,
+  gameDay,
   spendBlock,
   type ClaimReport,
 } from '../core/supply';
+import {
+  dispatchBlockedReason,
+  ensureBoard,
+  recallJob,
+  rollBoard,
+  settleJob,
+  startDispatch as startDispatchInSave,
+  type SettleReport,
+} from '../core/dispatch';
 import { findCreature, findCreatureBySpecial } from '../core/spawn';
 import { withDefense, withLoadout, withTeam } from '../core/team';
 import {
@@ -107,7 +117,7 @@ export interface GameState {
   /** 游戏时间，每次 tick 更新。 */
   now: number;
   /** 统一存档：世界、日志、收集、图鉴、事件流水、队伍都在这里。 */
-  save: SaveV9;
+  save: SaveV10;
   /** 调试用：下一次生成的遭遇为闪光，用掉后自动关闭。 */
   nextShiny: boolean;
   /** 调试用：按住判定必定成功（07 E23，只替换掷骰，方便验收别的功能）。只存在内存里，不写进存档。 */
@@ -204,7 +214,7 @@ export interface GameState {
    */
   applyDeliveries(list: Delivery[]): DeliveryOutcome[];
   /**
-   * 别人的广播把一只广播喇叭花引到这里（J3，11 文档 2.3）：地点已开放、当前没有遭遇、at 在有效期内，就生成一只
+   * 别人的广播把一只广播喇叭花引到这里（J3，12 文档 2.3）：地点已开放、当前没有遭遇、at 在有效期内，就生成一只
    * （新个体，机会满，fromHorn，不会再往外广播）并写日志「horn: {fromName} 的广播把广播喇叭花引来了 @地点」；否则什么也不做。
    * 返回是否生成了。网络层（sync.ts）轮询时调用。
    */
@@ -227,6 +237,24 @@ export interface GameState {
    * locked 是交换中的个体（S23）。不合法时抛错，由界面提示。
    */
   archive(uids: string[], locked: readonly string[]): number;
+  /**
+   * 派遣（11 文档 W1、W14）：今天的工单还没抽过、或者日期已经过了，就补抽（ensureBoard）。有变化才写存档，不写日志。
+   */
+  refreshDispatch(): void;
+  /**
+   * 派人去一张工单（W4、W12、W15、W34）：不能派时返回原因，存档不变。
+   * locked 是交换中的个体（同 archive，界面从 useSession 传进来）。
+   */
+  startDispatch(ticketId: string, uids: string[], locked: readonly string[]): { error: string } | null;
+  /** 叫回来（W17）：什么都不给、不算打工次数，这张工单作废。 */
+  recallDispatch(ticketId: string): { error: string } | null;
+  /**
+   * 收工（W2、W16、W19）：到点才能收，否则返回 { error }、存档不变。干成与否和奖励见 core/dispatch.ts；
+   * 经验走 applyBattleGrowth（不算赢一场），进化由界面照道馆的做法依次弹。
+   */
+  settleDispatch(
+    ticketId: string,
+  ): { report: SettleReport; growth: GrowthReport[] } | { error: string };
   /** 把当前所有遭遇记为已看（楼层页可见时调用），没有变化时不更新状态。 */
   markEncountersViewed(): void;
   /**
@@ -260,6 +288,10 @@ export interface GameState {
     resetClaim(): void;
     /** 调试用：重置道馆次数（G8），只清今天和本周的计数，通过记录不动。 */
     resetGymUsage(): void;
+    /** 调试用（11 文档 W39）：今天的工单重新抽一批，dayKey 记成今天。 */
+    rerollDispatchBoard(): void;
+    /** 调试用（11 文档 W39）：进行中的工单都改成现在到点，之后可以直接收工。 */
+    finishDispatchJobs(): void;
     resetSave(): void;
   };
 }
@@ -272,7 +304,7 @@ export interface GameStoreDeps {
   onSaveError?: () => void;
   /**
    * 一只广播喇叭花被刷出来了（自然刷出或调试强制刷出，别人的广播引来的不算），参数是刷出的游戏时间。
-   * 存档写完以后调用；网络层据此告诉服务器（J3，11 文档 2.3）。
+   * 存档写完以后调用；网络层据此告诉服务器（J3，12 文档 2.3）。
    */
   onHornSpawn?: (at: number) => void;
 }
@@ -302,7 +334,7 @@ export function createGameStore(deps: GameStoreDeps): StoreApi<GameState> {
   const loaded = loadSave(storage, clock.now(), rng, () => reportSaveError(clock.now()));
 
   return createStore<GameState>()((set, get) => {
-    const persist = (save: SaveV9): void => {
+    const persist = (save: SaveV10): void => {
       try {
         writeSave(storage, save);
       } catch (error) {
@@ -315,7 +347,7 @@ export function createGameStore(deps: GameStoreDeps): StoreApi<GameState> {
      * 用一个新存档替换当前存档，更新 updatedAt 并写入。所有写存档的路径都从这里过：
      * 图鉴已捕获种数增加时，看有没有区域刚好在这次解锁（07 E1、E6），有就写一条日志，并记进 unlockedNotice。
      */
-    const replaceSave = (next: SaveV9, now: number): void => {
+    const replaceSave = (next: SaveV10, now: number): void => {
       const opened = newlyUnlocked(get().save.dex.caught.length, next.dex.caught.length);
       const notices = opened.map((area): LogEntry => ({
         at: now,
@@ -336,8 +368,16 @@ export function createGameStore(deps: GameStoreDeps): StoreApi<GameState> {
     const commit = (
       patch: Partial<
         Pick<
-          SaveV9,
-          'world' | 'collection' | 'dex' | 'events' | 'team' | 'defense' | 'supplies' | 'gym'
+          SaveV10,
+          | 'world'
+          | 'collection'
+          | 'dex'
+          | 'events'
+          | 'team'
+          | 'defense'
+          | 'supplies'
+          | 'gym'
+          | 'dispatch'
         >
       >,
       now: number,
@@ -460,7 +500,7 @@ export function createGameStore(deps: GameStoreDeps): StoreApi<GameState> {
           text: resultLogText(gymId, tier, settled.report),
           tone: won ? 'ok' : 'bad',
         };
-        const withResult: SaveV9 = {
+        const withResult: SaveV10 = {
           ...settled.save,
           log: [entry, ...settled.save.log].slice(0, LOG_LIMIT),
         };
@@ -930,6 +970,46 @@ export function createGameStore(deps: GameStoreDeps): StoreApi<GameState> {
         replaceSave(result.save, now);
         return result.points;
       },
+      refreshDispatch() {
+        const now = clock.now();
+        const save = get().save;
+        const next = ensureBoard(save, now, rng);
+        if (next !== save) {
+          replaceSave(next, now);
+        }
+      },
+      startDispatch(ticketId, uids, locked) {
+        const now = clock.now();
+        const save = get().save;
+        const reason = dispatchBlockedReason(save, ticketId, uids, locked);
+        if (reason !== null) {
+          return { error: reason };
+        }
+        replaceSave(startDispatchInSave(save, ticketId, uids, now, locked), now);
+        return null;
+      },
+      recallDispatch(ticketId) {
+        const now = clock.now();
+        try {
+          replaceSave(recallJob(get().save, ticketId, now), now);
+        } catch (error) {
+          return { error: errorText(error) };
+        }
+        return null;
+      },
+      settleDispatch(ticketId) {
+        const now = clock.now();
+        let settled: { save: SaveV10; report: SettleReport };
+        try {
+          settled = settleJob(get().save, ticketId, now, rng);
+        } catch (error) {
+          return { error: errorText(error) };
+        }
+        // 经验走战斗同一套（阶段上限、缩进倍率、学技能、进化），但不算「赢一场」（11 文档 W19）
+        const grown = applyBattleGrowth(settled.save, settled.report.rewards, false, now);
+        replaceSave(grown.save, now);
+        return { report: settled.report, growth: grown.reports };
+      },
       markEncountersViewed() {
         const ids = encounterIds(get().save.world);
         const viewed = get().viewedEncounterIds;
@@ -1089,6 +1169,26 @@ export function createGameStore(deps: GameStoreDeps): StoreApi<GameState> {
           const { gym } = get().save;
           commit({ gym: { ...gym, dayKey: null, dayCount: 0, weekKey: null, weekCount: 0 } }, now);
         },
+        rerollDispatchBoard() {
+          const now = clock.now();
+          const save = get().save;
+          commit(
+            {
+              dispatch: {
+                ...save.dispatch,
+                dayKey: gameDay(now),
+                board: rollBoard(save, rng),
+              },
+            },
+            now,
+          );
+        },
+        finishDispatchJobs() {
+          const now = clock.now();
+          const { dispatch } = get().save;
+          const jobs = dispatch.jobs.map((job) => ({ ...job, endsAt: now }));
+          commit({ dispatch: { ...dispatch, jobs } }, now);
+        },
         resetSave() {
           const now = clock.now();
           set({ nextShiny: false, viewedEncounterIds: [] });
@@ -1125,6 +1225,11 @@ function chargedBlock(
   spent: CatchBlockId | null,
 ): CatchBlockId | null {
   return !hit && cost.refund ? null : spent;
+}
+
+/** 把抛出的错误换成界面能显示的文字（派遣的操作不合法时用）。 */
+function errorText(error: unknown): string {
+  return error instanceof Error ? error.message : '出错了';
 }
 
 /** 从 from 升到 to 经过的等级（不含 from，含 to）；to 不大于 from 时为空。 */

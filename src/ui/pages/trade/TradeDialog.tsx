@@ -11,6 +11,7 @@ import { CreatureArt } from '../../components/CreatureArt';
 import { Modal } from '../../components/Modal';
 import { useToast } from '../../components/toast/useToast';
 import { cx } from '../../cx';
+import { offerCandidates } from './trade-offers';
 import styles from './TradeDialog.module.css';
 
 export interface TradeDialogProps {
@@ -62,6 +63,7 @@ export function TradeDialog({ player, onClose }: TradeDialogProps) {
     };
   }, [player.id]);
 
+  const offers = offerCandidates(save);
   const want = theirs.status === 'ready' ? theirs.list.find((item) => item.uid === wantUid) : undefined;
   const give = save.collection.find((item) => item.uid === giveUid);
   const canSend = want !== undefined && give !== undefined && !locked.includes(give.uid);
@@ -124,11 +126,13 @@ export function TradeDialog({ player, onClose }: TradeDialogProps) {
 
         <section className={styles.step} aria-label="我的精灵">
           <h4 className={styles.cap}>② 你给出哪一只</h4>
-          {save.collection.length === 0 ? (
-            <p className={styles.notice}>你还没有精灵</p>
+          {offers.length === 0 ? (
+            <p className={styles.notice}>
+              {save.collection.length === 0 ? '你还没有精灵' : '没有可以给出的精灵'}
+            </p>
           ) : (
             <ul className={styles.grid}>
-              {save.collection.map((item) => {
+              {offers.map((item) => {
                 const isLocked = locked.includes(item.uid);
                 return (
                   <li key={item.uid}>

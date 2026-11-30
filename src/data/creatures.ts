@@ -2,7 +2,7 @@ import { specialConfig } from './special-config';
 import type { CreatureDef, TimeWindow } from './types';
 
 /**
- * 闹钟鸡（103，11 文档 2.2）的出没：每个整点前后 alarm.aroundMs（5 分钟）为一个窗口，共 24 个。
+ * 闹钟鸡（103，12 文档 2.2）的出没：每个整点前后 alarm.aroundMs（5 分钟）为一个窗口，共 24 个。
  * 13:00 的窗口是 12:55–13:05；0 点的窗口跨午夜，写成 23:55–00:05（end <= start 表示到次日）。
  * 履历表「出没」不逐个列出这 24 个窗口，用 habitat 的 windowsLabel 写成一句话。
  */

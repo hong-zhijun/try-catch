@@ -145,7 +145,7 @@ function directAim(encounter: Encounter, params: CaptureParams): AimState {
   return { params, zone: rollAimZone(encounter, params.zoneWidth * captureZoneFactor(1), rng) };
 }
 
-/** 特殊说法的结果行（11 文档 2.2）：回滚鼹鼠「rollback: 这次不算」，Vim 隐士「它也退不出去」。 */
+/** 特殊说法的结果行（12 文档 2.2）：回滚鼹鼠「rollback: 这次不算」，Vim 隐士「它也退不出去」。 */
 function missNoteText(note: MissNote): string {
   return note === 'rollback' ? 'rollback: 这次不算' : '它也退不出去';
 }
@@ -1420,7 +1420,7 @@ export function EncounterPage({ location }: EncounterPageProps) {
         </div>
       </Modal>
 
-      {/* 弹窗水母（11 文档 2.2）：第一次打开遭遇时的假权限请求；「允许」水母跑了，「拒绝」或关掉都是正常抓 */}
+      {/* 弹窗水母（12 文档 2.2）：第一次打开遭遇时的假权限请求；「允许」水母跑了，「拒绝」或关掉都是正常抓 */}
       <Modal
         open={popupAsk}
         onClose={() => answerPopupAction(false)}

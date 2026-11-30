@@ -448,7 +448,7 @@ describe('地图区域：遭遇等级加区域加成（E3）', () => {
   });
 });
 
-describe('第二批特殊捕捉的遭遇字段（11 文档 2.2）', () => {
+describe('第二批特殊捕捉的遭遇字段（12 文档 2.2）', () => {
   it('注释幽灵刷出来时还没取消注释；弹窗水母没回答过；回滚鼹鼠的免费次数从 0 开始', () => {
     expect(createEncounter('114', 'comment-graveyard', WED_0930, createRng(3))).toMatchObject({
       uncommented: false,
@@ -502,7 +502,7 @@ function withEncounter(location: LocationId, creatureId: string, now: number): W
   return world;
 }
 
-describe('第二批特殊捕捉的世界规则（11 文档 2.2）', () => {
+describe('第二批特殊捕捉的世界规则（12 文档 2.2）', () => {
   const PORT = 'container-port';
 
   it('僵尸进程蟹机会用完逃跑：记下待回来的那只，3 分钟后在同一地点刷出（同一编号、新个体、记为第 1 次回来）', () => {
@@ -695,7 +695,7 @@ describe('第二批特殊捕捉的世界规则（11 文档 2.2）', () => {
   });
 });
 
-describe('广播喇叭花的引来（J3，11 文档 2.3）', () => {
+describe('广播喇叭花的引来（J3，12 文档 2.3）', () => {
   it('地点空着：生成一只新个体，机会满、标记 fromHorn，其他地点不变', () => {
     const now = WED_0930;
     const world = createWorld(now);

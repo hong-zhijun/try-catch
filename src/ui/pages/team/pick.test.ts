@@ -19,9 +19,38 @@ describe('placeInList（09 R36）', () => {
 });
 
 describe('pickCandidates', () => {
-  it('去掉这份名单里的', () => {
-    const egg = newSave(0, createRng(1)).collection[0];
+  /** 收藏里两只同种的：egg 和 other。 */
+  function twoEggs() {
+    const base = newSave(0, createRng(1));
+    const egg = base.collection[0];
     const other = { ...egg, uid: 'other' };
-    expect(pickCandidates([egg, other], [egg.uid]).map((item) => item.uid)).toEqual(['other']);
+    return { base, egg, other, save: { ...base, collection: [egg, other] } };
+  }
+
+  it('去掉这份名单里的', () => {
+    const { egg, save } = twoEggs();
+    expect(pickCandidates(save, [egg.uid]).map((item) => item.uid)).toEqual(['other']);
+  });
+
+  it('打工中的不列（11 文档 W15、W37）', () => {
+    const { base, egg, save } = twoEggs();
+    const working = {
+      ...save,
+      dispatch: {
+        ...base.dispatch,
+        jobs: [{ ticket: { ...JOB_TICKET }, uids: ['other'], startedAt: 0, endsAt: 1, chance: 0.9 }],
+      },
+    };
+    expect(pickCandidates(working, []).map((item) => item.uid)).toEqual([egg.uid]);
   });
 });
+
+/** 只用来占位的工单（打工中的测试用）。 */
+const JOB_TICKET = {
+  id: 'job-1',
+  templateId: 'hotfix',
+  difficulty: 'easy' as const,
+  slots: 1,
+  level: 5,
+  reqs: [],
+};

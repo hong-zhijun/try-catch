@@ -94,7 +94,7 @@ describe('previewMs', () => {
   });
 });
 
-describe('buildTrack 的长相（11 文档 2.1）', () => {
+describe('buildTrack 的长相（12 文档 2.1）', () => {
   it('NaN 精：报错行写 NaN，其余行照常', () => {
     const rows = buildTrack({ start: 6 / TOTAL, width: 3 / TOTAL }, 'office', 'nan');
     expect(rows[6]).toMatchObject({ kind: 'error', text: 'NaN' });

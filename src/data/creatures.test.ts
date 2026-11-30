@@ -112,7 +112,7 @@ describe('精灵配置一致性', () => {
   });
 
   it('所有新地点（E1 的 20 个）至少有 2 种全天出没的精灵（E2 第 4 节），已知例外见下', () => {
-    // 闹钟鸡（103）改成只在整点前后出没（11 文档 2.2），nap-pod 原来的两种全天出没里它占了一种，
+    // 闹钟鸡（103）改成只在整点前后出没（12 文档 2.2），nap-pod 原来的两种全天出没里它占了一种，
     // 所以 nap-pod 只剩 1 种全天出没。这里明确写成例外，待主会话决定要不要给 nap-pod 补一只全天精灵。
     const exceptions: Partial<Record<LocationId, number>> = { 'nap-pod': 1 };
     for (const area of areas) {
@@ -172,7 +172,7 @@ describe('精灵配置一致性', () => {
       '009': 'off-by-one',
       '010': 'null-pointer',
       '030': 'starter',
-      // 第二批特殊捕捉（11 文档第 2 节）
+      // 第二批特殊捕捉（12 文档第 2 节）
       '035': 'cursor-blink',
       '046': 'single-step',
       '054': 'vim',

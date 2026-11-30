@@ -1,8 +1,9 @@
 /**
  * 花名册（09 文档第 4、8 节）的筛选、排序、叠放和宫格上的标记。纯函数，不碰 DOM。
  */
+import { workingUids } from '../../../core/dispatch';
 import { canMergeNow } from '../../../core/stage';
-import type { Individual, SaveV9 } from '../../../core/save';
+import type { Individual, SaveV10 } from '../../../core/save';
 import { findCreature } from '../../../core/spawn';
 import { rarities } from '../../../data/rarities';
 import type { FamilyId, RarityId } from '../../../data/types';
@@ -96,12 +97,15 @@ export function speciesCount(collection: readonly Individual[]): number {
   return new Set(collection.map((item) => item.creatureId)).size;
 }
 
-/** 一只个体的小标签（R32）：在出战队伍、防守队里，交换中。 */
+/**
+ * 一只个体的小标签（R32）：在出战队伍、防守队里，交换中，打工中（11 文档 W37；working 是打工中的个体 uid）。
+ */
 export function rosterTags(
   uid: string,
   team: readonly string[],
   defense: readonly string[],
   locked: readonly string[],
+  working: readonly string[] = [],
 ): string[] {
   const tags: string[] = [];
   if (team.includes(uid)) {
@@ -113,30 +117,36 @@ export function rosterTags(
   if (locked.includes(uid)) {
     tags.push('交换中');
   }
+  if (working.includes(uid)) {
+    tags.push('打工中');
+  }
   return tags;
 }
 
 /**
- * 宫格一格上的标记（09 R52）：这一种里有没有在出战、防守、交换中、闪光的，凑没凑够材料能合并。
- * tags 的顺序固定：出战、防守、交换中。
+ * 宫格一格上的标记（09 R52）：这一种里有没有在出战、防守、交换中、打工中、闪光的，凑没凑够材料能合并。
+ * tags 的顺序固定：出战、防守、交换中、打工中。
  */
 export function groupMarks(
   group: RosterGroup,
-  save: SaveV9,
+  save: SaveV10,
   locked: readonly string[],
 ): { tags: string[]; shiny: boolean; mergeable: boolean } {
+  const working = workingUids(save);
   const has = new Set(
-    group.items.flatMap((item) => rosterTags(item.uid, save.team, save.defense, locked)),
+    group.items.flatMap((item) =>
+      rosterTags(item.uid, save.team, save.defense, locked, working),
+    ),
   );
   return {
-    tags: ['出战', '防守', '交换中'].filter((tag) => has.has(tag)),
+    tags: ['出战', '防守', '交换中', '打工中'].filter((tag) => has.has(tag)),
     shiny: group.items.some((item) => item.shiny),
     mergeable: group.items.some((item) => canMergeNow(save, item.uid, locked)),
   };
 }
 
 /** 收藏里有几种精灵现在能合并（09 R53，工作台区块）。 */
-export function mergeableSpecies(save: SaveV9, locked: readonly string[]): number {
+export function mergeableSpecies(save: SaveV10, locked: readonly string[]): number {
   const ids = new Set(
     save.collection.filter((item) => canMergeNow(save, item.uid, locked)).map((i) => i.creatureId),
   );

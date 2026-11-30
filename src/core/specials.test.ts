@@ -266,7 +266,7 @@ describe('Vim 隐士（054）：判定区更窄', () => {
   });
 });
 
-describe('打断点的花样（11 文档 2.1）', () => {
+describe('打断点的花样（12 文档 2.1）', () => {
   it('光标萤：亮 700ms、灭 500ms，从亮开始；边界 699 / 700 / 1199 / 1200 ms', () => {
     const cursor = encounter('035');
     expect(bandVisible(cursor, 0)).toBe(true);
@@ -392,7 +392,7 @@ describe('注释幽灵（114）与弹窗水母（060）', () => {
   });
 });
 
-describe('脏读狐（084）的伪装与揭晓（11 文档 2.2）', () => {
+describe('脏读狐（084）的伪装与揭晓（12 文档 2.2）', () => {
   it('displayInfo：有伪装时显示伪装的名字，并给出 disguisedAs；去掉伪装后是真名，没有 disguisedAs 字段', () => {
     const disguised = encounter('084', { disguise: '001' });
     expect(displayInfo(disguised)).toEqual({ name: '警告虫', unknown: false, disguisedAs: '001' });
@@ -419,7 +419,7 @@ describe('脏读狐（084）的伪装与揭晓（11 文档 2.2）', () => {
   });
 });
 
-describe('闹钟鸡（103）的整点加宽（11 文档 2.2）', () => {
+describe('闹钟鸡（103）的整点加宽（12 文档 2.2）', () => {
   const info = captureConfig.info.zoneWidth;
   const alarm = () => encounter('103');
 

@@ -1,12 +1,16 @@
 import { catchBlocks, type CatchBlockId } from '../data/catch-blocks';
 import { creatures } from '../data/creatures';
+import { dispatchConfig, type DispatchDifficulty } from '../data/dispatch';
+import { families } from '../data/families';
 import { GYM_IDS, type GymClear, type GymId } from '../data/gyms';
 import { locations } from '../data/locations';
+import { rarities } from '../data/rarities';
 import { skills } from '../data/skills';
 import { stageConfig } from '../data/stage-config';
 import { supplyConfig, type BlockBundle } from '../data/supply-config';
-import type { LocationId, StageId } from '../data/types';
-import { traitConfig } from '../data/traits';
+import type { FamilyId, LocationId, RarityId, StageId } from '../data/types';
+import { editors, traitConfig } from '../data/traits';
+import type { DispatchState, Job, Requirement, Ticket, WorkRecord } from './dispatch';
 import { makeId, rollTraits, type Traits } from './individual';
 import type { Rng } from './rng';
 import { skillFieldsOf } from './stats';
@@ -14,7 +18,7 @@ import { defaultTeam, isValidLoadout, TEAM_SIZE } from './team';
 import { createWorld, isRecord, parseWorld, sanitizeWorld, type WorldState } from './world';
 
 /** 存档版本。数据结构变化时加一，并在 migrations 里写升级步骤。 */
-export const SAVE_VERSION = 9;
+export const SAVE_VERSION = 10;
 
 /** 事件流水最多保留的条数，超出时丢掉最旧的。 */
 export const MAX_EVENTS = 500;
@@ -38,8 +42,8 @@ export interface Individual {
   traits: Traits;
   shiny: boolean;
   caughtAt: number;
-  /** 捕捉地点；开局赠送的个体是 starter。 */
-  location: LocationId | 'starter';
+  /** 捕捉地点；开局赠送的个体是 starter，派遣带回来的是 dispatch（W42）。 */
+  location: LocationId | 'starter' | 'dispatch';
   /** 学会的全部技能 id，按学会顺序（D17）。 */
   learned: string[];
   /** 出战带的技能，1–4 个，都在 learned 里（D17）。 */
@@ -48,6 +52,8 @@ export interface Individual {
   reviewed: boolean;
   /** 最近一次从谁那里换来、什么时候（C4，S26）：只记最近一次；没有换来过为 undefined。 */
   received?: { from: string; at: number };
+  /** 打工经历（W28、W41）：没打过工的没有这个字段。 */
+  work?: WorkRecord;
 }
 
 /** 新建个体时传给 addCaught 的字段：技能字段不传就按等级算出来（见 skillFieldsOf）。 */
@@ -74,7 +80,7 @@ export interface LogEntry {
 
 /**
  * 捕获、逃跑、放走、进化的事件流水，为以后的广播和排行预留。
- * evolved 的 location 写的是这只个体的捕捉地点（进化发生在战斗里，结算时不知道地点；开局赠送的是 'starter'）。
+ * evolved 的 location 写的是这只个体的捕捉地点（进化发生在战斗里，结算时不知道地点；开局赠送的是 'starter'，派遣带回的是 'dispatch'）。
  * TODO(规则待定): 进化事件的地点要不要改成战斗发生的地点，等做广播和排行时再定。
  */
 export interface SaveEvent {
@@ -83,7 +89,7 @@ export interface SaveEvent {
   creatureId: string;
   uid?: string;
   shiny?: boolean;
-  location: LocationId | 'starter';
+  location: LocationId | 'starter' | 'dispatch';
 }
 
 /**
@@ -114,8 +120,8 @@ export interface GymState {
   weekCount: number;
 }
 
-export interface SaveV9 {
-  version: 9;
+export interface SaveV10 {
+  version: 10;
   /** 新存档时生成的随机 ID，为以后的账号系统预留。 */
   playerId: string;
   createdAt: number;
@@ -137,6 +143,8 @@ export interface SaveV9 {
   gym: GymState;
   /** 已经收过的礼包编号（src/data/gift-config.ts）：每个礼包每份存档只发一次。 */
   gifts: string[];
+  /** 派遣打工（11 文档 W40）：今天的工单、进行中的工单、已发现的组合。 */
+  dispatch: DispatchState;
 }
 
 /** 一级迁移：把上一个版本的数据改写成下一个版本。返回的数据 version 必须变大。 */
@@ -152,6 +160,7 @@ export type Migration = (save: Record<string, unknown>) => Record<string, unknow
  * 6 → 7（09 文档）：加 supplies，里面是入职礼包（R12），复用点 0，没领过。
  * 7 → 8（10 文档 G23）：加 gym，全部道馆没通过、今天和本周都没挑战过。
  * 8 → 9：加 gifts（收过的礼包编号）为空，礼包在进游戏后补发。
+ * 9 → 10（11 文档 W40）：加 dispatch（工单、进行中的、已发现的组合），全部为空。
  * 这里只补字段，不做校验；结构不对的留给 parseSave 判成坏档。
  * 1 → 2 用的 withSkillFields 不传个体差异（当时还没有编辑器技能），编辑器技能由 3 → 4 补上。
  */
@@ -187,6 +196,7 @@ export const migrations: Record<number, Migration> = {
   6: (save) => ({ ...save, version: 7, supplies: starterSupplies() }),
   7: (save) => ({ ...save, version: 8, gym: emptyGym() }),
   8: (save) => ({ ...save, version: 9, gifts: [] }),
+  9: (save) => ({ ...save, version: 10, dispatch: emptyDispatch() }),
 };
 
 const STARTER_LEVEL = 5;
@@ -195,13 +205,13 @@ const TONES = new Set<LogEntry['tone']>(['ok', 'bad', 'plain']);
 const EVENT_TYPES = new Set<SaveEvent['type']>(['caught', 'escaped', 'released', 'evolved']);
 
 /** 新存档：空世界，收集里放一只开局赠送的 Hello World 蛋（Lv.5），队伍就是它。 */
-export function newSave(now: number, rng: Rng): SaveV9 {
+export function newSave(now: number, rng: Rng): SaveV10 {
   const starter = creatures.find((c) => c.special === 'starter');
   if (!starter) {
     throw new Error('找不到 special === "starter" 的精灵，检查 src/data/creatures.ts');
   }
 
-  const base: SaveV9 = {
+  const base: SaveV10 = {
     version: SAVE_VERSION,
     playerId: makeId(rng),
     createdAt: now,
@@ -217,6 +227,7 @@ export function newSave(now: number, rng: Rng): SaveV9 {
     supplies: starterSupplies(),
     gym: emptyGym(),
     gifts: [],
+    dispatch: emptyDispatch(),
   };
 
   const withStarter = addCaught(base, {
@@ -245,7 +256,7 @@ export function migrate(
   now: number,
   rng: Rng,
   table: Record<number, Migration> = migrations,
-): SaveV9 {
+): SaveV10 {
   return upgradeSave(raw, now, table) ?? newSave(now, rng);
 }
 
@@ -257,7 +268,7 @@ export function upgradeSave(
   raw: unknown,
   now: number,
   table: Record<number, Migration> = migrations,
-): SaveV9 | null {
+): SaveV10 | null {
   if (!isRecord(raw) || !isVersion(raw.version) || raw.version > SAVE_VERSION) {
     return null;
   }
@@ -281,7 +292,7 @@ export function upgradeSave(
 }
 
 /** 记录「遇到」：加入 dex.seen，去重、排序。已经记过时原样返回。 */
-export function markSeen(save: SaveV9, creatureId: string): SaveV9 {
+export function markSeen(save: SaveV10, creatureId: string): SaveV10 {
   if (save.dex.seen.includes(creatureId)) {
     return save;
   }
@@ -295,7 +306,7 @@ export function markSeen(save: SaveV9, creatureId: string): SaveV9 {
  * 记录图鉴「抓到」：同时写 dex.seen 和 dex.caught，但不加入收集。
  * 进化后的新形态用它（D22：图鉴里进化形态记为已捕获）。已经记过时原样返回。
  */
-export function markCaught(save: SaveV9, creatureId: string): SaveV9 {
+export function markCaught(save: SaveV10, creatureId: string): SaveV10 {
   const seen = markSeen(save, creatureId);
   if (seen.dex.caught.includes(creatureId)) {
     return seen;
@@ -310,7 +321,7 @@ export function markCaught(save: SaveV9, creatureId: string): SaveV9 {
  * 记录达到过的最高阶段（dex.bestStage，D38）：只升不降。已经记过更高的，原样返回。
  * 抓到、进化、升阶时都要调用。
  */
-export function recordBestStage(save: SaveV9, creatureId: string, stage: StageId): SaveV9 {
+export function recordBestStage(save: SaveV10, creatureId: string, stage: StageId): SaveV10 {
   const prev: StageId | undefined = save.dex.bestStage[creatureId];
   if (prev !== undefined && higherStage(prev, stage) === prev) {
     return save;
@@ -325,7 +336,7 @@ export function recordBestStage(save: SaveV9, creatureId: string, stage: StageId
  * 把一只个体放进收藏：图鉴记为抓到（seen、caught），更新 bestStage。不动队伍。
  * 开局之外的「复制」之类的调试操作用它，免得自动上阵。
  */
-export function addToCollection(save: SaveV9, ind: NewIndividual): SaveV9 {
+export function addToCollection(save: SaveV10, ind: NewIndividual): SaveV10 {
   return insertIndividual(save, individualOf(ind));
 }
 
@@ -333,7 +344,7 @@ export function addToCollection(save: SaveV9, ind: NewIndividual): SaveV9 {
  * 记录一只抓到的个体：加入 collection，写图鉴的 seen 和 caught。
  * 技能字段不传时按等级补齐（skillFieldsOf）；队伍不满 TEAM_SIZE 时自动加到队尾（D27）。
  */
-export function addCaught(save: SaveV9, ind: NewIndividual): SaveV9 {
+export function addCaught(save: SaveV10, ind: NewIndividual): SaveV10 {
   const individual = individualOf(ind);
   const added = insertIndividual(save, individual);
   const team = added.team.length < TEAM_SIZE ? [...added.team, individual.uid] : added.team;
@@ -341,12 +352,12 @@ export function addCaught(save: SaveV9, ind: NewIndividual): SaveV9 {
 }
 
 /** 追加一条事件，超过 MAX_EVENTS 时丢掉最旧的。 */
-export function appendEvent(save: SaveV9, event: SaveEvent): SaveV9 {
+export function appendEvent(save: SaveV10, event: SaveEvent): SaveV10 {
   return { ...save, events: [...save.events, event].slice(-MAX_EVENTS) };
 }
 
-/** 把存档里读出的未知数据还原成 SaveV9，结构不对返回 null。 */
-export function parseSave(value: unknown, now: number): SaveV9 | null {
+/** 把存档里读出的未知数据还原成 SaveV10，结构不对返回 null。 */
+export function parseSave(value: unknown, now: number): SaveV10 | null {
   if (
     !isRecord(value) ||
     value.version !== SAVE_VERSION ||
@@ -372,13 +383,15 @@ export function parseSave(value: unknown, now: number): SaveV9 | null {
   const supplies = parseSupplies(value.supplies);
   const gym = parseGym(value.gym);
   const gifts = parseGiftIds(value.gifts);
+  const dispatch = parseDispatch(value.dispatch);
   if (
     team === null ||
     defense === null ||
     appliedDeliveries === null ||
     supplies === null ||
     gym === null ||
-    gifts === null
+    gifts === null ||
+    dispatch === null
   ) {
     return null;
   }
@@ -400,6 +413,7 @@ export function parseSave(value: unknown, now: number): SaveV9 | null {
     supplies,
     gym,
     gifts,
+    dispatch,
   };
 }
 
@@ -529,6 +543,140 @@ function parseGiftIds(value: unknown): string[] | null {
   return [...new Set(value)];
 }
 
+/** 派遣的初始存档（W40）：没有工单、没有进行中的、没有发现过的组合。新存档、9 → 10 迁移用。 */
+export function emptyDispatch(): DispatchState {
+  return { dayKey: null, board: [], jobs: [], found: [] };
+}
+
+/**
+ * 派遣的结构检查（W40，照 parseGym 的写法）：日期编号是整数或 null；今天的工单和进行中的工单结构要对；
+ * 进行中的最多 maxJobs 个；已发现的组合是字符串，去掉重复。结构不对返回 null。
+ */
+function parseDispatch(value: unknown): DispatchState | null {
+  if (!isRecord(value) || !isKeyOrNull(value.dayKey)) {
+    return null;
+  }
+  if (!Array.isArray(value.board) || !Array.isArray(value.jobs) || !Array.isArray(value.found)) {
+    return null;
+  }
+  if (value.jobs.length > dispatchConfig.maxJobs) {
+    return null;
+  }
+  const board: Ticket[] = [];
+  for (const item of value.board) {
+    if (!isTicket(item)) {
+      return null;
+    }
+    board.push(item);
+  }
+  const jobs: Job[] = [];
+  for (const item of value.jobs) {
+    if (!isJob(item)) {
+      return null;
+    }
+    jobs.push(item);
+  }
+  if (!value.found.every((id) => typeof id === 'string')) {
+    return null;
+  }
+  return { dayKey: value.dayKey, board, jobs, found: [...new Set(value.found)] };
+}
+
+/** 工单的结构检查（W9）：编号和模板编号是字符串，难度是三个之一，人数 1 到 TEAM_SIZE，等级是不小于 1 的整数，要求是对的。 */
+function isTicket(value: unknown): value is Ticket {
+  return (
+    isRecord(value) &&
+    typeof value.id === 'string' &&
+    typeof value.templateId === 'string' &&
+    isDifficulty(value.difficulty) &&
+    isPositiveInt(value.slots) &&
+    value.slots <= TEAM_SIZE &&
+    isPositiveInt(value.level) &&
+    Array.isArray(value.reqs) &&
+    value.reqs.every(isRequirement)
+  );
+}
+
+function isDifficulty(value: unknown): value is DispatchDifficulty {
+  return value === 'easy' || value === 'normal' || value === 'hard';
+}
+
+/** 派人的一条要求的结构检查（W10）。 */
+function isRequirement(value: unknown): value is Requirement {
+  if (!isRecord(value)) {
+    return false;
+  }
+  switch (value.kind) {
+    case 'family':
+      return isFamilyId(value.family) && isPositiveInt(value.count);
+    case 'level':
+      return isPositiveInt(value.level);
+    case 'rarity':
+      return isRarityId(value.rarity);
+    case 'trait':
+      return isTraitReq(value.trait);
+    default:
+      return false;
+  }
+}
+
+function isFamilyId(value: unknown): value is FamilyId {
+  return typeof value === 'string' && Object.hasOwn(families, value);
+}
+
+function isRarityId(value: unknown): value is RarityId {
+  return typeof value === 'string' && Object.hasOwn(rarities, value);
+}
+
+/** 个体特点要求的一个选项：作息、缩进或编辑器（W10 ④）。 */
+function isTraitReq(value: unknown): boolean {
+  if (!isRecord(value)) {
+    return false;
+  }
+  if (value.schedule !== undefined) {
+    return value.schedule === 'early' || value.schedule === 'night';
+  }
+  if (value.indent !== undefined) {
+    return value.indent === 'space' || value.indent === 'tab';
+  }
+  return typeof value.editor === 'string' && (editors as readonly string[]).includes(value.editor);
+}
+
+/** 进行中的工单的结构检查（W40）：工单、派出去的 uid（字符串数组）、两个时间（有限数）、成功率（0 到 1）。 */
+function isJob(value: unknown): value is Job {
+  return (
+    isRecord(value) &&
+    isTicket(value.ticket) &&
+    Array.isArray(value.uids) &&
+    value.uids.every((uid) => typeof uid === 'string') &&
+    isFiniteNumber(value.startedAt) &&
+    isFiniteNumber(value.endsAt) &&
+    isFiniteNumber(value.chance) &&
+    value.chance >= 0 &&
+    value.chance <= 1
+  );
+}
+
+/** 打工经历的结构检查（W41）：五个计数都是不小于 0 的整数。 */
+function isWorkRecord(value: unknown): value is WorkRecord {
+  return (
+    isRecord(value) &&
+    isCount(value.shifts) &&
+    isCount(value.overnight) &&
+    isCount(value.incidents) &&
+    isCount(value.failed) &&
+    isCount(value.combos)
+  );
+}
+
+function isPositiveInt(value: unknown): value is number {
+  return isCount(value) && value >= 1;
+}
+
+function isFiniteNumber(value: unknown): value is number {
+  return typeof value === 'number' && Number.isFinite(value);
+}
+
 /** 个体的技能字段不传时按等级补齐，然后就是存进收藏的样子。 */
 function individualOf(ind: NewIndividual): Individual {
   const fields = skillFieldsOf(ind.creatureId, ind.level, ind.traits);
@@ -540,7 +688,7 @@ function individualOf(ind: NewIndividual): Individual {
 }
 
 /** 放进收藏并写图鉴（seen、caught、bestStage），不动队伍。 */
-function insertIndividual(save: SaveV9, individual: Individual): SaveV9 {
+function insertIndividual(save: SaveV10, individual: Individual): SaveV10 {
   const withDex = recordBestStage(
     markCaught(save, individual.creatureId),
     individual.creatureId,
@@ -670,7 +818,8 @@ export function isIndividual(value: unknown): value is Individual {
     typeof traits.schedule === 'string' &&
     typeof traits.editor === 'string' &&
     typeof value.reviewed === 'boolean' &&
-    (value.received === undefined || isReceived(value.received))
+    (value.received === undefined || isReceived(value.received)) &&
+    (value.work === undefined || isWorkRecord(value.work))
   );
 }
 
@@ -694,10 +843,10 @@ function isSaveEvent(value: unknown): value is SaveEvent {
   ) {
     return false;
   }
-  // 只有进化事件可以写开局赠送的 'starter'（见 SaveEvent 的注释）
+  // 只有进化事件可以写开局赠送的 'starter'，以及派遣带回来的 'dispatch'（见 SaveEvent 的注释）
   const placeOk =
     Object.hasOwn(locations, value.location) ||
-    (value.type === 'evolved' && value.location === 'starter');
+    (value.type === 'evolved' && (value.location === 'starter' || value.location === 'dispatch'));
   if (!placeOk) {
     return false;
   }
@@ -732,7 +881,11 @@ function isCreatureId(id: string): boolean {
 }
 
 function isIndividualLocation(value: unknown): value is Individual['location'] {
-  return value === 'starter' || (typeof value === 'string' && Object.hasOwn(locations, value));
+  return (
+    value === 'starter' ||
+    value === 'dispatch' ||
+    (typeof value === 'string' && Object.hasOwn(locations, value))
+  );
 }
 
 function isVersion(value: unknown): value is number {

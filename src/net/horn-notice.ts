@@ -6,7 +6,7 @@ import type { ApiClient } from './api';
 import type { SyncNotice } from './sync';
 
 /**
- * 广播喇叭花（J3，11 文档 2.3）的网络小工具：水位的存取、要处理哪几条、Toast 的文案、自然刷出时告诉服务器。
+ * 广播喇叭花（J3，12 文档 2.3）的网络小工具：水位的存取、要处理哪几条、Toast 的文案、自然刷出时告诉服务器。
  * 拉取和引来的时机在 sync.ts 里判断（水位、isQuiet）；store 里的 receiveHorn 决定能不能生成。
  */
 

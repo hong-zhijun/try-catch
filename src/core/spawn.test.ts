@@ -164,7 +164,7 @@ describe('rollSpawn 刷新', () => {
   });
 });
 
-describe('rollDisguise 脏读狐的伪装（11 文档 2.2）', () => {
+describe('rollDisguise 脏读狐的伪装（12 文档 2.2）', () => {
   /** 一只脏读狐（特殊精灵）和几只候选：工位区两只普通、机房一只普通、一只特殊、一只非野生。 */
   const dirty = { ...fake('dirty', 'info', 1, 'workspace'), special: 'dirty-read' as const };
   const catalog: CreatureDef[] = [
@@ -201,7 +201,7 @@ describe('rollDisguise 脏读狐的伪装（11 文档 2.2）', () => {
   });
 });
 
-describe('闹钟鸡的出没窗口（11 文档 2.2）：每个整点前后 5 分钟', () => {
+describe('闹钟鸡的出没窗口（12 文档 2.2）：每个整点前后 5 分钟', () => {
   const alarm = creatures.find((c) => c.id === '103');
   const ids = (ms: number) => candidatePool('nap-pod', ms).map((c) => c.id);
 
