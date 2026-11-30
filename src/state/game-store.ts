@@ -21,7 +21,16 @@ import {
   type SaveEvent,
   type SaveV9,
 } from '../core/save';
-import { displayInfo, onPageHidden, onPageVisible } from '../core/specials';
+import {
+  afterMiss,
+  displayInfo,
+  isCommented,
+  isPopupPending,
+  missCost,
+  onPageHidden,
+  onPageVisible,
+  type MissCost,
+} from '../core/specials';
 import { applyBattleGrowth, learnForLevels, type GrowthReport } from '../core/growth';
 import { applyDelivery, type Delivery, type DeliveryOutcome } from '../core/delivery';
 import { receiveGifts as receiveGiftsInSave } from '../core/gift';
@@ -140,6 +149,15 @@ export interface GameState {
     next: BattleState,
     spent?: CatchBlockId | null,
   ): void;
+  /**
+   * 注释幽灵（114）点了「取消注释」：遭遇记下 uncommented，之后正常捕捉和战斗。已经取消过、不是注释幽灵时什么也不做。
+   */
+  uncomment(location: LocationId): void;
+  /**
+   * 弹窗水母（060）的权限请求：记下已经回答过（之后不再弹）。allow 为 true（允许）时水母跑了，遭遇按 escaped 结束，
+   * 写事件流水和日志（和机会用完逃跑一样）；false（拒绝，或关掉弹窗）时遭遇还在，照常捕捉。
+   */
+  answerPopup(location: LocationId, allow: boolean): void;
   /**
    * 战斗中野生方换上替补（B8，竞态双子：在场的那只倒下）：遭遇换成替补的精灵，遭遇里只剩它一只。
    * 捕捉机会不动（只有抓到时才重置）。
@@ -457,10 +475,13 @@ export function createGameStore(deps: GameStoreDeps): StoreApi<GameState> {
           // 页面停留期间遭遇被 tick 收走时，点击已经没有意义，按没中处理，什么也不改。
           return 'miss';
         }
+        // 没中的代价（回滚鼹鼠、Vim 隐士）：免费的没中不扣机会，回滚时接住用掉的捕获块退回来
+        const cost = missCost(encounter);
         // 09 R3：接住了才扣捕获块（抓到、挣脱都扣），和这次尝试一起写进存档
-        const save = spent === null ? before : spendBlock(before, spent);
+        const charged = chargedBlock(hit, cost, spent);
+        const save = charged === null ? before : spendBlock(before, charged);
         const supplies = { supplies: save.supplies };
-        const result = applyAttempt(encounter, hit);
+        const result = applyAttempt(encounter, hit, cost.attemptsCost);
 
         if (result.outcome === 'caught') {
           const individual: NewIndividual = {
@@ -541,9 +562,12 @@ export function createGameStore(deps: GameStoreDeps): StoreApi<GameState> {
             [outcomeLog('escaped', encounter, now, save.dex.caught)],
           );
         } else {
-          // 失败一次：只更新剩余次数，遭遇留在原地。
+          // 失败一次：只更新剩余次数（回滚鼹鼠还记下用掉的免费次数），遭遇留在原地。
           commit(
-            { world: replaceEncounter(save.world, location, result.encounter), ...supplies },
+            {
+              world: replaceEncounter(save.world, location, afterMiss(result.encounter, cost)),
+              ...supplies,
+            },
             now,
           );
         }
@@ -556,8 +580,11 @@ export function createGameStore(deps: GameStoreDeps): StoreApi<GameState> {
         if (encounter === null) {
           return;
         }
+        // 没中的代价同 attempt：免费的没中不扣机会，回滚时接住用掉的捕获块退回来
+        const cost = missCost(encounter);
         // 09 R3：接住了才扣捕获块
-        const save = spent === null ? before : spendBlock(before, spent);
+        const charged = chargedBlock(hit, cost, spent);
+        const save = charged === null ? before : spendBlock(before, charged);
         const supplies = { supplies: save.supplies };
         if (hit) {
           // 引擎把抓到的那只记在 wildDone 里（B8），个体按它建
@@ -631,17 +658,58 @@ export function createGameStore(deps: GameStoreDeps): StoreApi<GameState> {
           );
           return;
         }
-        // 没中：这一下只减剩余次数，遭遇留在原地
+        // 没中：这一下只减剩余次数（回滚鼹鼠记下用掉的免费次数），遭遇留在原地
         commit(
           {
             world: replaceEncounter(save.world, location, {
-              ...encounter,
+              ...afterMiss(encounter, cost),
               attemptsLeft: next.attemptsLeft,
             }),
             ...supplies,
           },
           now,
         );
+      },
+      uncomment(location) {
+        const now = clock.now();
+        const save = get().save;
+        const encounter = save.world.locations[location].encounter;
+        if (encounter === null || !isCommented(encounter)) {
+          return;
+        }
+        commit(
+          { world: replaceEncounter(save.world, location, { ...encounter, uncommented: true }) },
+          now,
+        );
+      },
+      answerPopup(location, allow) {
+        const now = clock.now();
+        const save = get().save;
+        const encounter = save.world.locations[location].encounter;
+        if (encounter === null || !isPopupPending(encounter)) {
+          return;
+        }
+        if (!allow) {
+          // 拒绝（或关掉弹窗）：记下已回答，遭遇还在，照常捕捉
+          commit(
+            {
+              world: replaceEncounter(save.world, location, { ...encounter, popupAnswered: true }),
+            },
+            now,
+          );
+          return;
+        }
+        // 允许：水母跑了，遭遇按 escaped 结束，写事件流水和日志（和机会用完逃跑一样）
+        const ended = endInWorld(save.world, location, now, 'escaped');
+        const event: SaveEvent = {
+          at: now,
+          type: 'escaped',
+          creatureId: encounter.creatureId,
+          location,
+        };
+        commit({ world: ended.world, events: appendEvent(save, event).events }, now, [
+          outcomeLog('escaped', encounter, now, save.dex.caught),
+        ]);
       },
       battleWildSwitch(location, wild) {
         // TODO(规则待定): 在场的那只倒下、替补上场后，遭遇只剩它，twins.left 记为 1；文档没写 left 怎么算。
@@ -939,6 +1007,17 @@ export const gameStore = createGameStore({
 /** 界面里取游戏状态的 hook，selector 与 zustand 相同。 */
 export function useGame<T>(selector: (state: GameState) => T): T {
   return useStore(gameStore, selector);
+}
+
+/**
+ * 这次尝试实际扣的捕获块（null 为不扣）：接住了才扣；回滚鼹鼠（cost.refund）的免费没中把接住的那只退回来，不扣。
+ */
+function chargedBlock(
+  hit: boolean,
+  cost: MissCost,
+  spent: CatchBlockId | null,
+): CatchBlockId | null {
+  return !hit && cost.refund ? null : spent;
 }
 
 /** 从 from 升到 to 经过的等级（不含 from，含 to）；to 不大于 from 时为空。 */

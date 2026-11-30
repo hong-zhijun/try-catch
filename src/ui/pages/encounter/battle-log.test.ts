@@ -114,6 +114,22 @@ describe('formatBattleEvent 战斗日志文案', () => {
     ).toBe('缺陷甲 挣脱了 catch (Exception)！');
   });
 
+  it('没中且给了特殊说法（回滚鼹鼠、Vim 隐士）：替代普通的捕捉失败行；抓到照常写 caught', () => {
+    const withNote = { ...names, missLine: 'rollback: 这次不算' };
+    expect(formatBattleEvent({ type: 'capture', hit: false, attemptsLeft: 3 }, withNote)).toBe(
+      'rollback: 这次不算',
+    );
+    expect(
+      formatBattleEvent(
+        { type: 'capture', hit: false, attemptsLeft: 1, brokeFree: true },
+        { ...names, block: 'catch (Exception)', missLine: '它也退不出去' },
+      ),
+    ).toBe('它也退不出去');
+    expect(formatBattleEvent({ type: 'capture', hit: true, attemptsLeft: 2 }, withNote)).toBe(
+      'caught: 缺陷甲',
+    );
+  });
+
   it('没接住的捕捉行不带 brokeFree，仍写剩余次数', () => {
     expect(
       formatBattleEvent({ type: 'capture', hit: false, attemptsLeft: 2 }, { ...names, block: 'catch (...)' }),

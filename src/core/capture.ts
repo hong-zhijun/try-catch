@@ -49,17 +49,19 @@ export function judge(pos: number, zone: Zone): boolean {
 }
 
 /**
- * 一次尝试的结果：命中就抓到；没中则剩余次数减一，减到 0 就逃跑。
+ * 一次尝试的结果：命中就抓到；没中则剩余次数减 attemptsCost（默认 1），减到 0 就逃跑。
+ * attemptsCost 为 0 时这次没中不扣机会（回滚鼹鼠、Vim 隐士，由 core/specials.ts 的 missCost 算好传进来）。
  * 不修改入参，返回新的遭遇。
  */
 export function applyAttempt(
   encounter: Encounter,
   hit: boolean,
+  attemptsCost: 0 | 1 = 1,
 ): { encounter: Encounter; outcome: AttemptOutcome } {
   if (hit) {
     return { encounter, outcome: 'caught' };
   }
-  const attemptsLeft = Math.max(0, encounter.attemptsLeft - 1);
+  const attemptsLeft = Math.max(0, encounter.attemptsLeft - attemptsCost);
   return {
     encounter: { ...encounter, attemptsLeft },
     outcome: attemptsLeft === 0 ? 'escaped' : 'miss',

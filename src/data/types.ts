@@ -43,6 +43,21 @@ export type SpecialId =
   | 'deadlock' // 008 死锁双蛇（v0.3）
   | 'off-by-one' // 009 差一虫
   | 'null-pointer' // 010 空指针
+  | 'cursor-blink' // 035 光标萤
+  | 'single-step' // 046 单步蜗
+  | 'vim' // 054 Vim 隐士
+  | 'tab-litter' // 058 标签页仓鼠
+  | 'popup' // 060 弹窗水母
+  | 'lost-sheep' // 067 迷路羊
+  | 'white-screen' // 070 白屏幽灵
+  | 'nan' // 073 NaN 精
+  | 'zombie' // 077 僵尸进程蟹
+  | 'horn' // 081 广播喇叭花
+  | 'dirty-read' // 084 脏读狐
+  | 'rollback' // 085 回滚鼹鼠
+  | 'alarm' // 103 闹钟鸡
+  | 'commented' // 114 注释幽灵
+  | 'magic-number' // 117 魔数黑猫
   | 'starter'; // 030 Hello World 蛋
 
 /** 时间窗口。'HH:MM'，左闭右开；end <= start 表示跨到次日；end 可以是 '24:00'。

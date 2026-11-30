@@ -37,6 +37,8 @@ export interface EncounterSceneData {
   hidden: boolean;
   /** 空指针抓到之前显示为虚线圆加 null，不加载立绘。 */
   unknown: boolean;
+  /** 注释幽灵（114）还没取消注释：立绘发灰、半透明。不给按没有注释。 */
+  commented?: boolean;
   /**
    * 野生方（C3：PvP 的防守方）的发布阶段，立绘按阶段挑（artCandidates）；不给按 alpha。
    * 遭遇页的野生精灵不给。阶段特效（描边、光晕）野生方暂时不加。TODO(规则待定): 防守方的阶段特效。
@@ -94,6 +96,8 @@ const DISPLAY_SCALE_MS = 300;
 /** 空指针的虚线圆：虚线一段一段画，段数越多线越密。 */
 const NULL_RING_SEGMENTS = 24;
 const NULL_RING_LINE_WIDTH = 3;
+/** 注释幽灵（114）：被注释掉时立绘半透明，颜色是主题的灰色（见 tintCommented）。 */
+const COMMENTED_ALPHA = 0.5;
 // 战斗（03 文档 3.1、3.2；B3 任务说明第 3 节）
 /** 我方精灵在画面左下的位置（占画面宽、高的比例）。 */
 const PLAYER_X_RATIO = 0.26;
@@ -147,6 +151,11 @@ const CRIT_TEXTS = [
   '503 Service Unavailable',
   'Stack Overflow',
 ];
+
+/** 立绘静止时的透明度：注释幽灵没取消注释时半透明，其余不透明。 */
+function restAlphaOf(data: EncounterSceneData): number {
+  return data.commented === true ? COMMENTED_ALPHA : 1;
+}
 
 /** 场上一只精灵：立绘（空指针没有立绘，为 null）、基准位置和尺寸、基准缩放。 */
 interface Figure {
@@ -295,6 +304,12 @@ export class EncounterScene extends Phaser.Scene {
       return;
     }
 
+    // 注释幽灵取消注释（或又被注释）：只换颜色和透明度，立绘不重建
+    if (this.creature !== null && (prev.commented === true) !== (next.commented === true)) {
+      this.tintCommented(this.creature, next.commented === true);
+      this.creature.setAlpha(restAlphaOf(next));
+    }
+
     if (next.hidden) {
       if (!prev.hidden || this.creature !== null || this.nullArt !== null) {
         this.clearArt();
@@ -386,21 +401,22 @@ export class EncounterScene extends Phaser.Scene {
     this.creature = sprite;
     this.creatureSize = size;
     this.creatureBaseScale = sprite.scaleX;
+    this.tintCommented(sprite, data.commented === true);
 
     if (!entrance) {
-      sprite.setAlpha(1);
+      sprite.setAlpha(restAlphaOf(data));
       this.startIdle();
       return;
     }
 
-    // 入场 400ms：从 0.8 倍、透明放大淡入
+    // 入场 400ms：从 0.8 倍、透明放大淡入（注释幽灵淡入到半透明为止）
     this.fps.pulse(ENTRANCE_MS);
     sprite.setScale(this.creatureBaseScale * 0.8);
     this.tweens.add({
       targets: sprite,
       scaleX: this.creatureBaseScale,
       scaleY: this.creatureBaseScale,
-      alpha: 1,
+      alpha: restAlphaOf(data),
       duration: ENTRANCE_MS,
       ease: 'Quad.easeOut',
       onComplete: () => this.startIdle(),
@@ -449,9 +465,18 @@ export class EncounterScene extends Phaser.Scene {
     this.idleTween = null;
     const data = this.requireEncounter();
     sprite.setTexture(this.textureKey(data));
-    sprite.setAlpha(1);
+    sprite.setAlpha(restAlphaOf(data));
     this.flashAt(sprite.x, sprite.y, this.creatureSize);
     this.resizeCreature(DISPLAY_SCALE_MS);
+  }
+
+  /** 注释幽灵：立绘乘上主题的灰色（颜色取自 theme.ts）；没有注释时清掉。透明度由 restAlphaOf 定。 */
+  private tintCommented(sprite: Phaser.GameObjects.Image, commented: boolean): void {
+    if (commented) {
+      sprite.setTint(toPhaserColor(theme['--c-ink-3']));
+    } else {
+      sprite.clearTint();
+    }
   }
 
   /** 把显示尺寸缓动到当前参数（滴答姆阶段变化 / 变身）。 */

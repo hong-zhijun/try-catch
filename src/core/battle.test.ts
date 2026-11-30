@@ -555,6 +555,50 @@ describe('resolveTurn', () => {
     expect(next.attemptsLeft).toBe(2);
   });
 
+  it('免费的没中（回滚鼹鼠、Vim 隐士，free）：机会不减，野生精灵照常出手', () => {
+    const state = battle({
+      player: [fighter()],
+      wild: wild({ stats: { hp: 30, atk: 10, def: 10, spd: 10 } }),
+      attemptsLeft: 3,
+    });
+    const { state: next, events } = resolveTurn(
+      state,
+      { kind: 'capture', hit: false, free: true },
+      scripted({ pick: [0], chance: [true, false], next: [1] }),
+    );
+    expect(events[0]).toEqual({ type: 'capture', hit: false, attemptsLeft: 3 });
+    expect(kinds(events)).toEqual(['capture', 'move']);
+    expect(next.result).toBeNull();
+    expect(next.attemptsLeft).toBe(3);
+  });
+
+  it('免费的没中在最后一次机会上也不逃跑（Vim 隐士剩 1 次）', () => {
+    const state = battle({
+      player: [fighter()],
+      wild: wild({ stats: { hp: 30, atk: 10, def: 10, spd: 10 } }),
+      attemptsLeft: 1,
+    });
+    const { state: next, events } = resolveTurn(
+      state,
+      { kind: 'capture', hit: false, free: true },
+      scripted({ pick: [0], chance: [true, false], next: [1] }),
+    );
+    expect(events[0]).toEqual({ type: 'capture', hit: false, attemptsLeft: 1 });
+    expect(next.result).toBeNull();
+    expect(next.attemptsLeft).toBe(1);
+  });
+
+  it('免费但抓到了：照常抓到，不影响结算', () => {
+    const state = battle({ player: [fighter()], wild: wild(), attemptsLeft: 3 });
+    const { state: next, events } = resolveTurn(
+      state,
+      { kind: 'capture', hit: true, free: true },
+      scripted({}),
+    );
+    expect(events).toContainEqual({ type: 'capture', hit: true, attemptsLeft: 2 });
+    expect(next.result).toBe('caught');
+  });
+
   it('捕捉机会用完仍没中：野生精灵逃跑，它不出手', () => {
     const state = battle({ player: [fighter()], wild: wild(), attemptsLeft: 1 });
     const { state: next, events } = resolveTurn(

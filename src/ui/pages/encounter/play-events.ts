@@ -40,6 +40,8 @@ export interface PlaybackHooks {
   captureBlock?: string;
   /** 这次捕捉用的捕获块（U3：演出按它播）。没有捕捉时不写。 */
   captureBlockId?: CatchBlockId;
+  /** 这次没中要替代普通捕捉失败行的特殊说法（回滚鼹鼠、Vim 隐士）。没有时不写。 */
+  captureMissLine?: string;
   /** 把这一步的战况写到界面上：体力，和一行日志（null 没有日志行）。 */
   reveal(view: HpView, line: string | null): void;
 }
@@ -71,6 +73,7 @@ export async function playBattleEvents(
       player: hooks.player(after.active).name,
       wild: hooks.wildName(),
       block: hooks.captureBlock,
+      missLine: hooks.captureMissLine,
     };
     const line = formatBattleEvent(event, names, hooks.logKind);
     let revealed = false;

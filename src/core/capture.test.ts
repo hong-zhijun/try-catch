@@ -113,6 +113,19 @@ describe('applyAttempt', () => {
     expect(result.outcome).toBe('escaped');
     expect(result.encounter.attemptsLeft).toBe(0);
   });
+
+  it('attemptsCost 为 0 时没中不扣机会，剩 1 次也不逃跑（回滚鼹鼠、Vim 隐士）', () => {
+    const kept = applyAttempt(encounter(3), false, 0);
+    expect(kept.outcome).toBe('miss');
+    expect(kept.encounter.attemptsLeft).toBe(3);
+    const stuck = applyAttempt(encounter(1), false, 0);
+    expect(stuck.outcome).toBe('miss');
+    expect(stuck.encounter.attemptsLeft).toBe(1);
+  });
+
+  it('attemptsCost 为 0 时抓到照常抓到', () => {
+    expect(applyAttempt(encounter(1), true, 0).outcome).toBe('caught');
+  });
 });
 
 describe('scrollPos', () => {

@@ -93,3 +93,17 @@ describe('previewMs', () => {
     expect(cursorRow.mobile).toBeLessThan(visibleLines.mobile);
   });
 });
+
+describe('buildTrack 的长相（11 文档 2.1）', () => {
+  it('NaN 精：报错行写 NaN，其余行照常', () => {
+    const rows = buildTrack({ start: 6 / TOTAL, width: 3 / TOTAL }, 'office', 'nan');
+    expect(rows[6]).toMatchObject({ kind: 'error', text: 'NaN' });
+    expect(rows[7]).toMatchObject({ kind: 'stack', text: errorLines.office.stack[0] });
+    expect(rows[5].kind).toBe('plain');
+  });
+
+  it('普通的长相和不传一样', () => {
+    const zone = { start: 0.4, width: 0.1 };
+    expect(buildTrack(zone, 'bug', 'normal')).toEqual(buildTrack(zone, 'bug'));
+  });
+});

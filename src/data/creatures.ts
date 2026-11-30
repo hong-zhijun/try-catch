@@ -502,6 +502,8 @@ export const creatures: CreatureDef[] = [
     habitats: [{ location: 'editor', windows: [{ start: '00:00', end: '24:00' }] }],
     wild: true,
     weight: 1,
+    special: 'cursor-blink',
+    mechanicNote: '报错段一亮一灭，灭着的时候打断点算没打中',
   },
   {
     id: '036',
@@ -643,6 +645,8 @@ export const creatures: CreatureDef[] = [
     habitats: [{ location: 'debugger', windows: [{ start: '00:00', end: '24:00' }] }],
     wild: true,
     weight: 1,
+    special: 'single-step',
+    mechanicNote: '代码一行一行跳着滚，判定按跳到的那一行算',
   },
   {
     id: '047',
@@ -748,6 +752,8 @@ export const creatures: CreatureDef[] = [
     habitats: [{ location: 'terminal', windows: [{ start: '00:00', end: '24:00' }] }],
     wild: true,
     weight: 1,
+    special: 'vim',
+    mechanicNote: '判定区更窄；机会用完也不会逃跑，剩余机会最少停在 1 次',
   },
   // ——— 第二批 浏览器（browser）———
   {
@@ -798,6 +804,8 @@ export const creatures: CreatureDef[] = [
     habitats: [{ location: 'tab-sea', windows: [{ start: '00:00', end: '24:00' }] }],
     wild: true,
     weight: 1,
+    special: 'tab-litter',
+    mechanicNote: '抓到一只后原地马上再冒出一只，一窝最多 3 只',
   },
   {
     id: '059',
@@ -824,7 +832,8 @@ export const creatures: CreatureDef[] = [
     habitats: [{ location: 'tab-sea', windows: [{ start: '00:00', end: '24:00' }] }],
     wild: true,
     weight: 1,
-    mechanicNote: '出场时双方速度下降，持续 2 回合',
+    special: 'popup',
+    mechanicNote: '出场时双方速度下降，持续 2 回合；第一次遭遇会弹窗要权限，点「允许」它就跑了',
     passives: [{ kind: 'enter-slow-all', turns: 2 }],
   },
   {
@@ -910,6 +919,8 @@ export const creatures: CreatureDef[] = [
     habitats: [{ location: 'page-404', windows: [{ start: '00:00', end: '24:00' }] }],
     wild: true,
     weight: 1,
+    special: 'lost-sheep',
+    mechanicNote: '直接捕捉没打中时，它会跑到别的地点去',
   },
   {
     id: '068',
@@ -947,7 +958,8 @@ export const creatures: CreatureDef[] = [
     habitats: [{ location: 'page-404', windows: [{ start: '19:00', end: '06:00' }] }],
     wild: true,
     weight: 1,
-    mechanicNote: '出场时双方速度下降，持续 2 回合',
+    special: 'white-screen',
+    mechanicNote: '出场时双方速度下降，持续 2 回合；代码窗口整片白，只能看右边的小地图打断点',
     passives: [{ kind: 'enter-slow-all', turns: 2 }],
   },
   {
@@ -987,7 +999,8 @@ export const creatures: CreatureDef[] = [
     habitats: [{ location: 'devtools-console', windows: [{ start: '00:00', end: '24:00' }] }],
     wild: true,
     weight: 1,
-    mechanicNote: '每场战斗属性随机变化',
+    special: 'nan',
+    mechanicNote: '每场战斗属性随机变化；代码里看不到报错段，打断点全看运气',
     passives: [{ kind: 'random-family' }],
   },
   // ——— 第二批 云上数据中心（cloud）———
@@ -1038,6 +1051,8 @@ export const creatures: CreatureDef[] = [
     habitats: [{ location: 'container-port', windows: [{ start: '19:00', end: '06:00' }] }],
     wild: true,
     weight: 1,
+    special: 'zombie',
+    mechanicNote: '机会用完逃跑后，过一会儿在同一地点再冒出来，最多回来 2 次',
   },
   {
     id: '078',
@@ -1088,6 +1103,8 @@ export const creatures: CreatureDef[] = [
     habitats: [{ location: 'message-queue', windows: [{ start: '00:00', end: '24:00' }] }],
     wild: true,
     weight: 1,
+    special: 'horn',
+    mechanicNote: '自然刷出时告诉服务器，其他在线玩家的消息队列里也可能冒出一只',
   },
   {
     id: '082',
@@ -1124,7 +1141,9 @@ export const creatures: CreatureDef[] = [
     habitats: [{ location: 'database', windows: [{ start: '00:00', end: '24:00' }] }],
     wild: true,
     weight: 1,
-    mechanicNote: '命中后有 15% 概率让对手的技能失效',
+    special: 'dirty-read',
+    mechanicNote:
+      '命中后有 15% 概率让对手的技能失效；遭遇时会伪装成同地点的其他精灵，抓到才显出真身',
     passives: [{ kind: 'nullify-on-hit', chance: 0.15 }],
   },
   {
@@ -1137,6 +1156,8 @@ export const creatures: CreatureDef[] = [
     habitats: [{ location: 'database', windows: [{ start: '00:00', end: '24:00' }] }],
     wild: true,
     weight: 1,
+    special: 'rollback',
+    mechanicNote: '每次遭遇第一次没抓到会回滚：机会和捕获块都不扣',
   },
   {
     id: '086',
@@ -1372,6 +1393,8 @@ export const creatures: CreatureDef[] = [
     habitats: [{ location: 'nap-pod', windows: [{ start: '00:00', end: '24:00' }] }],
     wild: true,
     weight: 1,
+    special: 'alarm',
+    mechanicNote: '只在每个整点前后 5 分钟出没；整点那一分钟判定区宽一倍',
   },
   {
     id: '104',
@@ -1511,6 +1534,8 @@ export const creatures: CreatureDef[] = [
     habitats: [{ location: 'comment-graveyard', windows: [{ start: '00:00', end: '24:00' }] }],
     wild: true,
     weight: 1,
+    special: 'commented',
+    mechanicNote: '刚出现时被注释掉，要先点「取消注释」才能捕捉或战斗',
   },
   {
     id: '115',
@@ -1555,6 +1580,8 @@ export const creatures: CreatureDef[] = [
     ],
     wild: true,
     weight: 1,
+    special: 'magic-number',
+    mechanicNote: '报错段的起点永远在 42% 的位置',
   },
   {
     id: '118',

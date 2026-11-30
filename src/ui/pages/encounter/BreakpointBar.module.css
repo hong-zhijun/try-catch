@@ -32,6 +32,14 @@
   inset: 0 0 auto 0;
   will-change: transform;
 }
+/* 白屏幽灵（11 文档 2.1）：代码窗口整片白，文字、行号、报错段都看不见；断点行和小地图照常。
+   用 opacity 而不是 visibility：子元素（报错段）的 visibility 会把父级的隐藏覆盖掉。 */
+.blank::before {
+  display: none;
+}
+.blank .content {
+  opacity: 0;
+}
 .lap {
   position: relative;
 }
@@ -70,11 +78,23 @@
 .stack .no {
   color: var(--c-seal);
 }
-/* 报错段的红色高亮带：按判定区的精确位置画，可能不是整行 */
+/* 光标萤灭着时（组件设 data-band="off"）：报错行的红字也变回普通代码的颜色 */
+.window[data-band='off'] .error .text,
+.window[data-band='off'] .stack .text {
+  color: var(--c-ink-2);
+  font-weight: inherit;
+}
+.window[data-band='off'] .error .no,
+.window[data-band='off'] .stack .no {
+  color: var(--c-ink-3);
+}
+/* 报错段的红色高亮带：按判定区的精确位置画，可能不是整行。
+   光标萤（11 文档 2.1）灭着的时候由组件设 --band-visibility 为 hidden，代码窗口和小地图的红标记一起隐藏 */
 .band {
   position: absolute;
   left: 0;
   right: 0;
+  visibility: var(--band-visibility, visible);
   background: var(--c-error-band);
   /* 不画上下边线（带子按精确位置画，常常从一行中间开始，边线会像删除线）；左边一道红条标出范围 */
   box-shadow: inset 3px 0 0 var(--c-seal);
@@ -135,6 +155,7 @@
   left: 2px;
   right: 2px;
   min-height: 3px;
+  visibility: var(--band-visibility, visible);
   background: var(--c-seal);
   border-radius: 1px;
 }

@@ -442,3 +442,46 @@ describe('地图区域：遭遇等级加区域加成（E3）', () => {
     expect(legacy.level).toBe(Math.min(battleConfig.maxLevel, plain.level + 14));
   });
 });
+
+describe('第二批特殊捕捉的遭遇字段（11 文档 2.2）', () => {
+  it('注释幽灵刷出来时还没取消注释；弹窗水母没回答过；回滚鼹鼠的免费次数从 0 开始', () => {
+    expect(createEncounter('114', 'comment-graveyard', WED_0930, createRng(3))).toMatchObject({
+      uncommented: false,
+    });
+    expect(createEncounter('060', 'tab-sea', WED_0930, createRng(3))).toMatchObject({
+      popupAnswered: false,
+    });
+    expect(createEncounter('085', 'database', WED_0930, createRng(3))).toMatchObject({
+      rolledBack: 0,
+    });
+    const plain = createEncounter('001', 'workspace', WED_0930, createRng(3));
+    expect(plain.uncommented).toBeUndefined();
+    expect(plain.popupAnswered).toBeUndefined();
+    expect(plain.rolledBack).toBeUndefined();
+  });
+
+  it('读档：字段类型对就保留；类型不对整份世界判为坏档；老遭遇没有这些字段也能读回来', () => {
+    const world = createWorld(WED_0930);
+    world.locations.database = {
+      encounter: createEncounter('085', 'database', WED_0930, createRng(3)),
+      nextRefreshAt: WED_0930,
+      empty: false,
+    };
+    const restored = parseWorld(JSON.parse(JSON.stringify(world)));
+    expect(restored?.locations.database.encounter?.rolledBack).toBe(0);
+
+    const badCount = JSON.parse(JSON.stringify(world));
+    badCount.locations.database.encounter.rolledBack = 'one';
+    expect(parseWorld(badCount)).toBeNull();
+
+    const badFlag = JSON.parse(JSON.stringify(world));
+    badFlag.locations.database.encounter.uncommented = 'yes';
+    expect(parseWorld(badFlag)).toBeNull();
+
+    const legacy = JSON.parse(JSON.stringify(world));
+    delete legacy.locations.database.encounter.rolledBack;
+    const restoredLegacy = parseWorld(legacy);
+    expect(restoredLegacy).not.toBeNull();
+    expect(restoredLegacy?.locations.database.encounter?.rolledBack).toBeUndefined();
+  });
+});

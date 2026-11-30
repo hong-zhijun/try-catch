@@ -120,7 +120,8 @@ export type PlayerAction =
   | { kind: 'skill'; skill: string }
   | { kind: 'switch'; to: number }
   // 时机条的判定由界面做，这里只收结果。brokeFree：接住了但没按住（E23），只用于战斗日志的「挣脱了」。
-  | { kind: 'capture'; hit: boolean; brokeFree?: boolean }
+  // free：这次没中也不扣机会（回滚鼹鼠、Vim 隐士；界面用 core/specials 的 missCost 算好传进来，battle 不认识 special）。
+  | { kind: 'capture'; hit: boolean; brokeFree?: boolean; free?: boolean }
   | { kind: 'flee' };
 
 /**
@@ -1301,7 +1302,7 @@ export function bannedSkill(state: BattleState, side: Side): string | null {
  * 1. 玩家的 switch / capture / flee 先结算：
  *    - skill：不能是借用检查禁止的（bannedSkill，B6b），否则抛错。
  *    - switch：换到 to（必须活着且不是当前在场的），标记 participated，然后结算它的上场效果。
- *    - capture：attemptsLeft − 1；hit 为 true → result 'caught'；没中且机会用完 → 'escaped'。这回合我方没出招。
+ *    - capture：attemptsLeft − 1（free 且没中时不减）；hit 为 true → result 'caught'；没中且机会用完 → 'escaped'。这回合我方没出招。
  *    - flee：result 'fled'。
  * 2. 战斗没结束、没有等待选人时，野生精灵出手；如果玩家这回合用的是技能，双方按速度先后出手，速度相同 rng 决定。
  *    先出手的一方把对方打倒后，对方这回合不再出手。
@@ -1341,7 +1342,9 @@ export function resolveTurn(
       break;
     case 'capture': {
       if (next.attemptsLeft <= 0) throw new Error('没有剩余的捕捉机会');
-      const attemptsLeft = next.attemptsLeft - 1;
+      // 免费的没中（free）：机会不减，所以也不会因此逃跑（见 PlayerAction）
+      const free = action.free === true && !action.hit;
+      const attemptsLeft = free ? next.attemptsLeft : next.attemptsLeft - 1;
       events.push(
         action.brokeFree === true
           ? { type: 'capture', hit: action.hit, attemptsLeft, brokeFree: true }

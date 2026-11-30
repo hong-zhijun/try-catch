@@ -4,6 +4,7 @@ import { resolveTurn, startBattle, type BattleResult, type BattleState } from '.
 import { battleWildSpecs } from '../core/twins';
 import { creatures } from '../data/creatures';
 import { spawnConfig } from '../data/spawn-config';
+import type { LocationId } from '../data/types';
 import type { Encounter } from '../core/world';
 import { defaultLoadout, expGain, skillsKnownAt } from '../core/stats';
 import { gymOpponents } from '../core/gym';
@@ -1226,5 +1227,134 @@ describe('道馆（10 文档第 5 节，G2、G4、G6、G12）', () => {
       weekCount: 0,
     });
     expect('opponents' in store.getState().beginGym('qa', 1)).toBe(true);
+  });
+});
+
+describe('第二批特殊捕捉（11 文档 2.1、2.2）', () => {
+  /** 指定地点的当前遭遇；没有就抛错，免得测试里悄悄拿到 null。 */
+  function encAt(store: ReturnType<typeof setup>['store'], location: LocationId): Encounter {
+    const found = store.getState().save.world.locations[location].encounter;
+    if (found === null) throw new Error(`${location} 没有遭遇`);
+    return found;
+  }
+
+  it('回滚鼹鼠：第一次没抓到不扣机会，挣脱时捕获块也退回；第二次起照常扣', () => {
+    const { store } = setup(WED_0930);
+    store.getState().debug.addSupplies(2, 0);
+    store.getState().debug.forceSpawn('database', '085');
+    const blocks = store.getState().save.supplies.blocks.runtime;
+
+    // 第一次：接住了没按住（挣脱），这次不扣运行时捕获块，剩余次数不变
+    expect(store.getState().attempt('database', false, 'runtime')).toBe('miss');
+    expect(encAt(store, 'database')).toMatchObject({ attemptsLeft: 3, rolledBack: 1 });
+    expect(store.getState().save.supplies.blocks.runtime).toBe(blocks);
+
+    // 第二次：照常扣机会，挣脱也扣捕获块
+    expect(store.getState().attempt('database', false, 'runtime')).toBe('miss');
+    expect(encAt(store, 'database').attemptsLeft).toBe(2);
+    expect(store.getState().save.supplies.blocks.runtime).toBe(blocks - 1);
+  });
+
+  it('Vim 隐士：机会用完也不逃跑，剩余停在 1，没中一直是 miss，没有事件', () => {
+    const { store } = setup(WED_0930);
+    store.getState().debug.forceSpawn('terminal', '054');
+    for (let i = 0; i < 4; i++) {
+      expect(store.getState().attempt('terminal', false)).toBe('miss');
+    }
+    expect(encAt(store, 'terminal').attemptsLeft).toBe(1);
+    expect(store.getState().save.world.locations.terminal.encounter).not.toBeNull();
+    expect(store.getState().save.events).toHaveLength(0);
+  });
+
+  it('战斗中的回滚鼹鼠与 Vim 隐士：免费的没中，引擎和存档的机会都不减，遭遇不结束', () => {
+    const { store } = setup(at(11, 25, 10, 0));
+    store.getState().debug.addSupplies(1, 0);
+    store.getState().debug.forceSpawn('database', '085');
+    const rng = createRng(4);
+    const rollback = encAt(store, 'database');
+    const started = startBattle(
+      teamMembers(store.getState().save),
+      [{ creatureId: '085', level: rollback.level, traits: rollback.traits }],
+      rollback.attemptsLeft,
+      store.getState().now,
+      rng,
+    );
+    const miss = resolveTurn(started, { kind: 'capture', hit: false, free: true }, rng);
+    store.getState().battleCapture('database', false, miss.state, 'runtime');
+    expect(encAt(store, 'database')).toMatchObject({
+      attemptsLeft: spawnConfig.attempts,
+      rolledBack: 1,
+    });
+
+    store.getState().debug.forceSpawn('terminal', '054');
+    const vim = encAt(store, 'terminal');
+    const lastChance = startBattle(
+      teamMembers(store.getState().save),
+      [{ creatureId: '054', level: vim.level, traits: vim.traits }],
+      1,
+      store.getState().now,
+      rng,
+    );
+    const vimMiss = resolveTurn(lastChance, { kind: 'capture', hit: false, free: true }, rng);
+    expect(vimMiss.state.attemptsLeft).toBe(1);
+    store.getState().battleCapture('terminal', false, vimMiss.state);
+    expect(encAt(store, 'terminal').attemptsLeft).toBe(1);
+  });
+
+  it('注释幽灵：取消注释记在遭遇上，重新读档后仍是取消的；取消过的再点不改存档', () => {
+    const { store, storage } = setup(WED_0930);
+    store.getState().debug.forceSpawn('comment-graveyard', '114');
+    expect(encAt(store, 'comment-graveyard').uncommented).toBe(false);
+
+    store.getState().uncomment('comment-graveyard');
+    expect(encAt(store, 'comment-graveyard').uncommented).toBe(true);
+    const after = store.getState().save;
+    store.getState().uncomment('comment-graveyard');
+    expect(store.getState().save).toBe(after);
+
+    // 刷新页面：用同一份存储重新创建状态
+    const reloaded = createGameStore({
+      clock: createGameClock(createManualClock(WED_0930)),
+      rng: createRng(12),
+      storage,
+    });
+    const reloadedSave = reloaded.getState().save;
+    expect(reloadedSave.world.locations['comment-graveyard'].encounter?.uncommented).toBe(true);
+  });
+
+  it('取消注释只对注释幽灵有效：别的精灵不改存档', () => {
+    const { store } = setup(WED_0930);
+    store.getState().debug.forceSpawn('workspace', '001');
+    const before = store.getState().save;
+    store.getState().uncomment('workspace');
+    expect(store.getState().save).toBe(before);
+  });
+
+  it('弹窗水母：拒绝后记下已回答，遭遇还在，之后可以正常抓', () => {
+    const { store } = setup(WED_0930);
+    store.getState().debug.forceSpawn('tab-sea', '060');
+    store.getState().answerPopup('tab-sea', false);
+    expect(encAt(store, 'tab-sea')).toMatchObject({ popupAnswered: true, attemptsLeft: 3 });
+    expect(store.getState().attempt('tab-sea', true)).toBe('caught');
+    expect(store.getState().save.collection.some((item) => item.creatureId === '060')).toBe(true);
+  });
+
+  it('弹窗水母：允许后水母跑了，遭遇按 escaped 结束，写事件流水和日志；再答不做事', () => {
+    const { store } = setup(WED_0930);
+    store.getState().debug.forceSpawn('tab-sea', '060');
+    store.getState().answerPopup('tab-sea', true);
+
+    const state = store.getState();
+    expect(state.save.world.locations['tab-sea'].encounter).toBeNull();
+    expect(state.save.log[0]).toMatchObject({ text: 'escaped: 弹窗水母 @标签页海', tone: 'bad' });
+    expect(state.save.events.at(-1)).toMatchObject({
+      type: 'escaped',
+      creatureId: '060',
+      location: 'tab-sea',
+    });
+    expect(state.save.dex.caught).not.toContain('060');
+
+    store.getState().answerPopup('tab-sea', false);
+    expect(store.getState().save).toBe(state.save);
   });
 });

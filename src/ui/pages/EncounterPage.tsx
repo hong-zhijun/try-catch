@@ -13,7 +13,7 @@ import {
   type Fighter,
   type PlayerAction,
 } from '../../core/battle';
-import { judge, rollZone, type AttemptOutcome, type Zone } from '../../core/capture';
+import { type AttemptOutcome, type Zone } from '../../core/capture';
 import {
   captureZoneFactor,
   defaultBlock,
@@ -21,11 +21,20 @@ import {
   type CatchResult,
 } from '../../core/catch-block';
 import {
+  barLook,
+  barPos,
+  bandVisible,
   captureParams,
   displayInfo,
-  hitZone,
+  isCommented,
   isHidden,
+  isPopupPending,
+  leaveLabelOf,
+  missCost,
+  rollAimZone,
+  zoneHitOf,
   type CaptureParams,
+  type MissNote,
 } from '../../core/specials';
 import type { GrowthReport } from '../../core/growth';
 import { findCreature } from '../../core/spawn';
@@ -90,6 +99,7 @@ function sceneDataOf(location: LocationId, target: Encounter): EncounterSceneDat
     displayScale: captureParams(target, state.now).displayScale,
     hidden: isHidden(target),
     unknown: displayInfo(target, state.save.dex.caught).unknown,
+    commented: isCommented(target),
   };
 }
 
@@ -120,15 +130,26 @@ interface StrikeNote {
   code: string;
   /** 用的哪个捕获块（演出按它播）。 */
   block: CatchBlockId;
+  /** 这次没中的特殊说法（回滚鼹鼠、Vim 隐士）；没有就按普通的。 */
+  missNote?: MissNote;
 }
 
-/** 直接捕捉（不进战斗）按满血算判定区（E24）：基础宽度 × 满血时的体力系数。 */
-function directAim(params: CaptureParams): AimState {
-  return { params, zone: rollZone(params.zoneWidth * captureZoneFactor(1), rng) };
+/** 直接捕捉（不进战斗）按满血算判定区（E24）：基础宽度 × 满血时的体力系数；报错段的起点按 rollAimZone。 */
+function directAim(encounter: Encounter, params: CaptureParams): AimState {
+  return { params, zone: rollAimZone(encounter, params.zoneWidth * captureZoneFactor(1), rng) };
 }
 
-/** 没抓到的结果文字：断错行（U3）；挣脱了；接不住（拼写块等级不够，按住直接失败，09 R38）。 */
+/** 特殊说法的结果行（11 文档 2.2）：回滚鼹鼠「rollback: 这次不算」，Vim 隐士「它也退不出去」。 */
+function missNoteText(note: MissNote): string {
+  return note === 'rollback' ? 'rollback: 这次不算' : '它也退不出去';
+}
+
+/** 没抓到的结果文字：特殊说法优先；否则断错行（U3）、挣脱了、接不住（拼写块等级不够，按住直接失败，09 R38）。 */
 function missText(note: StrikeNote, name: string, attemptsLeft: number): string {
+  // TODO(规则待定): Vim 隐士剩 1 次时，挣脱 / 接不住也统一写「它也退不出去」；文档只写了「没打中」时这样写。
+  if (note.missNote !== undefined) {
+    return missNoteText(note.missNote);
+  }
   switch (note.result) {
     case 'broke-free':
       return `${name} 挣脱了 ${note.code}！还剩 ${attemptsLeft} 次机会`;
@@ -174,6 +195,8 @@ export function EncounterPage({ location }: EncounterPageProps) {
   const beginBattle = useGame((s) => s.beginBattle);
   const finishBattle = useGame((s) => s.finishBattle);
   const cancelBattle = useGame((s) => s.cancelBattle);
+  const uncomment = useGame((s) => s.uncomment);
+  const answerPopup = useGame((s) => s.answerPopup);
   const toast = useToast();
 
   const [encounter, setEncounter] = useState(liveEncounter);
@@ -181,7 +204,7 @@ export function EncounterPage({ location }: EncounterPageProps) {
     if (encounter === null) {
       return null;
     }
-    return directAim(captureParams(encounter, gameStore.getState().now));
+    return directAim(encounter, captureParams(encounter, gameStore.getState().now));
   });
   const [phase, setPhase] = useState<Phase>('ready');
   /** 遭遇弹窗里非战斗时的结果行（抓到、逃跑、捕捉失败；竞态双子先抓到一只时是两行）。 */
@@ -259,6 +282,8 @@ export function EncounterPage({ location }: EncounterPageProps) {
   const liveParams = encounter === null ? null : captureParams(encounter, now);
   const liveInfo = encounter === null ? null : displayInfo(encounter, caughtIds);
   const liveHidden = encounter === null ? false : isHidden(encounter);
+  /** 注释幽灵还没取消注释：画面发灰半透明（场景），按钮换成「取消注释」。 */
+  const liveCommented = encounter === null ? false : isCommented(encounter);
   const liveDisplayScale = liveParams?.displayScale ?? 1;
   const liveUnknown = liveInfo?.unknown ?? false;
   /** 阶段 / 变身会改变这组参数，变了就重新生成一轮判定区。 */
@@ -390,7 +415,7 @@ export function EncounterPage({ location }: EncounterPageProps) {
 
   /** 回到 ready：用最新一次遭遇重取捕捉参数，并生成新的显示判定区。 */
   const beginReady = useCallback((latest: Encounter) => {
-    setAim(directAim(captureParams(latest, gameStore.getState().now)));
+    setAim(directAim(latest, captureParams(latest, gameStore.getState().now)));
     setMark(null);
     setPhase('ready');
   }, []);
@@ -426,8 +451,18 @@ export function EncounterPage({ location }: EncounterPageProps) {
       displayScale: liveDisplayScale,
       hidden: liveHidden,
       unknown: liveUnknown,
+      commented: liveCommented,
     });
-  }, [encounter, liveEncounter, liveDisplayScale, liveHidden, liveUnknown, location, mode]);
+  }, [
+    encounter,
+    liveEncounter,
+    liveDisplayScale,
+    liveHidden,
+    liveUnknown,
+    liveCommented,
+    location,
+    mode,
+  ]);
 
   /** 演出结束后的收尾：成功、失败、逃跑。 */
   const playOutcome = useCallback(
@@ -517,9 +552,9 @@ export function EncounterPage({ location }: EncounterPageProps) {
     [beginReady, caughtIds, toast],
   );
 
-  /** 停笔：显示判定区经 hitZone 得到实际判定区，判定后交给 store。 */
+  /** 停笔：判定区、光标萤的亮灭、NaN 精的几率都在 zoneHitOf 里算，判定后交给 store。 */
   const stop = useCallback(
-    (pos: number) => {
+    (pos: number, elapsedMs: number) => {
       if (
         phaseRef.current !== 'aiming' ||
         encounter === null ||
@@ -533,7 +568,7 @@ export function EncounterPage({ location }: EncounterPageProps) {
       const block = findCatchBlock(chosenBlock);
       const result = judgeCatch(
         {
-          zoneHit: judge(pos, hitZone(aim.zone, encounter)),
+          zoneHit: zoneHitOf(encounter, pos, elapsedMs, aim.zone, rng),
           block,
           rarity: findCreature(encounter.creatureId).rarity,
           hpRatio: 1,
@@ -550,7 +585,12 @@ export function EncounterPage({ location }: EncounterPageProps) {
       if (outcome === 'miss' && latest !== null) {
         setEncounter(latest);
       }
-      void playOutcome(outcome, encounter, { result, code: block.code, block: block.id });
+      void playOutcome(outcome, encounter, {
+        result,
+        code: block.code,
+        block: block.id,
+        missNote: missCost(encounter).note,
+      });
     },
     [aim, attempt, chosenBlock, encounter, forceHold, location, playOutcome],
   );
@@ -574,7 +614,8 @@ export function EncounterPage({ location }: EncounterPageProps) {
     const current = battleRef.current;
     if (current !== null) {
       const params = captureParams(encounter, gameStore.getState().now);
-      setAim({ params, zone: rollZone(captureZoneWidth(params.zoneWidth, current), rng) });
+      const zone = rollAimZone(encounter, captureZoneWidth(params.zoneWidth, current), rng);
+      setAim({ params, zone });
     }
     setMark(null);
     setPhase('aiming');
@@ -725,6 +766,12 @@ export function EncounterPage({ location }: EncounterPageProps) {
   const name = hidden ? '？？？' : info.name;
   const params = captureParams(encounter, now);
   const place = locations[location].name;
+  /** 注释幽灵还没取消注释（主按钮换成「取消注释」）。 */
+  const commented = isCommented(encounter);
+  /** 弹窗水母第一次打开时的权限请求（回答过就不再弹）。 */
+  const popupAsk = isPopupPending(encounter);
+  /** 「离开」按钮的文字：Vim 隐士是 :q!。 */
+  const leaveText = leaveLabelOf(encounter);
   const sceneData = {
     creatureId: encounter.creatureId,
     location,
@@ -732,6 +779,7 @@ export function EncounterPage({ location }: EncounterPageProps) {
     displayScale: params.displayScale,
     hidden,
     unknown: info.unknown,
+    commented,
   };
 
   // TODO(规则待定): 战斗中滴答姆可能变身，遭遇显示的精灵会跟着变；战斗结算和出招仍用开战时的快照（battle.wild）。
@@ -782,6 +830,31 @@ export function EncounterPage({ location }: EncounterPageProps) {
   const busyEnd = (next: Phase) => {
     busyRef.current = false;
     setPhase(next);
+  };
+
+  /** 注释幽灵：点「取消注释」，遭遇记下来（刷新页面也保持），按钮恢复成「捕捉」「战斗」。 */
+  const uncommentAction = () => {
+    if (busyRef.current) {
+      return;
+    }
+    uncomment(location);
+  };
+
+  /**
+   * 弹窗水母的权限请求：「允许」水母跑了，遭遇按 escaped 结束（写事件流水和日志，和机会用完逃跑一样），
+   * Toast 后回楼层；「拒绝」（或关掉弹窗）记下已回答，遭遇还在，照常捕捉。
+   */
+  const answerPopupAction = (allow: boolean) => {
+    if (!allow) {
+      answerPopup(location, false);
+      return;
+    }
+    const escapedName = displayInfo(encounter, caughtIds).name;
+    // 遭遇马上结束：先挡住「这里已经没有动静了」的提示，自己收尾
+    resolvingRef.current = true;
+    answerPopup(location, true);
+    toast({ type: 'warn', title: `${escapedName} 跑了` });
+    navigate('/floor');
   };
 
   /** 「战斗」：用临时队伍开战。遭遇进入战斗、不再按 60 分钟超时（D11），我方第一只先上场。 */
@@ -843,8 +916,8 @@ export function EncounterPage({ location }: EncounterPageProps) {
     setPhase('ready');
   };
 
-  /** 战斗里打断点：判定（区域经 hitZone 放到实际判定区），交给 store 结算尝试，再把捕捉交给引擎。 */
-  const stopInBattle = (pos: number) => {
+  /** 战斗里打断点：判定（zoneHitOf），没中的代价（missCost）交给引擎（free）和 store，再把捕捉交给引擎。 */
+  const stopInBattle = (pos: number, elapsedMs: number) => {
     const current = battleRef.current;
     if (
       phaseRef.current !== 'aiming' ||
@@ -860,7 +933,7 @@ export function EncounterPage({ location }: EncounterPageProps) {
     const wild = current.wild;
     const result = judgeCatch(
       {
-        zoneHit: judge(pos, hitZone(aim.zone, encounter)),
+        zoneHit: zoneHitOf(encounter, pos, elapsedMs, aim.zone, rng),
         block,
         rarity: findCreature(encounter.creatureId).rarity,
         hpRatio: wild.hp / wild.stats.hp,
@@ -876,11 +949,24 @@ export function EncounterPage({ location }: EncounterPageProps) {
     // 引擎先结算（替补上场、捕捉机会都在它里面定），store 再照结果更新遭遇（B8）。接住了没按住的写「挣脱了」（E23）
     // TODO(规则待定): 战斗里接不住（只有空指针没抓到过时会遇到）也写「挣脱了」；文档 3.3 只写了挣脱。
     const brokeFree = result === 'broke-free' || result === 'too-small';
-    const { state, events } = resolveTurn(current, { kind: 'capture', hit, brokeFree }, rng);
+    // 没中的代价（回滚鼹鼠、Vim 隐士）：免费的没中，引擎里机会不减（free），store 同样算
+    const cost = missCost(encounter);
+    const { state, events } = resolveTurn(
+      current,
+      { kind: 'capture', hit, brokeFree, free: cost.attemptsCost === 0 },
+      rng,
+    );
     battleCapture(location, hit, state, spentBy(result, block.id));
     // 战斗还没结束（没抓到，或竞态双子的替补接着上场）时遭遇还在，不算「已经结束」
     resolvingRef.current = state.result !== null;
-    void playEvents(current, state, events, block);
+    // TODO(规则待定): 战斗里回滚鼹鼠、Vim 隐士没中的那一行替代「捕捉失败」行；文档只写了遭遇里的结果行，战斗的日志沿用同样的说法。
+    void playEvents(
+      current,
+      state,
+      events,
+      block,
+      cost.note === undefined ? undefined : missNoteText(cost.note),
+    );
   };
 
   /** 玩家在战斗里选了一个行动：引擎结算，然后播放返回的事件。 */
@@ -941,6 +1027,8 @@ export function EncounterPage({ location }: EncounterPageProps) {
     events: BattleEvent[],
     /** 这次捕捉用的捕获块（挣脱的日志行、捕捉演出用）；没有捕捉时不传。 */
     captureBlock?: CatchBlockDef,
+    /** 这次没中的特殊说法（回滚鼹鼠、Vim 隐士）：替代普通的捕捉失败行；没有时不传。 */
+    captureMissLine?: string,
   ): Promise<void> => {
     /** 这一回合里野生方在场的那只：替补上场（wild-switch）之后就是替补，名字和立绘都按它。 */
     let wildNow: Fighter = before.wild;
@@ -949,6 +1037,7 @@ export function EncounterPage({ location }: EncounterPageProps) {
       perform: (run) => perform(run),
       captureBlock: captureBlock?.code,
       captureBlockId: captureBlock?.id,
+      captureMissLine,
       player: (index) => {
         const member = next.player[index];
         return {
@@ -1095,6 +1184,9 @@ export function EncounterPage({ location }: EncounterPageProps) {
       attemptsLeft={attemptsLeft}
       attemptsTotal={spawnConfig.attempts}
       mark={mark}
+      look={barLook(encounter)}
+      posOf={(elapsedMs) => barPos(encounter, elapsedMs, aim.params.oneWayMs)}
+      bandOn={(elapsedMs) => bandVisible(encounter, elapsedMs)}
       disabled={
         phase === 'animating' ||
         leaveOpen ||
@@ -1102,11 +1194,13 @@ export function EncounterPage({ location }: EncounterPageProps) {
         switchOpen ||
         supplyOpen ||
         overAsk !== null ||
+        popupAsk ||
         hidden
       }
     />
   );
 
+  // TODO(规则待定): 注释幽灵还没取消注释时，捕获块托盘照常可以选块（文档没写托盘要不要藏起来）。
   /** 捕获块托盘（U3）：战斗里按野生方当前体力和状态算按住概率，直接捕捉按满血。 */
   const tray = (
     <CatchTray
@@ -1208,13 +1302,25 @@ export function EncounterPage({ location }: EncounterPageProps) {
             <div className={styles.acts}>
               {phase === 'ready' ? (
                 <>
-                  <Button variant="primary" disabled={hidden || noStock} onClick={handlePrimary}>
-                    捕捉
-                  </Button>
-                  <Button disabled={hidden || teamSize === 0} onClick={startBattleAction}>
-                    战斗
-                  </Button>
-                  <Button onClick={requestLeave}>离开</Button>
+                  {commented ? (
+                    <Button variant="primary" onClick={uncommentAction}>
+                      取消注释
+                    </Button>
+                  ) : (
+                    <>
+                      <Button
+                        variant="primary"
+                        disabled={hidden || noStock}
+                        onClick={handlePrimary}
+                      >
+                        捕捉
+                      </Button>
+                      <Button disabled={hidden || teamSize === 0} onClick={startBattleAction}>
+                        战斗
+                      </Button>
+                    </>
+                  )}
+                  <Button onClick={requestLeave}>{leaveText}</Button>
                 </>
               ) : (
                 <>
@@ -1265,6 +1371,23 @@ export function EncounterPage({ location }: EncounterPageProps) {
             </>
           )}
         </div>
+      </Modal>
+
+      {/* 弹窗水母（11 文档 2.2）：第一次打开遭遇时的假权限请求；「允许」水母跑了，「拒绝」或关掉都是正常抓 */}
+      <Modal
+        open={popupAsk}
+        onClose={() => answerPopupAction(false)}
+        title="tab-sea 想要"
+        footer={
+          <>
+            <Button onClick={() => answerPopupAction(true)}>允许</Button>
+            <Button variant="primary" onClick={() => answerPopupAction(false)}>
+              拒绝
+            </Button>
+          </>
+        }
+      >
+        <p>显示通知</p>
       </Modal>
 
       {overAsk !== null && shownRarity !== null && (

@@ -10,6 +10,7 @@ import { findSkill } from '../../core/stats';
 import { formatMonthDay, formatMonthDayTime, localParts } from '../../core/time';
 import { creatures } from '../../data/creatures';
 import { locations } from '../../data/locations';
+import { dexHintOf } from '../../data/special-config';
 import { sizeLabels } from '../../data/sizes';
 import { indentLabels, scheduleLabels } from '../../data/traits';
 import type { CreatureDef, Evolution } from '../../data/types';
@@ -80,6 +81,8 @@ export function DetailPage({ id, backTo = '/dex', manage = false }: DetailPagePr
   const hasShinyIndividual = owned.some((individual) => individual.shiny);
   const chain = evolutionChains().find((item) => item.includes(creature.id)) ?? [creature.id];
   const habitats = habitatText(creature);
+  /** 特殊捕捉的做法（11 文档 3.2）：没有文案的（普通精灵、Hello World 蛋）为 null，这一行不显示。 */
+  const dexHint = dexHintOf(creature.special);
   const merging = owned.find((individual) => individual.uid === mergingUid);
   const archiving = owned.find((individual) => individual.uid === archivingUid);
   const ownedShown = showAllOwned ? owned : owned.slice(0, OWNED_SHOWN);
@@ -135,6 +138,12 @@ export function DetailPage({ id, backTo = '/dex', manage = false }: DetailPagePr
                 <td colSpan={2}>
                   <FirstCatchText info={firstCatches[creature.id]} />
                 </td>
+              </tr>
+            )}
+            {dexHint !== null && (
+              <tr>
+                <th>捕捉</th>
+                <td colSpan={2}>{dexHint}</td>
               </tr>
             )}
             <tr>

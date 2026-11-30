@@ -123,10 +123,11 @@ describe('精灵配置一致性', () => {
     }
   });
 
-  it('第二批：有被动的写 mechanicNote，没有被动的不写（E2 第 1 节）', () => {
+  it('第二批：有被动或特殊机制的写 mechanicNote，都没有的不写（E2 第 1 节；特殊捕捉的精灵也写一句）', () => {
     for (const c of SECOND_BATCH) {
       const hasPassive = (c.passives?.length ?? 0) > 0;
-      expect(c.mechanicNote !== undefined, `${c.id} ${c.name}`).toBe(hasPassive);
+      const hasSpecial = c.special !== undefined;
+      expect(c.mechanicNote !== undefined, `${c.id} ${c.name}`).toBe(hasPassive || hasSpecial);
     }
   });
 
@@ -166,6 +167,22 @@ describe('精灵配置一致性', () => {
       '009': 'off-by-one',
       '010': 'null-pointer',
       '030': 'starter',
+      // 第二批特殊捕捉（11 文档第 2 节）
+      '035': 'cursor-blink',
+      '046': 'single-step',
+      '054': 'vim',
+      '058': 'tab-litter',
+      '060': 'popup',
+      '067': 'lost-sheep',
+      '070': 'white-screen',
+      '073': 'nan',
+      '077': 'zombie',
+      '081': 'horn',
+      '084': 'dirty-read',
+      '085': 'rollback',
+      '103': 'alarm',
+      '114': 'commented',
+      '117': 'magic-number',
     });
   });
 

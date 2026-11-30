@@ -10,6 +10,8 @@ export interface BattleNames {
   wild: string;
   /** 这次捕捉用的捕获块代码写法（E3 3.3）：「挣脱了」的那一行用。 */
   block?: string;
+  /** 这次没中要写的特殊说法（回滚鼹鼠、Vim 隐士，11 文档 2.2）：给了就替代普通的捕捉失败行。 */
+  missLine?: string;
 }
 
 type MoveEvent = Extract<BattleEvent, { type: 'move' }>;
@@ -35,6 +37,9 @@ export function formatBattleEvent(
     case 'capture':
       if (event.hit) {
         return `caught: ${names.wild}`;
+      }
+      if (names.missLine !== undefined) {
+        return names.missLine;
       }
       if (event.brokeFree === true) {
         return `${names.wild} 挣脱了 ${names.block ?? '捕获块'}！`;

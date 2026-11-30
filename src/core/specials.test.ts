@@ -1,13 +1,25 @@
 import { describe, expect, it } from 'vitest';
 import { captureConfig } from '../data/capture-config';
+import { specialConfig } from '../data/special-config';
+import { rollZone } from './capture';
 import { createRng } from './rng';
 import {
+  afterMiss,
+  barLook,
+  barPos,
+  bandVisible,
   captureParams,
   displayInfo,
   hitZone,
+  isCommented,
   isHidden,
+  isPopupPending,
+  leaveLabelOf,
+  missCost,
   onPageHidden,
   onPageVisible,
+  rollAimZone,
+  zoneHitOf,
 } from './specials';
 import { createEncounter, type Encounter } from './world';
 
@@ -231,5 +243,147 @@ describe('竞态双子只剩一只（B8）', () => {
     expect(captureParams(one, NOW).displayScale).toBe(0.8);
     // 判定区宽度不变
     expect(captureParams(one, NOW).zoneWidth).toBe(captureParams(both, NOW).zoneWidth);
+  });
+});
+
+describe('Vim 隐士（054）：判定区更窄', () => {
+  it('判定区乘 vim.zoneWidthScale，其余参数照常', () => {
+    const params = captureParams(encounter('054'), NOW);
+    expect(params.zoneWidth).toBeCloseTo(
+      captureConfig.warn.zoneWidth * specialConfig.vim.zoneWidthScale,
+    );
+    expect(params.oneWayMs).toBe(captureConfig.warn.oneWayMs);
+    expect(params.displayScale).toBe(1);
+  });
+
+  it('离开按钮的文字是 :q!，其余精灵是「离开」', () => {
+    expect(leaveLabelOf(encounter('054'))).toBe(':q!');
+    expect(leaveLabelOf(encounter('001'))).toBe('离开');
+  });
+});
+
+describe('打断点的花样（11 文档 2.1）', () => {
+  it('光标萤：亮 700ms、灭 500ms，从亮开始；边界 699 / 700 / 1199 / 1200 ms', () => {
+    const cursor = encounter('035');
+    expect(bandVisible(cursor, 0)).toBe(true);
+    expect(bandVisible(cursor, 699)).toBe(true);
+    expect(bandVisible(cursor, 700)).toBe(false);
+    expect(bandVisible(cursor, 1199)).toBe(false);
+    expect(bandVisible(cursor, 1200)).toBe(true);
+    expect(bandVisible(cursor, 2 * 1200 + 700)).toBe(false);
+  });
+
+  it('光标萤：灭着的时候打中位置也算没打中；亮着时按位置判', () => {
+    const cursor = encounter('035');
+    const zone = { start: 0.3, width: 0.2 };
+    const rng = createRng(1);
+    expect(zoneHitOf(cursor, 0.4, 100, zone, rng)).toBe(true);
+    expect(zoneHitOf(cursor, 0.4, 800, zone, rng)).toBe(false);
+    expect(zoneHitOf(cursor, 0.9, 100, zone, rng)).toBe(false);
+  });
+
+  it('其他精灵的报错段永远亮', () => {
+    expect(bandVisible(encounter('001'), 800)).toBe(true);
+  });
+
+  it('单步蜗：位置按整行取整（每格一行），滚一圈的总时间不变', () => {
+    const snail = encounter('046');
+    const oneWayMs = 2400; // 24 格，每格 100ms
+    expect(barPos(snail, 150, oneWayMs)).toBeCloseTo(1 / 24);
+    expect(barPos(snail, 1190, oneWayMs)).toBeCloseTo(11 / 24);
+    expect(barPos(snail, 2550, oneWayMs)).toBeCloseTo(1 / 24);
+  });
+
+  it('普通精灵的位置照常是连续的 scrollPos', () => {
+    expect(barPos(encounter('001'), 800, 1600)).toBe(0.5);
+  });
+
+  it('魔数黑猫：报错段的起点固定在 42%，不再随机', () => {
+    const zone = rollAimZone(encounter('117'), 0.18, createRng(1));
+    expect(zone).toEqual({ start: 0.42, width: 0.18 });
+    expect(rollAimZone(encounter('117'), 0.18, createRng(99))).toEqual(zone);
+  });
+
+  it('魔数黑猫：放不下时贴着底，start = min(0.42, 1 − width)', () => {
+    const zone = rollAimZone(encounter('117'), 0.7, createRng(1));
+    expect(zone.start).toBeCloseTo(0.3);
+    expect(zone.width).toBe(0.7);
+  });
+
+  it('其他精灵的判定区照常随机（同一个种子和 rollZone 一样）', () => {
+    expect(rollAimZone(encounter('001'), 0.3, createRng(5))).toEqual(rollZone(0.3, createRng(5)));
+  });
+
+  it('NaN 精：打中几率按种子稳定（0.3），和停的位置、判定区都无关', () => {
+    const nan = encounter('073');
+    const zone = { start: 0, width: 0.1 };
+    const draws = createRng(7);
+    const expected = Array.from({ length: 20 }, () => draws.chance(specialConfig.nan.hitChance));
+    const rng = createRng(7);
+    const actual = Array.from({ length: 20 }, (_, index) =>
+      zoneHitOf(nan, index % 2 === 0 ? 0.05 : 0.95, 0, zone, rng),
+    );
+    expect(actual).toEqual(expected);
+  });
+
+  it('长相：NaN 精是 nan，白屏幽灵是 white，其余是 normal', () => {
+    expect(barLook(encounter('073'))).toBe('nan');
+    expect(barLook(encounter('070'))).toBe('white');
+    expect(barLook(encounter('001'))).toBe('normal');
+  });
+});
+
+describe('回滚鼹鼠（085）与 Vim 隐士（054）：没中的代价', () => {
+  it('回滚鼹鼠：前 freeMisses（1）次没抓到不扣机会、捕获块退回，用掉一次免费次数', () => {
+    const rollback = encounter('085', { rolledBack: 0 });
+    expect(missCost(rollback)).toEqual({ attemptsCost: 0, refund: true, note: 'rollback' });
+    const after = afterMiss(rollback, missCost(rollback));
+    expect(after.rolledBack).toBe(1);
+    expect(missCost(after)).toEqual({ attemptsCost: 1, refund: false });
+  });
+
+  it('回滚鼹鼠：没有 rolledBack 字段的老遭遇当作还没用过', () => {
+    expect(missCost(encounter('085'))).toEqual({ attemptsCost: 0, refund: true, note: 'rollback' });
+  });
+
+  it('afterMiss 不修改入参；普通的没中原样返回', () => {
+    const rollback = encounter('085');
+    const next = afterMiss(rollback, missCost(rollback));
+    expect(rollback.rolledBack).toBeUndefined();
+    expect(next).not.toBe(rollback);
+    const normal = encounter('001');
+    expect(afterMiss(normal, missCost(normal))).toBe(normal);
+  });
+
+  it('Vim 隐士：剩 2 次以上没中照常扣；剩 1 次没中不扣，结果行写「它也退不出去」', () => {
+    expect(missCost(encounter('054', { attemptsLeft: 2 }))).toEqual({
+      attemptsCost: 1,
+      refund: false,
+    });
+    expect(missCost(encounter('054', { attemptsLeft: 1 }))).toEqual({
+      attemptsCost: 0,
+      refund: false,
+      note: 'vim-stuck',
+    });
+  });
+
+  it('其他精灵没中照常扣一次，不退捕获块', () => {
+    expect(missCost(encounter('001'))).toEqual({ attemptsCost: 1, refund: false });
+  });
+});
+
+describe('注释幽灵（114）与弹窗水母（060）', () => {
+  it('注释幽灵没点「取消注释」时是注释状态；取消后不是；老遭遇没有字段也算注释', () => {
+    expect(isCommented(encounter('114', { uncommented: false }))).toBe(true);
+    expect(isCommented(encounter('114'))).toBe(true);
+    expect(isCommented(encounter('114', { uncommented: true }))).toBe(false);
+    expect(isCommented(encounter('001'))).toBe(false);
+  });
+
+  it('弹窗水母没回答过就要弹；允许或拒绝之后不再弹', () => {
+    expect(isPopupPending(encounter('060'))).toBe(true);
+    expect(isPopupPending(encounter('060', { popupAnswered: false }))).toBe(true);
+    expect(isPopupPending(encounter('060', { popupAnswered: true }))).toBe(false);
+    expect(isPopupPending(encounter('001'))).toBe(false);
   });
 });

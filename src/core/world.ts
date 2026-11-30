@@ -38,6 +38,12 @@ export interface Encounter {
   origin?: string;
   /** 竞态双子（B8）：只有 special === 'race-twins' 的遭遇有。 */
   twins?: TwinState;
+  /** 回滚鼹鼠（085）：这个遭遇里已经用掉的免费没抓到次数。没有这个字段等于 0。 */
+  rolledBack?: number;
+  /** 注释幽灵（114）：是否已经点过「取消注释」。刚出现时为 false。 */
+  uncommented?: boolean;
+  /** 弹窗水母（060）：第一次打开遭遇时的权限请求是否已经回答过（允许或拒绝）。 */
+  popupAnswered?: boolean;
 }
 
 export interface LocationState {
@@ -112,6 +118,18 @@ export function createEncounter(
   // 竞态双子（B8）：一次遭遇是两只，先抓哪只由玩家定。
   if (creature.special === 'race-twins') {
     encounter.twins = { left: 2 };
+  }
+  // 注释幽灵（114）：刚出现时是被注释掉的，要点「取消注释」才恢复。
+  if (creature.special === 'commented') {
+    encounter.uncommented = false;
+  }
+  // 弹窗水母（060）：第一次打开遭遇时要先回答权限请求。
+  if (creature.special === 'popup') {
+    encounter.popupAnswered = false;
+  }
+  // 回滚鼹鼠（085）：免费次数从 0 开始。
+  if (creature.special === 'rollback') {
+    encounter.rolledBack = 0;
   }
   return encounter;
 }
@@ -357,6 +375,9 @@ function isEncounter(value: unknown): value is Encounter {
     (value.hiddenSince === undefined || typeof value.hiddenSince === 'number') &&
     (value.origin === undefined || typeof value.origin === 'string') &&
     (value.twins === undefined || isTwinState(value.twins)) &&
+    (value.rolledBack === undefined || typeof value.rolledBack === 'number') &&
+    (value.uncommented === undefined || typeof value.uncommented === 'boolean') &&
+    (value.popupAnswered === undefined || typeof value.popupAnswered === 'boolean') &&
     typeof traits.indent === 'string' &&
     typeof traits.schedule === 'string' &&
     typeof traits.editor === 'string'

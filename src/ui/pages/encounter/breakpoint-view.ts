@@ -2,6 +2,7 @@
  * 打断点条（U3）的排版：一圈代码有哪些行、报错段在哪。纯函数，不碰 DOM；参数来自 src/data/breakpoint-config.ts。
  */
 import type { Zone } from '../../../core/capture';
+import type { BarLook } from '../../../core/specials';
 import { breakpointConfig, errorLines, fillerLines } from '../../../data/breakpoint-config';
 import type { FamilyId } from '../../../data/types';
 
@@ -24,15 +25,15 @@ export function errorRowRange(zone: Zone): { first: number; end: number } {
 /**
  * 一圈代码：trackLines 行。判定区 [start, start + width] 换算成行（start × trackLines 向下取整到
  * (start + width) × trackLines 向上取整），落在里面的是报错段：第一行 error，其余 stack（调用栈循环取）；
- * 其余是 fillerLines 按顺序循环。
+ * 其余是 fillerLines 按顺序循环。NaN 精（look 为 nan，11 文档 2.1）的报错行文字换成 NaN，其余照常。
  */
-export function buildTrack(zone: Zone, family: FamilyId): CodeRow[] {
+export function buildTrack(zone: Zone, family: FamilyId, look: BarLook = 'normal'): CodeRow[] {
   const { first, end } = errorRowRange(zone);
   const lines = errorLines[family];
   return Array.from({ length: breakpointConfig.trackLines }, (_, index) => {
     const no = breakpointConfig.firstLineNo + index;
     if (index === first) {
-      return { no, text: lines.throwLine, kind: 'error' };
+      return { no, text: look === 'nan' ? 'NaN' : lines.throwLine, kind: 'error' };
     }
     if (index > first && index < end) {
       const stack = lines.stack[(index - first - 1) % lines.stack.length];
