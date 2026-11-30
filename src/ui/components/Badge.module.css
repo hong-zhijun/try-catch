@@ -48,10 +48,13 @@
   font-weight: 900;
   font-size: var(--fs-lg);
   display: flex;
+  flex-wrap: wrap;
   align-items: baseline;
-  gap: 8px;
+  column-gap: 8px;
 }
+/* 编号和版本号（带阶段后缀时较长）放不下就整块换到名字下面一行，不去挤名字 */
 .no {
+  white-space: nowrap;
   font-size: var(--fs-sm);
   font-weight: 400;
   color: var(--c-ink-2);
