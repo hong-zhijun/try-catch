@@ -3,7 +3,7 @@
  * 现在只有捕获块一类；以后加别的道具，在 BagSectionId 里加一类、在 bagSections 里拼一段就行，界面不用改。
  */
 import { blockCount } from '../../../core/supply';
-import type { SaveV9 } from '../../../core/save';
+import type { SaveV10 } from '../../../core/save';
 import { catchBlockIcon, catchBlocks } from '../../../data/catch-blocks';
 import { rarities } from '../../../data/rarities';
 import type { RarityId } from '../../../data/types';
@@ -40,7 +40,7 @@ function rarityOfTier(tier: number): RarityId | null {
 }
 
 /** 捕获块：只列手上有的（数量大于 0，拼写捕获块不限量一直有）。 */
-function catchBlockItems(save: SaveV9): BagItem[] {
+function catchBlockItems(save: SaveV10): BagItem[] {
   return catchBlocks
     .map((block) => ({ block, count: blockCount(save, block.id) }))
     .filter(({ count }) => count > 0)
@@ -58,6 +58,6 @@ function catchBlockItems(save: SaveV9): BagItem[] {
 }
 
 /** 背包里的全部分类；没有道具的分类也留着（界面上写「没有」）。 */
-export function bagSections(save: SaveV9): BagSection[] {
+export function bagSections(save: SaveV10): BagSection[] {
   return [{ id: 'catch-blocks', title: '捕获块', items: catchBlockItems(save) }];
 }

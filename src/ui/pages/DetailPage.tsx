@@ -431,5 +431,9 @@ function caughtText(individual: Individual): string {
   if (individual.location === 'starter') {
     return '入职礼物';
   }
+  // 派遣带回的不是捕获地点（11 文档 W42）
+  if (individual.location === 'dispatch') {
+    return '派遣带回';
+  }
   return `${formatMonthDayTime(individual.caughtAt)} · ${locations[individual.location].name}`;
 }

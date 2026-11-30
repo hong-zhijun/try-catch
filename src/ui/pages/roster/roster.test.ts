@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { createRng } from '../../../core/rng';
-import { newSave, type Individual, type SaveV9 } from '../../../core/save';
+import { newSave, type Individual, type SaveV10 } from '../../../core/save';
 import { skillFieldsOf } from '../../../core/stats';
 import {
   defaultRosterFilter,
@@ -81,7 +81,7 @@ describe('rosterGroups（R30、R31）', () => {
 });
 
 describe('宫格标记（09 R52、R53）', () => {
-  const save: SaveV9 = { ...newSave(NOW, createRng(1)), collection, team: ['a'], defense: [] };
+  const save: SaveV10 = { ...newSave(NOW, createRng(1)), collection, team: ['a'], defense: [] };
   const groupOf = (id: string) => {
     const group = rosterGroups(collection, defaultRosterFilter()).find((g) => g.creatureId === id);
     if (group === undefined) throw new Error(`没有 ${id}`);

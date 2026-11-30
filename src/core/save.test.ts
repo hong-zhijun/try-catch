@@ -19,7 +19,7 @@ import {
   SAVE_VERSION,
   type Individual,
   type SaveEvent,
-  type SaveV9,
+  type SaveV10,
 } from './save';
 import { defaultLoadout, expToNext, skillFieldsOf, skillsKnownAt } from './stats';
 
@@ -52,7 +52,7 @@ function individual(overrides: Partial<Individual> = {}): Individual {
 }
 
 /** 把 v3 存档还原成 v1 的样子：没有 team 和 bestStage，个体没有 learned / loadout，版本号是 1。 */
-function asV1(save: SaveV9): Record<string, unknown> {
+function asV1(save: SaveV10): Record<string, unknown> {
   const raw: Record<string, unknown> = JSON.parse(JSON.stringify(save));
   raw.version = 1;
   delete raw.team;
@@ -68,7 +68,7 @@ function asV1(save: SaveV9): Record<string, unknown> {
 }
 
 /** 把 v3 存档还原成 v2 的样子：版本号是 2，图鉴没有 bestStage（个体本来就带 stage）。 */
-function asV2(save: SaveV9): Record<string, unknown> {
+function asV2(save: SaveV10): Record<string, unknown> {
   const raw = rawOf(save);
   raw.version = 2;
   delete (raw.dex as Record<string, unknown>).bestStage;
@@ -76,7 +76,7 @@ function asV2(save: SaveV9): Record<string, unknown> {
 }
 
 /** 当前版本存档的可变副本，用来改坏某个字段后再 parseSave。 */
-function rawOf(save: SaveV9): Record<string, unknown> {
+function rawOf(save: SaveV10): Record<string, unknown> {
   return JSON.parse(JSON.stringify(save)) as Record<string, unknown>;
 }
 
@@ -257,7 +257,7 @@ describe('migrate', () => {
 
   it('v1 存档升到当前版本：每只补 learned / loadout，队伍是等级最高的 3 只（D26），图鉴补 bestStage', () => {
     const base = newSave(NOW, rng());
-    const save: SaveV9 = {
+    const save: SaveV10 = {
       ...base,
       collection: [
         base.collection[0],
@@ -544,15 +544,15 @@ function event(at: number): SaveEvent {
 
 describe('v3 → v4 迁移（B8）', () => {
   /** v3 存档：和 v4 的结构一样，只是 version 是 3、个体没有补编辑器技能。 */
-  function asV3(save: SaveV9): Record<string, unknown> {
+  function asV3(save: SaveV10): Record<string, unknown> {
     const raw = rawOf(save);
     raw.version = 3;
     return raw;
   }
 
-  it('SAVE_VERSION 是 9（礼包起）', () => {
-    expect(SAVE_VERSION).toBe(9);
-    expect(newSave(NOW, rng()).version).toBe(9);
+  it('SAVE_VERSION 是 10（派遣起）', () => {
+    expect(SAVE_VERSION).toBe(10);
+    expect(newSave(NOW, rng()).version).toBe(10);
   });
 
   it('等级 ≥ 20 且还没学会编辑器技能的个体，补进 learned 末尾；loadout 不动', () => {
@@ -647,7 +647,7 @@ describe('编辑器技能：新抓到的个体（B8）', () => {
 });
 
 /** 把当前版本存档还原成 v4 的样子：版本号是 4，没有防守队（C3）。 */
-function asV4(save: SaveV9): Record<string, unknown> {
+function asV4(save: SaveV10): Record<string, unknown> {
   const raw = rawOf(save);
   raw.version = 4;
   delete raw.defense;
@@ -695,7 +695,7 @@ describe('v4 → v5 迁移（C3，S17）', () => {
 });
 
 /** 把当前存档改回 v5 的样子：没有 appliedDeliveries，个体没有 reviewed、received。 */
-function asV5(save: SaveV9): Record<string, unknown> {
+function asV5(save: SaveV10): Record<string, unknown> {
   const raw = rawOf(save);
   raw.version = 5;
   delete raw.appliedDeliveries;
@@ -760,7 +760,7 @@ describe('v5 → v6 迁移（C4，S16、S27）', () => {
 });
 
 /** 7 版的存档：没有 gym 字段，版本号 7。 */
-function asV7(save: SaveV9): Record<string, unknown> {
+function asV7(save: SaveV10): Record<string, unknown> {
   const raw = rawOf(save);
   raw.version = 7;
   delete raw.gym;
@@ -850,7 +850,7 @@ describe('v7 → v8 迁移（G2，10 文档 G23）', () => {
   });
 });
 
-function withGymOf(save: SaveV9, cleared: Record<string, number>): Record<string, unknown> {
+function withGymOf(save: SaveV10, cleared: Record<string, number>): Record<string, unknown> {
   const gym = { ...emptyGym(), cleared };
   return { ...rawOf(save), gym };
 }
@@ -877,5 +877,120 @@ describe('v8 → v9 迁移（礼包）', () => {
     expect(parseSave({ ...rawOf(save), gifts: ['a', 'a', 'b'] }, NOW)?.gifts).toEqual(['a', 'b']);
     expect(parseSave({ ...rawOf(save), gifts: 'a' }, NOW)).toBeNull();
     expect(parseSave({ ...rawOf(save), gifts: [1] }, NOW)).toBeNull();
+  });
+});
+
+/** 把 v10 存档还原成 v9 的样子：没有 dispatch，版本号是 9。 */
+function asV9(save: SaveV10): Record<string, unknown> {
+  const raw = rawOf(save);
+  raw.version = 9;
+  delete raw.dispatch;
+  return raw;
+}
+
+/** 一张合法的工单和一个合法的进行中工单（只用来测结构检查）。 */
+const TICKET = {
+  id: 'cccccccccccc',
+  templateId: 'hotfix',
+  difficulty: 'easy',
+  slots: 1,
+  level: 5,
+  reqs: [
+    { kind: 'family', family: 'bug', count: 1 },
+    { kind: 'level', level: 5 },
+  ],
+};
+const JOB = {
+  ticket: TICKET,
+  uids: ['aaaaaaaaaaaa'],
+  startedAt: NOW,
+  endsAt: NOW + 2 * 3_600_000,
+  chance: 0.95,
+};
+
+describe('v9 → v10 迁移（派遣，11 文档 W40–W42）', () => {
+  it('v9 存档升到 v10：dispatch 补成全空，其他字段不动', () => {
+    const base = newSave(NOW, rng());
+    const migrated = migrate(asV9(base), NOW, rng());
+    expect(migrated.version).toBe(SAVE_VERSION);
+    expect(migrated.dispatch).toEqual({ dayKey: null, board: [], jobs: [], found: [] });
+    expect(migrated.collection).toEqual(base.collection);
+    expect(migrated.gym).toEqual(base.gym);
+    expect(migrated.gifts).toEqual(base.gifts);
+  });
+
+  it('v1 一路迁到 v10：派遣为空，队伍和收藏照旧', () => {
+    const base = addCaught(newSave(NOW, rng()), individual());
+    const migrated = migrate(asV1(base), NOW, rng());
+    expect(migrated.version).toBe(SAVE_VERSION);
+    expect(migrated.dispatch).toEqual({ dayKey: null, board: [], jobs: [], found: [] });
+    expect(migrated.team).toEqual(base.team);
+  });
+
+  it('新存档的派遣是全空的', () => {
+    expect(newSave(NOW, rng()).dispatch).toEqual({ dayKey: null, board: [], jobs: [], found: [] });
+  });
+
+  it('parseSave 校验 dispatch：结构不对都是坏档', () => {
+    const save = newSave(NOW, rng());
+    const withDispatch = (dispatch: unknown) => parseSave({ ...rawOf(save), dispatch }, NOW);
+    const ok = { dayKey: 1, board: [TICKET], jobs: [JOB], found: ['friday-legacy'] };
+    expect(withDispatch(ok)).not.toBeNull();
+    expect(withDispatch(undefined)).toBeNull();
+    expect(withDispatch({ ...ok, dayKey: 1.5 })).toBeNull();
+    expect(withDispatch({ ...ok, board: {} })).toBeNull();
+    expect(withDispatch({ ...ok, found: [1] })).toBeNull();
+    expect(withDispatch({ ...ok, board: [{ ...TICKET, difficulty: 'impossible' }] })).toBeNull();
+    expect(withDispatch({ ...ok, board: [{ ...TICKET, slots: 4 }] })).toBeNull();
+    expect(withDispatch({ ...ok, jobs: [JOB, JOB, JOB] })).toBeNull();
+    expect(withDispatch({ ...ok, jobs: [{ ...JOB, chance: 1.5 }] })).toBeNull();
+    expect(withDispatch({ ...ok, jobs: [{ ...JOB, endsAt: Number.NaN }] })).toBeNull();
+    expect(withDispatch({ ...ok, jobs: [{ ...JOB, uids: [1] }] })).toBeNull();
+  });
+
+  it('parseSave 对 found 去重', () => {
+    const save = newSave(NOW, rng());
+    const parsed = parseSave(
+      { ...rawOf(save), dispatch: { dayKey: null, board: [], jobs: [], found: ['a', 'a', 'b'] } },
+      NOW,
+    );
+    expect(parsed?.dispatch.found).toEqual(['a', 'b']);
+  });
+
+  it('个体的 work 五个计数都是不小于 0 的整数，否则是坏档；没有 work 也行', () => {
+    const rawWith = (work: unknown) => {
+      const raw = rawOf(addToCollection(newSave(NOW, rng()), individual({ uid: 'bbbbbbbbbbbb' })));
+      const items = raw.collection as Record<string, unknown>[];
+      items[items.length - 1].work = work;
+      return raw;
+    };
+    const full = { shifts: 1, overnight: 0, incidents: 0, failed: 0, combos: 0 };
+    expect(parseSave(rawWith(full), NOW)).not.toBeNull();
+    expect(parseSave(rawWith({ ...full, shifts: -1 }), NOW)).toBeNull();
+    expect(parseSave(rawWith({ ...full, failed: 0.5 }), NOW)).toBeNull();
+    expect(parseSave(rawWith({ shifts: 1 }), NOW)).toBeNull();
+    expect(parseSave(rawWith(null), NOW)).toBeNull();
+  });
+
+  it('派遣带回来的个体（location 为 dispatch）能通过校验', () => {
+    const save = addToCollection(
+      newSave(NOW, rng()),
+      individual({ uid: 'bbbbbbbbbbbb', location: 'dispatch' }),
+    );
+    const parsed = parseSave(rawOf(save), NOW);
+    expect(parsed?.collection.find((item) => item.uid === 'bbbbbbbbbbbb')?.location).toBe(
+      'dispatch',
+    );
+  });
+
+  it('地点 dispatch 只能出现在进化事件里（同 starter）；捕获事件写 dispatch 是坏档', () => {
+    const withEvent = (event: SaveEvent) =>
+      parseSave(rawOf(appendEvent(newSave(NOW, rng()), event)), NOW);
+    expect(
+      withEvent({ at: NOW, type: 'evolved', creatureId: STARTER_ID, location: 'dispatch' }),
+    ).not.toBeNull();
+    expect(
+      withEvent({ at: NOW, type: 'caught', creatureId: STARTER_ID, location: 'dispatch' }),
+    ).toBeNull();
   });
 });

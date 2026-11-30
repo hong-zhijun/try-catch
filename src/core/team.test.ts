@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
+import type { Job } from './dispatch';
 import { createRng } from './rng';
-import { newSave, type Individual, type SaveV9 } from './save';
+import { newSave, type Individual, type SaveV10 } from './save';
 import { defaultLoadout, skillsKnownAt } from './stats';
 import {
   defaultTeam,
@@ -33,7 +34,7 @@ function individual(uid: string, creatureId: string, level: number, caughtAt = N
 }
 
 /** 收藏换成给定的个体，队伍是前三只。 */
-function saveOf(...collection: Individual[]): SaveV9 {
+function saveOf(...collection: Individual[]): SaveV10 {
   return {
     ...newSave(0, createRng(1)),
     collection,
@@ -158,3 +159,44 @@ describe('membersOf（C3，原来的 teamMembers）', () => {
     expect(membersOf(save, [])).toEqual([]);
   });
 });
+
+describe('打工中的不能进队伍、防守队（11 文档 W15）', () => {
+  /** 收藏里两只：a 正在打工，b 没有。 */
+  function withWorker() {
+    const base = newSave(NOW, createRng(3));
+    const a = individual('aaaaaaaaaaaa', '001', 5);
+    const b = individual('bbbbbbbbbbbb', '002', 5);
+    const save: SaveV10 = {
+      ...base,
+      collection: [a, b],
+      team: [],
+      defense: [],
+      dispatch: { ...base.dispatch, jobs: [workingJob([a.uid])] },
+    };
+    return { a, b, save };
+  }
+
+  it('withTeam：名单里有打工中的返回 null；没派出去的照常能上', () => {
+    const { a, b, save } = withWorker();
+    expect(withTeam(save, [a.uid])).toBeNull();
+    expect(withTeam(save, [b.uid, a.uid])).toBeNull();
+    expect(withTeam(save, [b.uid])?.team).toEqual([b.uid]);
+  });
+
+  it('withDefense：同样返回 null', () => {
+    const { a, b, save } = withWorker();
+    expect(withDefense(save, [a.uid])).toBeNull();
+    expect(withDefense(save, [b.uid])?.defense).toEqual([b.uid]);
+  });
+});
+
+/** 占位用的进行中工单：派出去的是 uids（只为让这些个体显示为打工中）。 */
+function workingJob(uids: string[]): Job {
+  return {
+    ticket: { id: 'job-1', templateId: 'hotfix', difficulty: 'easy', slots: 1, level: 5, reqs: [] },
+    uids,
+    startedAt: NOW,
+    endsAt: NOW + 1,
+    chance: 0.9,
+  };
+}

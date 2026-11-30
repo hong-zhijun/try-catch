@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { findGym, type GymTier } from '../data/gyms';
 import { createRng } from './rng';
-import { newSave, type SaveV9 } from './save';
+import { newSave, type SaveV10 } from './save';
 import {
   canChallenge,
   challengeLogText,
@@ -22,17 +22,17 @@ function on(month: number, day: number, hour: number, minute = 0): number {
 }
 const NOW = on(11, 30, 9);
 
-function fresh(): SaveV9 {
+function fresh(): SaveV10 {
   return newSave(NOW, createRng(7));
 }
 
 /** 手动设置道馆的通过记录，其他不动。 */
-function withCleared(save: SaveV9, cleared: Partial<SaveV9['gym']['cleared']>): SaveV9 {
+function withCleared(save: SaveV10, cleared: Partial<SaveV10['gym']['cleared']>): SaveV10 {
   return { ...save, gym: { ...save.gym, cleared: { ...save.gym.cleared, ...cleared } } };
 }
 
 /** 依次在给定的时间各挑战一次（每次都假设能挑战）。 */
-function challengeAt(save: SaveV9, times: number[], gymId = 'qa' as const, tier: GymTier = 1) {
+function challengeAt(save: SaveV10, times: number[], gymId = 'qa' as const, tier: GymTier = 1) {
   return times.reduce((current, time) => startGymChallenge(current, gymId, tier, time), save);
 }
 

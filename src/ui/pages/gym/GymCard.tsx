@@ -1,5 +1,5 @@
 import { tierState } from '../../../core/gym';
-import type { SaveV9 } from '../../../core/save';
+import type { SaveV10 } from '../../../core/save';
 import { tierName, type GymDef, type GymTier } from '../../../data/gyms';
 import { Button } from '../../components/Button';
 import { Clip } from '../../components/Clip';
@@ -14,7 +14,7 @@ const TIERS: readonly GymTier[] = [1, 2, 3];
 
 export interface GymCardProps {
   gym: GymDef;
-  save: SaveV9;
+  save: SaveV10;
   /** 点了一轮的按钮：打开挑战确认。 */
   onPick: (tier: GymTier) => void;
 }

@@ -5,7 +5,8 @@
 import { catchBlocks, findCatchBlock, type CatchBlockId } from '../data/catch-blocks';
 import { stageConfig } from '../data/stage-config';
 import { supplyConfig, type BlockBundle } from '../data/supply-config';
-import { LOG_LIMIT, addBundle, type Individual, type LogEntry, type SaveV9 } from './save';
+import { workingUids } from './dispatch';
+import { LOG_LIMIT, addBundle, type Individual, type LogEntry, type SaveV10 } from './save';
 import { findCreature } from './spawn';
 
 const DAY_MS = 86_400_000;
@@ -21,7 +22,7 @@ export function gameDay(ms: number): number {
 }
 
 /** 现在能领几天份（R4、R17、R18）：今天领过（或时钟拨回到上次之前）为 0。 */
-export function claimableDays(save: SaveV9, now: number): number {
+export function claimableDays(save: SaveV10, now: number): number {
   const last = save.supplies.lastClaimDay;
   if (last === null) {
     return 1;
@@ -31,7 +32,7 @@ export function claimableDays(save: SaveV9, now: number): number {
 }
 
 /** 这次领用会不会断掉连续（R17）：上次领用到今天隔了超过补领天数。从没领过不算断。 */
-function streakBroken(save: SaveV9, now: number): boolean {
+function streakBroken(save: SaveV10, now: number): boolean {
   const last = save.supplies.lastClaimDay;
   return last !== null && gameDay(now) - last > supplyConfig.maxBackfillDays;
 }
@@ -42,7 +43,7 @@ export function isBonusDay(n: number): boolean {
 }
 
 /** 现在领的话，领完是连续第几天（界面显示用；不能领时就是当前的连续天数）。 */
-export function streakAfterClaim(save: SaveV9, now: number): number {
+export function streakAfterClaim(save: SaveV10, now: number): number {
   const days = claimableDays(save, now);
   if (days === 0) {
     return save.supplies.streak;
@@ -73,9 +74,9 @@ export interface ClaimReport {
  * 写一条日志（R26）。
  */
 export function claimSupplies(
-  save: SaveV9,
+  save: SaveV10,
   now: number,
-): { save: SaveV9; report: ClaimReport } | null {
+): { save: SaveV10; report: ClaimReport } | null {
   const days = claimableDays(save, now);
   if (days === 0) {
     return null;
@@ -114,12 +115,12 @@ export function claimSupplies(
 }
 
 /** 一个捕获块现在有几个；不限量的为 Infinity。 */
-export function blockCount(save: SaveV9, id: CatchBlockId): number {
+export function blockCount(save: SaveV10, id: CatchBlockId): number {
   return findCatchBlock(id).unlimited ? Infinity : save.supplies.blocks[id];
 }
 
 /** 用掉一个捕获块（R3：只在接住时调用）。不限量的、或者已经是 0 的原样返回。 */
-export function spendBlock(save: SaveV9, id: CatchBlockId): SaveV9 {
+export function spendBlock(save: SaveV10, id: CatchBlockId): SaveV10 {
   if (findCatchBlock(id).unlimited || save.supplies.blocks[id] <= 0) {
     return save;
   }
@@ -142,7 +143,7 @@ export function priceOf(id: CatchBlockId): number | null {
 }
 
 /** 用复用点兑换 count 个捕获块（R14）。不卖的、点数不够、count 不是正整数时抛错。 */
-export function exchange(save: SaveV9, id: CatchBlockId, count: number, now: number): SaveV9 {
+export function exchange(save: SaveV10, id: CatchBlockId, count: number, now: number): SaveV10 {
   const price = priceOf(id);
   if (price === null) {
     throw new Error(`${findCatchBlock(id).name}不能兑换`);
@@ -190,11 +191,11 @@ export function preciousReasons(ind: Individual): string[] {
 }
 
 /**
- * 这一批能不能归档（R7 ①②）：都在收藏里、不重复；不在出战队伍、防守队、交换中（locked）；
+ * 这一批能不能归档（R7 ①②）：都在收藏里、不重复；不在出战队伍、防守队、交换中（locked）、打工中（11 文档 W15）；
  * 归档完每种至少还留一只。能归档返回 null，否则返回原因。
  */
 export function archiveBlockedReason(
-  save: SaveV9,
+  save: SaveV10,
   uids: readonly string[],
   locked: readonly string[] = [],
 ): string | null {
@@ -204,6 +205,7 @@ export function archiveBlockedReason(
   if (new Set(uids).size !== uids.length) {
     return '重复选了同一只';
   }
+  const working = workingUids(save);
   for (const uid of uids) {
     const ind = save.collection.find((item) => item.uid === uid);
     if (ind === undefined) {
@@ -217,6 +219,9 @@ export function archiveBlockedReason(
     }
     if (locked.includes(uid)) {
       return '交换中';
+    }
+    if (working.includes(uid)) {
+      return '打工中';
     }
   }
   const leaving = new Set(uids);
@@ -240,11 +245,11 @@ export function archiveBlockedReason(
  * 不合法（archiveBlockedReason 不为 null）时抛错。
  */
 export function archive(
-  save: SaveV9,
+  save: SaveV10,
   uids: readonly string[],
   now: number,
   locked: readonly string[] = [],
-): { save: SaveV9; points: number } {
+): { save: SaveV10; points: number } {
   const reason = archiveBlockedReason(save, uids, locked);
   if (reason !== null) {
     throw new Error(reason);
@@ -304,6 +309,6 @@ function sumBundles(parts: [BlockBundle, number][]): BlockBundle {
   return out;
 }
 
-function withLog(save: SaveV9, entry: LogEntry): SaveV9 {
+function withLog(save: SaveV10, entry: LogEntry): SaveV10 {
   return { ...save, log: [entry, ...save.log].slice(0, LOG_LIMIT) };
 }

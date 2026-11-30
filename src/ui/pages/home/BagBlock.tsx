@@ -1,11 +1,11 @@
-import type { SaveV9 } from '../../../core/save';
+import type { SaveV10 } from '../../../core/save';
 import { bagSections } from '../bag/bag-view';
 import { countText } from '../encounter/catch-block-view';
 import { DeskBlock } from './DeskBlock';
 import styles from './BagBlock.module.css';
 
 export interface BagBlockProps {
-  save: SaveV9;
+  save: SaveV10;
   className?: string;
 }
 

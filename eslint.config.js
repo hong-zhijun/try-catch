@@ -7,7 +7,8 @@ import { defineConfig, globalIgnores } from 'eslint/config';
 import tseslint from 'typescript-eslint';
 
 export default defineConfig([
-  globalIgnores(['dist', 'dist-server', 'public']),
+  // .claude 里是本地的 git worktree（整份代码的副本），不归本项目检查
+  globalIgnores(['dist', 'dist-server', 'public', '.claude']),
   {
     files: ['**/*.{ts,tsx}'],
     extends: [js.configs.recommended, tseslint.configs.recommended],

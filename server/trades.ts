@@ -7,7 +7,8 @@ import { randomUUID } from 'node:crypto';
 import type Database from 'better-sqlite3';
 import type { Clock } from '../src/core/clock';
 import type { Delivery, TradeDelivery } from '../src/core/delivery';
-import type { Individual, SaveV9 } from '../src/core/save';
+import { workingUids } from '../src/core/dispatch';
+import type { Individual, SaveV10 } from '../src/core/save';
 import {
   isDelivery,
   isTradeStatus,
@@ -133,6 +134,13 @@ export function registerTradeRoutes(router: Router, deps: TradeDeps): void {
       if (theirs === null || !theirs.save.collection.some((ind) => ind.uid === body.wantUid)) {
         throw new HttpError(400, 'not_found_target', '对方已经没有这只了');
       }
+      // 打工中的不能换（W15）：浏览器那边已经不让选，这里再拦一道，免得用旧页面或旧存档发出来
+      if (workingUids(mine.save).includes(body.giveUid)) {
+        throw new HttpError(409, 'working', '这只正在打工，收工后再换');
+      }
+      if (workingUids(theirs.save).includes(body.wantUid)) {
+        throw new HttpError(409, 'working', '对方这只正在打工，等它收工再换');
+      }
       if (lockedUids(db, me.id).includes(body.giveUid)) {
         throw new HttpError(409, 'locked', '这只已经在另一个交换请求里了');
       }
@@ -194,6 +202,17 @@ export function registerTradeRoutes(router: Router, deps: TradeDeps): void {
         return {
           status: 409,
           body: { error: { code: 'trade_failed', message: '有一方的精灵已经不在了，交换取消' } },
+        };
+      }
+
+      // 有一方的精灵正在打工（W15）：不能换，但请求保留，收工后还能同意
+      if (
+        (from !== null && workingUids(from.save).includes(row.giveUid)) ||
+        (to !== null && workingUids(to.save).includes(row.wantUid))
+      ) {
+        return {
+          status: 409,
+          body: { error: { code: 'working', message: '有一方的精灵正在打工，收工后再同意' } },
         };
       }
 
@@ -348,11 +367,11 @@ function deliveryOf(payload: string): Delivery {
 }
 
 /** 读某人现在的云端存档（没有或解析不了为 null）。 */
-type SaveReader = (userId: number) => SaveV9 | null;
+type SaveReader = (userId: number) => SaveV10 | null;
 
 /** 返回一个读存档的函数：同一个请求里同一个人的存档只读一次。 */
 function saveReader(db: Database.Database, now: number): SaveReader {
-  const cache = new Map<number, SaveV9 | null>();
+  const cache = new Map<number, SaveV10 | null>();
   return (userId) => {
     const hit = cache.get(userId);
     if (hit !== undefined) {
@@ -379,7 +398,7 @@ function viewOf(row: TradeRow, readSave: SaveReader): TradeView {
   };
 }
 
-function publicOf(save: SaveV9 | null, uid: string): PublicIndividual | null {
+function publicOf(save: SaveV10 | null, uid: string): PublicIndividual | null {
   const item = save?.collection.find((ind) => ind.uid === uid);
   return item === undefined ? null : publicIndividualOf(item);
 }

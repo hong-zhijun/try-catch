@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { createRng } from '../core/rng';
-import { newSave, type SaveV9 } from '../core/save';
+import { newSave, type SaveV10 } from '../core/save';
 import type { SaveGetResponse } from '../shared/api';
 import { isSignificantChange, planInitial, planPoll, summarize, type SyncMeta } from './sync-logic';
 
@@ -9,12 +9,12 @@ const USER = 7;
 const OTHER = 8;
 
 /** 一份只有开局精灵的存档（收藏 1 只）。 */
-function fresh(): SaveV9 {
+function fresh(): SaveV10 {
   return newSave(NOW, createRng(1));
 }
 
 /** 收藏 n 只的存档：复制开局那只。 */
-function withCollection(count: number): SaveV9 {
+function withCollection(count: number): SaveV10 {
   const base = fresh();
   const item = base.collection[0];
   const collection = Array.from({ length: count }, (_, i) => ({ ...item, uid: `u${i}` }));
@@ -109,6 +109,11 @@ describe('isSignificantChange（S14）', () => {
     const base = fresh();
     expect(isSignificantChange(base, { ...base, supplies: { ...base.supplies } })).toBe(true);
     expect(isSignificantChange(base, { ...base, gym: { ...base.gym } })).toBe(true);
+  });
+
+  it('派遣的变化也是要尽快传的（11 文档 W43）', () => {
+    const base = fresh();
+    expect(isSignificantChange(base, { ...base, dispatch: { ...base.dispatch } })).toBe(true);
   });
 
   it('只有世界、日志、更新时间变了 → 不是', () => {

@@ -1,7 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import { supplyConfig } from '../data/supply-config';
+import type { Job } from './dispatch';
 import { createRng } from './rng';
-import { migrate, newSave, parseSave, SAVE_VERSION, type Individual, type SaveV9 } from './save';
+import { migrate, newSave, parseSave, SAVE_VERSION, type Individual, type SaveV10 } from './save';
 import { skillFieldsOf } from './stats';
 import {
   archive,
@@ -42,11 +43,11 @@ function ind(overrides: Partial<Individual> & Pick<Individual, 'uid'>): Individu
   };
 }
 
-function fresh(): SaveV9 {
+function fresh(): SaveV10 {
   return newSave(NOW, createRng(7));
 }
 
-function withSupplies(save: SaveV9, patch: Partial<SaveV9['supplies']>): SaveV9 {
+function withSupplies(save: SaveV10, patch: Partial<SaveV10['supplies']>): SaveV10 {
   return { ...save, supplies: { ...save.supplies, ...patch } };
 }
 
@@ -163,7 +164,7 @@ describe('兑换（R14）', () => {
 });
 
 describe('归档（R6、R7、R13、R25）', () => {
-  const base = (): SaveV9 => {
+  const base = (): SaveV10 => {
     const save = fresh();
     return {
       ...save,
@@ -215,3 +216,28 @@ describe('bundleText', () => {
     expect(bundleText({ exception: 2, runtime: 5, typo: 0 })).toBe('Runtime ×5、Exception ×2');
   });
 });
+
+describe('打工中的不能归档（11 文档 W15）', () => {
+  it('归档时返回「打工中」，抛错，存档不变', () => {
+    const base = fresh();
+    const save: SaveV10 = {
+      ...base,
+      collection: [ind({ uid: 'a1', creatureId: '001' }), ind({ uid: 'a2', creatureId: '001' })],
+      dispatch: { ...base.dispatch, jobs: [workingJob(['a1'])] },
+    };
+    expect(archiveBlockedReason(save, ['a1'])).toBe('打工中');
+    expect(archiveBlockedReason(save, ['a2'])).toBeNull();
+    expect(() => archive(save, ['a1'], NOW)).toThrow('打工中');
+  });
+});
+
+/** 占位用的进行中工单：派出去的是 uids（只为让这些个体显示为打工中）。 */
+function workingJob(uids: string[]): Job {
+  return {
+    ticket: { id: 'job-1', templateId: 'hotfix', difficulty: 'easy', slots: 1, level: 5, reqs: [] },
+    uids,
+    startedAt: NOW,
+    endsAt: NOW + 1,
+    chance: 0.9,
+  };
+}

@@ -4,7 +4,7 @@
  */
 import { catchBlocks } from '../data/catch-blocks';
 import { gifts as giftConfig, type GiftDef } from '../data/gift-config';
-import { LOG_LIMIT, addBundle, type SaveV9 } from './save';
+import { LOG_LIMIT, addBundle, type SaveV10 } from './save';
 
 /**
  * 礼包里有什么，例如「运行时捕获块 ×10、万能捕获块 ×1、复用点 +120」（日志和提示共用）。
@@ -21,7 +21,7 @@ export function giftText(gift: GiftDef): string {
 }
 
 /** 这份存档还没收的礼包，按配置里的顺序。 */
-export function pendingGifts(save: SaveV9, list: readonly GiftDef[] = giftConfig): GiftDef[] {
+export function pendingGifts(save: SaveV10, list: readonly GiftDef[] = giftConfig): GiftDef[] {
   const got = new Set(save.gifts);
   return list.filter((gift) => !got.has(gift.id));
 }
@@ -31,10 +31,10 @@ export function pendingGifts(save: SaveV9, list: readonly GiftDef[] = giftConfig
  * 没有要发的时原样返回（同一个对象），received 为空。
  */
 export function receiveGifts(
-  save: SaveV9,
+  save: SaveV10,
   now: number,
   list: readonly GiftDef[] = giftConfig,
-): { save: SaveV9; received: GiftDef[] } {
+): { save: SaveV10; received: GiftDef[] } {
   const received = pendingGifts(save, list);
   if (received.length === 0) {
     return { save, received };

@@ -28,7 +28,7 @@ export function PickDialog({ title, list, onPick, onClose }: PickDialogProps) {
   const locked = useSession((s) => s.locked);
   const [filter, setFilter] = useState<RosterFilter>(defaultRosterFilter);
   const [expanded, setExpanded] = useState<Set<string>>(() => new Set<string>());
-  const candidates = pickCandidates(save.collection, list);
+  const candidates = pickCandidates(save, list);
   const groups = rosterGroups(candidates, filter);
   const filtered = filter.query.trim() !== '' || filter.family !== 'all' || filter.rarity !== 'all';
 

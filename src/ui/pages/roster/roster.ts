@@ -2,7 +2,7 @@
  * 花名册（09 文档第 4、8 节）的筛选、排序、叠放和宫格上的标记。纯函数，不碰 DOM。
  */
 import { canMergeNow } from '../../../core/stage';
-import type { Individual, SaveV9 } from '../../../core/save';
+import type { Individual, SaveV10 } from '../../../core/save';
 import { findCreature } from '../../../core/spawn';
 import { rarities } from '../../../data/rarities';
 import type { FamilyId, RarityId } from '../../../data/types';
@@ -122,7 +122,7 @@ export function rosterTags(
  */
 export function groupMarks(
   group: RosterGroup,
-  save: SaveV9,
+  save: SaveV10,
   locked: readonly string[],
 ): { tags: string[]; shiny: boolean; mergeable: boolean } {
   const has = new Set(
@@ -136,7 +136,7 @@ export function groupMarks(
 }
 
 /** 收藏里有几种精灵现在能合并（09 R53，工作台区块）。 */
-export function mergeableSpecies(save: SaveV9, locked: readonly string[]): number {
+export function mergeableSpecies(save: SaveV10, locked: readonly string[]): number {
   const ids = new Set(
     save.collection.filter((item) => canMergeNow(save, item.uid, locked)).map((i) => i.creatureId),
   );

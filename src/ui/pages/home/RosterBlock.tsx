@@ -1,10 +1,10 @@
-import type { SaveV9 } from '../../../core/save';
+import type { SaveV10 } from '../../../core/save';
 import { mergeableSpecies, speciesCount } from '../roster/roster';
 import { DeskBlock } from './DeskBlock';
 import styles from './RosterBlock.module.css';
 
 export interface RosterBlockProps {
-  save: SaveV9;
+  save: SaveV10;
   /** 交换中的个体（S23）：不能当合并目标和材料。 */
   locked: readonly string[];
   className?: string;
