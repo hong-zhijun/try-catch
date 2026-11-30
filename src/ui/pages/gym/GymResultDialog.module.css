@@ -1,0 +1,92 @@
+/*
+ * 道馆结算弹窗（G20）：普通弹出层，排法照挑战确认弹窗（ChallengeDialog.module.css）：
+ * 馆主和台词（对话气泡）、居中的结果章、奖励、新徽章。
+ * 颜色、字号、间距只用样式变量。
+ */
+.top {
+  display: flex;
+  align-items: center;
+  gap: var(--sp-4);
+  margin-top: var(--sp-2);
+}
+.bubble {
+  position: relative;
+  min-width: 0;
+  margin: 0;
+  padding: var(--sp-3) var(--sp-4);
+  background: var(--c-toast);
+  border: 1.5px solid var(--c-ink);
+  border-radius: var(--radius);
+  font-family: var(--font-hand);
+  font-size: var(--fs-md);
+  line-height: 1.6;
+  overflow-wrap: anywhere;
+}
+/* 对话气泡的尾巴，指向左边的馆主 */
+.bubble::before {
+  content: '';
+  position: absolute;
+  top: 50%;
+  left: -7px;
+  width: 12px;
+  height: 12px;
+  margin-top: -6px;
+  background: var(--c-toast);
+  border-left: 1.5px solid var(--c-ink);
+  border-bottom: 1.5px solid var(--c-ink);
+  transform: rotate(45deg);
+}
+
+/* 结果章：单独一行居中 */
+.verdict {
+  display: flex;
+  justify-content: center;
+  margin-top: var(--sp-4);
+}
+
+.block {
+  margin-top: var(--sp-4);
+}
+.sub {
+  margin: 0 0 var(--sp-2);
+  padding-bottom: var(--sp-1);
+  border-bottom: 1px solid var(--c-line);
+  font-family: var(--font-title);
+  font-weight: 900;
+  font-size: var(--fs-md);
+  letter-spacing: 0.1em;
+}
+.rewards {
+  display: grid;
+  gap: var(--sp-1);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  font-size: var(--fs-md);
+}
+.muted {
+  margin: 0;
+  font-size: var(--fs-md);
+  color: var(--c-ink-2);
+}
+
+/* 新徽章：大徽章居中，下面一行字 */
+.medal {
+  display: grid;
+  justify-items: center;
+  gap: var(--sp-2);
+}
+.medalText {
+  margin: 0;
+  font-family: var(--font-title);
+  font-weight: 900;
+  font-size: var(--fs-md);
+  letter-spacing: 0.05em;
+  text-align: center;
+}
+
+@media (max-width: 768px) {
+  .top {
+    gap: var(--sp-3);
+  }
+}

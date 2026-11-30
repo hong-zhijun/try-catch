@@ -18,8 +18,7 @@ import type { GrowthReport } from '../../../core/growth';
 import { findCreature } from '../../../core/spawn';
 import { findSkill } from '../../../core/stats';
 import type { Encounter } from '../../../core/world';
-import { bundleText } from '../../../core/supply';
-import { badgeName, findGym, gymBackground, tierName, type GymId, type GymTier } from '../../../data/gyms';
+import { findGym, gymBackground, tierName, type GymId, type GymTier } from '../../../data/gyms';
 import { pvpConfig } from '../../../data/pvp-config';
 import type { StageId } from '../../../data/types';
 import { PhaserHost } from '../../../game/PhaserHost';
@@ -36,10 +35,8 @@ import { Badge } from '../../components/Badge';
 import { BattleControls } from '../encounter/BattleControls';
 import { Button } from '../../components/Button';
 import { FighterBadge } from '../../components/FighterBadge';
-import { GymBadge } from '../../components/GymBadge';
 import { LeaderPortrait } from '../../components/LeaderPortrait';
 import { Modal } from '../../components/Modal';
-import { ResultStamp } from '../../components/ResultStamp';
 import { useToast } from '../../components/toast/useToast';
 import { cx } from '../../cx';
 import { opponentCaption } from '../../gym-view';
@@ -48,6 +45,7 @@ import { canSwitch, fieldTags, hpViewOf, statusTags, type HpView } from '../enco
 import { EvolutionDialog } from '../encounter/EvolutionDialog';
 import { playBattleEvents } from '../encounter/play-events';
 import { SwitchDialog, type SwitchMember } from '../encounter/SwitchDialog';
+import { GymResultDialog } from './GymResultDialog';
 import styles from './GymBattleDialog.module.css';
 
 /** 战斗日志只显示最近几行，最新的在最下面（同遭遇弹窗）。 */
@@ -106,7 +104,7 @@ export interface GymBattleDialogProps {
 
 /**
  * 道馆的战斗弹窗（G19、G20）：宽弹窗，照遭遇弹窗的战斗画面和控制区，但没有捕捉，「逃跑」换成「认输」（先确认）；
- * 关掉弹窗（或手机端按 Esc）同认输。结束后换成结算：盖章、馆主的结束台词、奖励、进化弹窗，按「回道馆」关闭。
+ * 关掉弹窗（或手机端按 Esc）同认输。结束后在上面弹出结算弹窗（GymResultDialog），有进化再依次弹进化弹窗，按「回道馆」一起关闭。
  * 战斗规则都在 core/battle 里，演出和日志用 encounter/ 下的共用函数，这里只把玩家的选择交给引擎、结算交给 store。
  */
 export function GymBattleDialog({ gymId, tier, opponents, onClose }: GymBattleDialogProps) {
@@ -120,7 +118,7 @@ export function GymBattleDialog({ gymId, tier, opponents, onClose }: GymBattleDi
   const [busy, setBusy] = useState(false);
   const [switchOpen, setSwitchOpen] = useState(false);
   const [fleeOpen, setFleeOpen] = useState(false);
-  /** 结算结果：有了就显示结算，不再显示控制区。 */
+  /** 结算结果：有了就弹出结算弹窗，不再显示控制区。 */
   const [report, setReport] = useState<GymReport | null>(null);
   /** 这场里进化的个体，依次弹进化窗口。 */
   const [evolutions, setEvolutions] = useState<GrowthReport[]>([]);
@@ -443,9 +441,7 @@ export function GymBattleDialog({ gymId, tier, opponents, onClose }: GymBattleDi
           )}
         </div>
 
-        {report !== null ? (
-          <Outcome gymId={gymId} tier={tier} report={report} onClose={onClose} />
-        ) : view !== null ? (
+        {report !== null ? null : view !== null ? (
           <div className={styles.battleWrap}>
             <BattleControls
               mode="gym"
@@ -476,6 +472,11 @@ export function GymBattleDialog({ gymId, tier, opponents, onClose }: GymBattleDi
           ))}
         </div>
       </Modal>
+
+      {/* 结算叠在战斗弹窗上面；有进化时进化弹窗再叠在它上面（后打开的在上层） */}
+      {report !== null && (
+        <GymResultDialog gymId={gymId} tier={tier} report={report} onClose={onClose} />
+      )}
 
       <SwitchDialog
         open={switchOpen}
@@ -510,61 +511,5 @@ export function GymBattleDialog({ gymId, tier, opponents, onClose }: GymBattleDi
         />
       )}
     </>
-  );
-}
-
-interface OutcomeProps {
-  gymId: GymId;
-  tier: GymTier;
-  report: GymReport;
-  onClose: () => void;
-}
-
-/**
- * 结算（G20）：盖章（已通过 / 没过）、馆主的结束台词、奖励清单（复用点、首通奖励、徽章升级时的新徽章）。
- */
-function Outcome({ gymId, tier, report, onClose }: OutcomeProps) {
-  const gym = findGym(gymId);
-  const won = report.won;
-  return (
-    <div className={styles.outcome}>
-      <div className={styles.verdict}>
-        <LeaderPortrait gymId={gymId} size="sm" />
-        <p className={styles.bubble}>{won ? gym.lines.win : gym.lines.lose}</p>
-      </div>
-      <div className={styles.stampRow}>
-        <ResultStamp
-          result={won ? 'win' : 'lose'}
-          size="mid"
-          label={won ? '已通过' : '没过'}
-        />
-        <span className={styles.tierLabel}>
-          {gym.leader} · {tierName(tier)}
-        </span>
-      </div>
-      <ul className={styles.rewards}>
-        {won && (
-          <li>
-            复用点 <span className="num">+{report.points}</span>
-          </li>
-        )}
-        {report.firstClear !== null && <li>首通奖励：{bundleText(report.firstClear)}</li>}
-        {/* TODO(规则待定): 二面、终面升级徽章时的文案沿用「拿到了 X 的 Y徽章」，文档只给了第一次拿到铜徽章的写法。 */}
-        {report.badgeUpgraded && (
-          <li className={styles.medal}>
-            <GymBadge gymId={gymId} tier={report.badge} size="lg" />
-            <span>
-              拿到了 {gym.leader} 的{badgeName(report.badge)}徽章
-            </span>
-          </li>
-        )}
-        {!won && <li className={styles.muted}>没有复用点，这次的次数已经用掉了。</li>}
-      </ul>
-      <div className={styles.foot}>
-        <Button variant="primary" onClick={onClose}>
-          回道馆
-        </Button>
-      </div>
-    </div>
   );
 }
