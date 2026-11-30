@@ -33,6 +33,7 @@ import { findSkill } from '../../core/stats';
 import { battleWildSpecs } from '../../core/twins';
 import type { Encounter } from '../../core/world';
 import { findCatchBlock, type CatchBlockDef, type CatchBlockId } from '../../data/catch-blocks';
+import { encounterHintsOf, specialHints } from '../../data/special-config';
 import { blockCount } from '../../core/supply';
 import { coopConfig } from '../../data/coop-config';
 import { locations } from '../../data/locations';
@@ -1241,11 +1242,15 @@ export function EncounterPage({ location }: EncounterPageProps) {
           ) : (
             <>
               {hidden ? (
-                <div>&gt; 它好像在你看着的时候不会出现……</div>
+                specialHints.heisenbergHidden.map((line) => <div key={line}>&gt; {line}</div>)
               ) : (
-                <div>&gt; 一只野生的 {name} 出现了</div>
+                <>
+                  <div>&gt; 一只野生的 {name} 出现了</div>
+                  {encounterHintsOf(creature.special).map((line) => (
+                    <div key={line}>&gt; {line}</div>
+                  ))}
+                </>
               )}
-              {isCoop && <div>&gt; 它们互相咬着尾巴，一个人解不开</div>}
               {results.map((line, index) => (
                 <div key={index}>
                   &gt;{' '}
