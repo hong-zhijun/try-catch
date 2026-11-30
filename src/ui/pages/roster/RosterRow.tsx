@@ -19,8 +19,10 @@ export interface RosterRowProps {
   sub?: boolean;
   /** 行最左边的东西（花名册的勾选框）。 */
   lead?: ReactNode;
-  /** 名字下面的小标签：出战、防守、交换中（R32）。 */
+  /** 名字下面的小标签：出战、防守、交换中、打工中（R32）。 */
   tags?: readonly string[];
+  /** 小标签下面多出来的一行（派人弹窗的候选：等级、族群、个体特点和称号）。 */
+  note?: ReactNode;
   /** 组的第一行才有：同种一共几只、是否展开。只有一只时不显示 ×N。 */
   stack?: { more: number; open: boolean; onToggle: () => void };
   /** 行右边的操作（花名册的「履历 →」，选精灵弹窗的「选这只」）。 */
@@ -35,6 +37,7 @@ export function RosterRow({
   sub = false,
   lead,
   tags = [],
+  note,
   stack,
   actions,
   className,
@@ -71,6 +74,7 @@ export function RosterRow({
             ))}
           </div>
         )}
+        {note !== undefined && <div className={styles.note}>{note}</div>}
       </div>
       <div className={styles.btns}>
         {stack !== undefined && stack.more > 0 && (

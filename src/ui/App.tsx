@@ -22,6 +22,7 @@ import { ColleaguesPage } from './pages/ColleaguesPage';
 import { ConflictDialog } from './pages/ConflictDialog';
 import { DexPage } from './pages/DexPage';
 import { DetailPage } from './pages/DetailPage';
+import { DispatchPage } from './pages/DispatchPage';
 import { EvolutionDialog } from './pages/encounter/EvolutionDialog';
 import { FloorPage } from './pages/FloorPage';
 import { GymPage } from './pages/GymPage';
@@ -244,7 +245,7 @@ function VisibilityWatcher() {
 }
 
 /**
- * 底层页面有五种：工作台（/）、楼层（/floor）、图鉴（/dex）、花名册（/roster）、道馆（/gym）。遭遇、精灵履历表是盖在底层上面的弹窗；
+ * 底层页面有六种：工作台（/）、楼层（/floor）、图鉴（/dex）、花名册（/roster）、道馆（/gym）、派遣（/dispatch）。遭遇、精灵履历表是盖在底层上面的弹窗；
  * 队伍、同事、收件箱是工作台上的弹窗（U1 第 6 节）。底层的 AppShell 和页面在树里的位置、类型固定，
  * 打开或关闭弹窗时不会重新挂载，图鉴的筛选和滚动位置都保留。
  */
@@ -264,7 +265,7 @@ function renderRoute(route: Route | null) {
 }
 
 /** 底层页面。 */
-type BasePage = 'home' | 'floor' | 'dex' | 'roster' | 'gym';
+type BasePage = 'home' | 'floor' | 'dex' | 'roster' | 'gym' | 'dispatch';
 
 /** 路由属于哪个底层页面：精灵履历表盖在图鉴上（从花名册打开的盖在花名册上），遭遇盖在楼层上，其余的弹窗都盖在工作台上。 */
 function baseOf(route: Route): BasePage {
@@ -280,6 +281,8 @@ function baseOf(route: Route): BasePage {
       return 'roster';
     case 'gym':
       return 'gym';
+    case 'dispatch':
+      return 'dispatch';
     default:
       return 'home';
   }
@@ -297,6 +300,8 @@ function pageOf(base: BasePage) {
       return <RosterPage />;
     case 'gym':
       return <GymPage />;
+    case 'dispatch':
+      return <DispatchPage />;
   }
 }
 

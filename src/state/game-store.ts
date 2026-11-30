@@ -1041,12 +1041,12 @@ export function useGame<T>(selector: (state: GameState) => T): T {
   return useStore(gameStore, selector);
 }
 
-/** 从 from 升到 to 经过的等级（不含 from，含 to）；to 不大于 from 时为空。 */
 /** 把抛出的错误换成界面能显示的文字（派遣的操作不合法时用）。 */
 function errorText(error: unknown): string {
   return error instanceof Error ? error.message : '出错了';
 }
 
+/** 从 from 升到 to 经过的等级（不含 from，含 to）；to 不大于 from 时为空。 */
 function levelsBetween(from: number, to: number): number[] {
   return Array.from({ length: Math.max(0, to - from) }, (_, i) => from + 1 + i);
 }

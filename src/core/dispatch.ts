@@ -303,7 +303,6 @@ export function workingUids(save: SaveV10): string[] {
  * 派人去这张工单能不能开始（W4、W12、W15、W34）：返回原因（界面直接显示），能派返回 null。
  * 依次检查：工单在今天的名单里、手上不满 maxJobs 张、人数正好派满、不重复、都在收藏里、
  * 不在出战队伍、防守队、交换中（locked）、打工中。
- * TODO(规则待定): 「人数不对」「这张工单不在今天的名单里」等原因的文字是临时写的（文档只给了「手上活满了」），P2 界面定稿时统一改。
  */
 export function dispatchBlockedReason(
   save: SaveV10,
@@ -425,7 +424,7 @@ interface TitleContext {
 /**
  * 称号的复用点倍率（W30）：同一种（hard / fail / combo）取最高的一个，不同种相乘。
  * 没有符合条件的称号时为 1。
- * TODO(规则待定): 「同一种倍率」按 hard / fail / combo 三种分；文档只写了「同一种取最高」，三种之间是相乘还是取最高没写，这里相乘。
+ * 规则见 11 文档 W45。
  */
 function titleMultiplierOf(crew: readonly Individual[], ctx: TitleContext): number {
   const best = new Map<'hard' | 'fail' | 'combo', number>();
@@ -571,7 +570,7 @@ function giveDrop(
     const count = dispatchConfig.creatureFallbackPoints;
     return { save: addPoints(save, count), brought: { kind: 'points', count } };
   }
-  // TODO(规则待定): 带回的精灵等级 = 工单等级（W21），可能超过它阶段的等级上限（alpha 20）；文档没写要不要压到上限。
+  // 等级 = 工单等级，可以超过 alpha 的上限（W48）
   const creatureId = rng.pick(candidates);
   const uid = makeId(rng);
   const next = addToCollection(save, {
@@ -632,7 +631,7 @@ export function settleJob(
     fail: !success,
     combo: hit !== null,
   });
-  // TODO(规则待定): 没干成的辛苦费也乘事件、组合和称号的复用点倍率（卷王、背锅侠照算）；文档只写了「干成时复用点的 30%」，倍率是否乘进辛苦费没写。
+  // 没干成的辛苦费也乘事件、组合和称号的倍率（W44）
   const rate = success ? 1 : dispatchConfig.feeRatio;
   const multiplier = titleBonus * (effect.points ?? 1);
   const points = Math.max(0, Math.floor(dispatchConfig.points[difficulty] * rate * multiplier + 1e-9));
@@ -656,7 +655,7 @@ export function settleJob(
   if (success && rng.chance(effect.dropChance ?? dispatchConfig.dropChance[difficulty])) {
     give(pickWeighted(dispatchConfig.dropTable, (row) => row.weight, rng).drop);
   }
-  // TODO(规则待定): 事件额外给的东西（found-block）不管干成没干成都给；文档只写了「额外给一样东西」，没写要不要限定干成。
+  // 事件额外给的东西干成没干成都给（W46）
   if (effect.extra !== undefined) {
     give(effect.extra);
   }
@@ -664,7 +663,7 @@ export function settleJob(
   // 每只的经历（W28）：收工、通宵（难单）、没干成、救火（事件或组合标了事故）、组合（参与凑成的）。
   const incident = effect.incident === true;
   const updated = crew.map((before) => {
-    // TODO(规则待定): 组合次数只给凑成组合的那几只加；文档只写「触发过组合」，没写是不是全队都算。
+    // 组合次数只给凑成组合的那几只加（W47）
     const matched = hit !== null && hit.matched.some((ind) => ind.uid === before.uid);
     const work = addWork(before.work ?? ZERO_WORK, {
       shifts: 1,

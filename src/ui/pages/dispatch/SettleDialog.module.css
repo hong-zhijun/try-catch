@@ -1,0 +1,74 @@
+/*
+ * 收工结果弹窗（11 文档 W36）：普通弹出层，排法照道馆的结算弹窗（GymResultDialog）：
+ * 中间盖章，下面几块（工作日志、奖励、称号）。颜色、字号、间距只用样式变量。
+ */
+.verdict {
+  display: flex;
+  justify-content: center;
+  margin-top: var(--sp-2);
+}
+/* 组合一行：居中，发现新组合的章压在后面 */
+.combo {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: center;
+  gap: var(--sp-2);
+  margin: var(--sp-3) 0 0;
+  font-family: var(--font-title);
+  font-weight: 900;
+  font-size: var(--fs-sm);
+  letter-spacing: 0.05em;
+}
+.found {
+  font-size: var(--fs-xs);
+}
+
+.block {
+  margin-top: var(--sp-4);
+}
+.sub {
+  margin: 0 0 var(--sp-2);
+  padding-bottom: var(--sp-1);
+  border-bottom: 1px solid var(--c-line);
+  font-family: var(--font-title);
+  font-weight: 900;
+  font-size: var(--fs-md);
+  letter-spacing: 0.1em;
+}
+
+/* 工作日志：等宽字体，照游戏日志的样子（虚线分隔、灰字） */
+.log {
+  font-family: var(--font-num);
+  font-size: var(--fs-xs);
+  line-height: 1.8;
+  color: var(--c-ink-2);
+  overflow-wrap: anywhere;
+}
+
+.rewards {
+  display: grid;
+  gap: var(--sp-2);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  font-size: var(--fs-md);
+  overflow-wrap: anywhere;
+}
+.brought {
+  display: flex;
+  align-items: center;
+  gap: var(--sp-2);
+}
+/* 捕获块的图标：手机端和电脑端都用小号 */
+.icon {
+  width: var(--sz-block-icon-sm);
+  height: var(--sz-block-icon-sm);
+  flex: none;
+}
+/* 带回来的精灵：小立绘，同工作台的缩略图宽度 */
+.art {
+  display: block;
+  width: var(--sz-thumb);
+  flex: none;
+}

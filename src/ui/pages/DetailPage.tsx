@@ -1,6 +1,7 @@
 import { Fragment, useEffect, useState } from 'react';
 import { dexStatus, evolutionChains } from '../../core/dex';
 import { formatEvolutionCondition, habitatText } from '../../core/describe';
+import { titlesOf } from '../../core/dispatch';
 import { versionOf } from '../../core/individual';
 import { mergeCandidates, mergeCostOf } from '../../core/stage';
 import { isUnidentified } from '../../core/specials';
@@ -25,10 +26,12 @@ import { RarityStamp } from '../components/RarityStamp';
 import { ReviewStamp } from '../components/ReviewStamp';
 import { SkillIcon } from '../components/SkillIcon';
 import { StageStamp } from '../components/StageStamp';
+import { TitleChip } from '../components/TitleChip';
 import { cx } from '../cx';
 import { navigate } from '../router';
 import { ArchiveDialog } from './detail/ArchiveDialog';
 import { MergeDialog } from './detail/MergeDialog';
+import { jobOfUid, workingLabel, workLine } from './dispatch/dispatch-view';
 import styles from './DetailPage.module.css';
 
 /** 在职记录默认显示几行；更多的收在「展开全部」里，同种抓得多时弹窗不会越拉越长。 */
@@ -48,6 +51,8 @@ export interface DetailPageProps {
  */
 export function DetailPage({ id, backTo = '/dex', manage = false }: DetailPageProps) {
   const save = useGame((s) => s.save);
+  /** 游戏时钟：打工中的倒计时用。 */
+  const now = useGame((s) => s.now);
   /** 交换中（锁定）的个体 uid（C4，S23）：履历表标「交换中」，合并时不能当目标也不能当材料。 */
   const locked = useSession((s) => s.locked);
   /** 每种精灵的首抓（C5，S31）：轮询时更新。 */
@@ -213,6 +218,11 @@ export function DetailPage({ id, backTo = '/dex', manage = false }: DetailPagePr
                   const isLocked = locked.includes(individual.uid);
                   // 09 R7 ①②：只剩一只、在队伍或防守队、交换中的不能归档，按钮上写原因
                   const archiveReason = archiveBlockedReason(save, [individual.uid], locked);
+                  // 打工中（11 文档 W15、W37）：标「打工中 · 还有 X」，不能合并、不能归档
+                  const job = jobOfUid(save, individual.uid);
+                  // 称号（W29、W31）和打工次数（W28）写在版本下面
+                  const titles = titlesOf(individual);
+                  const workCounts = workLine(individual.work);
                   const reviewState = reviewStateOf(
                     individual,
                     reviewEvolutionOf(creature.id),
@@ -241,7 +251,20 @@ export function DetailPage({ id, backTo = '/dex', manage = false }: DetailPagePr
                             {reviewState !== null && <ReviewStamp state={reviewState} />}
                             {isLocked && <span className={styles.locked}>交换中</span>}
                             {inDefense && <span className={styles.locked}>防守中</span>}
+                            {job !== undefined && (
+                              <span className={cx(styles.locked, styles.working)}>
+                                {workingLabel(job, now)}
+                              </span>
+                            )}
                           </span>
+                          {titles.length > 0 && (
+                            <span className={styles.titles}>
+                              {titles.map((title) => (
+                                <TitleChip key={title.id} name={title.name} />
+                              ))}
+                            </span>
+                          )}
+                          {workCounts !== null && <span className={styles.work}>{workCounts}</span>}
                         </td>
                         <td className={cx('hand', styles.trait)}>
                           {indentLabels[individual.traits.indent]}
@@ -265,13 +288,15 @@ export function DetailPage({ id, backTo = '/dex', manage = false }: DetailPagePr
                             {cost !== null && (
                               <Button
                                 size="sm"
-                                disabled={missing > 0 || inDefense || isLocked}
+                                disabled={missing > 0 || inDefense || isLocked || job !== undefined}
                                 title={
                                   inDefense
                                     ? '在防守队里'
                                     : isLocked
                                       ? '交换中'
-                                      : missing > 0
+                                      : job !== undefined
+                                        ? '打工中'
+                                        : missing > 0
                                         ? `还需要 ${missing} 只同种个体`
                                         : undefined
                                 }

@@ -7,6 +7,7 @@ import {
   groupMarks,
   mergeableSpecies,
   rosterGroups,
+  rosterTags,
   speciesCount,
 } from './roster';
 
@@ -92,6 +93,20 @@ describe('宫格标记（09 R52、R53）', () => {
     expect(groupMarks(groupOf('003'), save, []).tags).toEqual(['出战']);
     expect(groupMarks(groupOf('001'), save, ['c']).tags).toEqual(['交换中']);
     expect(groupMarks(groupOf('002'), save, []).tags).toEqual([]);
+  });
+
+  it('打工中的也标出来，排在交换中后面（11 文档 W37）', () => {
+    const job = {
+      ticket: { id: 't', templateId: 'hotfix', difficulty: 'easy' as const, slots: 1, level: 5, reqs: [] },
+      uids: ['d'],
+      startedAt: NOW,
+      endsAt: NOW + 3_600_000,
+      chance: 0.9,
+    };
+    const busy: SaveV10 = { ...save, dispatch: { dayKey: null, board: [], jobs: [job], found: [] } };
+    expect(groupMarks(groupOf('002'), busy, []).tags).toEqual(['打工中']);
+    expect(groupMarks(groupOf('001'), busy, ['c']).tags).toEqual(['交换中']);
+    expect(rosterTags('d', [], [], [], ['d'])).toEqual(['打工中']);
   });
 
   it('凑够材料才标可合并：001 三只 alpha 能合并，002、003 只有一只不能', () => {

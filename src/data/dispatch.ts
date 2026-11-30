@@ -98,7 +98,7 @@ export const dispatchConfig = {
   refLevelFloor: 5,
   /**
    * 个体特点要求的概率（W10）：简单单没写，按 0；普通单一半概率有；难单一定有。
-   * TODO(规则待定): 个体特点要求从早起夜猫、空格 Tab、编辑器（六选一）共 10 个选项里等概率抽，文档没写三类各占多少。
+   * 个体特点要求从早起夜猫、空格 Tab、编辑器（六选一）共 10 个选项里等概率抽（W49）。
    */
   traitChance: { easy: 0, normal: 0.5, hard: 1 },
   /** 难单的稀有度要求：至少一只这个稀有度以上（W10 ③）。 */
@@ -136,7 +136,7 @@ export const dispatchConfig = {
   text: {
     /** 工作日志开头一句（W27）。 */
     journalStart: '{ticket}，{members} 出发了',
-    /** 工作日志结尾写结果（W27）。TODO(规则待定): 结尾的字样文档没写，这两句是临时写的。 */
+    /** 工作日志结尾写结果（W27）。 */
     journalOk: '结果：干成了',
     journalFail: '结果：没干成',
     /** 派出去（W38）。 */

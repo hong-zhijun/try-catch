@@ -42,6 +42,12 @@ describe('matchRoute（U1 路由表，docs/tasks/U1.md 第 1.1 节）', () => {
     expect(matchRoute('/gym/qa')).toBeNull();
   });
 
+  it('派遣：/dispatch 是整页，和道馆同级', () => {
+    expect(matchRoute('/dispatch')).toEqual({ name: 'dispatch' });
+    expect(matchRoute('/dispatch/')).toEqual({ name: 'dispatch' });
+    expect(matchRoute('/dispatch/qa')).toBeNull();
+  });
+
   it('战报回放：/battle/:id 盖在收件箱上，编号是数字', () => {
     expect(matchRoute('/battle/123')).toEqual({ name: 'battle', id: 123 });
     expect(matchRoute('/battle/abc')).toBeNull();

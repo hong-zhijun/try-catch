@@ -1,0 +1,102 @@
+/*
+ * 派人弹窗（11 文档 W35）：普通弹出层。上面是难度章和时长、要求清单；中间是格子；下面是成功率大字和奖励。
+ * 颜色、字号、间距只用样式变量；格子里的按钮在手机端由 Button 保证点击区域不低于 --touch。
+ */
+.top {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--sp-2) var(--sp-3);
+  margin-bottom: var(--sp-3);
+}
+.slotsText {
+  font-family: var(--font-num);
+  font-size: var(--fs-sm);
+  color: var(--c-ink-2);
+}
+
+/* 格子：一行排开，格子数就是人数 */
+.slots {
+  display: grid;
+  grid-auto-flow: column;
+  grid-auto-columns: minmax(0, 1fr);
+  gap: var(--sp-2);
+  margin: var(--sp-4) 0 0;
+  padding: 0;
+  list-style: none;
+}
+.slot {
+  display: grid;
+  justify-items: center;
+  align-content: start;
+  gap: var(--sp-1);
+  min-width: 0;
+  padding: var(--sp-2);
+  background: var(--c-sheet);
+  border: 1px solid var(--c-line);
+}
+/* 空格子：虚线框，灰字，整格都能点 */
+.slot .empty {
+  width: 100%;
+  min-height: calc(var(--touch) * 2);
+  padding: var(--sp-2) var(--sp-1);
+  border-style: dashed;
+  border-color: var(--c-ink-3);
+  box-shadow: none;
+  color: var(--c-ink-2);
+  font-family: var(--font-hand);
+  font-size: var(--fs-sm);
+  letter-spacing: 0;
+  text-indent: 0;
+  white-space: nowrap;
+}
+.art {
+  display: block;
+  width: var(--sz-thumb);
+}
+.memberName {
+  font-family: var(--font-title);
+  font-weight: 900;
+  font-size: var(--fs-sm);
+  text-align: center;
+  overflow-wrap: anywhere;
+}
+.level {
+  font-family: var(--font-num);
+  font-size: var(--fs-xs);
+  color: var(--c-ink-2);
+}
+
+/* 下面：成功率大字，奖励一行 */
+.foot {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: var(--sp-2) var(--sp-3);
+  margin: var(--sp-4) 0 0;
+}
+.chance {
+  display: flex;
+  align-items: baseline;
+  gap: var(--sp-2);
+  margin: 0;
+}
+.chanceLabel {
+  font-family: var(--font-title);
+  font-weight: 900;
+  font-size: var(--fs-sm);
+  letter-spacing: 0.1em;
+}
+.chanceNum {
+  font-family: var(--font-num);
+  font-size: var(--fs-30);
+  line-height: 1.1;
+}
+.reward {
+  margin: 0;
+  font-family: var(--font-hand);
+  font-size: var(--fs-sm);
+  color: var(--c-pen);
+  overflow-wrap: anywhere;
+}

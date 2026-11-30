@@ -160,7 +160,7 @@ export function GuideDialog({ open, onClose, onOpenChangelog }: GuideDialogProps
           </li>
           <li>
             <b>工作台上的其他事。</b>
-            领用处每天领捕获块；道馆挑战馆主拿徽章；同事那里可以挑战别人的防守队，也能交换精灵。
+            领用处每天领捕获块；道馆挑战馆主拿徽章；派遣每天 6:00 刷几张工单，派闲着的精灵去打工拿复用点和经验，有些精灵一起派会触发隐藏组合；同事那里可以挑战别人的防守队，也能交换精灵。
           </li>
         </ol>
       </section>
