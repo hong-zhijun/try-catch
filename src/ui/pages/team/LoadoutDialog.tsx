@@ -68,8 +68,10 @@ export function LoadoutDialog({ individual, onClose, onSave }: LoadoutDialogProp
           return (
             <div key={id} className={styles.item}>
               <Check checked={checked} disabled={disabled} onChange={(on) => toggle(id, on)}>
-                <SkillIcon skill={skill} />
-                <span className={styles.name}>{skill.name}</span>
+                <span className={styles.title}>
+                  <SkillIcon skill={skill} />
+                  <span className={styles.name}>{skill.name}</span>
+                </span>
                 <span className={cx('num', styles.meta)}>
                   <FamilyDot family={skill.family} />
                   {skillMetaText(skill)}

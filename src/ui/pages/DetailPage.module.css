@@ -124,6 +124,35 @@
 .merge { white-space: nowrap; }
 /* 合并分支和归档（09 R23）两个按钮之间留一点空 */
 .merge button + button { margin-left: var(--sp-2); }
+/* 每只下面一行学会的技能：和上面那行算一只，中间不画线 */
+.mainRow td {
+  border-bottom: 0;
+}
+.skillRow td {
+  padding-top: 0;
+}
+.skills {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--sp-1) var(--sp-2);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+/* 没带的铅笔灰虚线；带着的笔色实线（同换技能弹窗里勾上的样子） */
+.skill {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--sp-1);
+  padding: 0 var(--sp-2);
+  font-size: var(--fs-xs);
+  color: var(--c-ink-3);
+  border: 1px dashed var(--c-line);
+}
+.equipped {
+  color: var(--c-pen);
+  border: 1px solid var(--c-pen);
+}
 /* 在职记录里每只个体的小立绘 */
 .thumbCell { width: var(--sz-thumb); padding-right: 0; }
 .rowThumb { width: var(--sz-thumb); }
@@ -202,6 +231,18 @@
   .owned td.when,
   .owned td.merge {
     grid-column: 2 / -1;
+  }
+  /* 技能那行接在这只的块下面：上一块不画底线，技能行占满宽度 */
+  .owned tr.mainRow {
+    border-bottom: 0;
+    padding-bottom: var(--sp-1);
+  }
+  .owned tr.skillRow {
+    display: block;
+    padding-top: 0;
+  }
+  .owned td.skillPad {
+    display: none;
   }
 }
 /* 交换（C4，4.5）：「交换中」小标签，「从 X 换来」小字。颜色、字号、间距只用样式变量。 */

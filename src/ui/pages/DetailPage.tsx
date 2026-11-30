@@ -6,6 +6,7 @@ import { mergeCandidates, mergeCostOf } from '../../core/stage';
 import { isUnidentified } from '../../core/specials';
 import { archiveBlockedReason } from '../../core/supply';
 import { findCreature } from '../../core/spawn';
+import { findSkill } from '../../core/stats';
 import { formatMonthDay, formatMonthDayTime, localParts } from '../../core/time';
 import { creatures } from '../../data/creatures';
 import { locations } from '../../data/locations';
@@ -22,6 +23,7 @@ import { FamilyLabel } from '../components/FamilyLabel';
 import { Modal } from '../components/Modal';
 import { RarityStamp } from '../components/RarityStamp';
 import { ReviewStamp } from '../components/ReviewStamp';
+import { SkillIcon } from '../components/SkillIcon';
 import { StageStamp } from '../components/StageStamp';
 import { cx } from '../cx';
 import { navigate } from '../router';
@@ -217,83 +219,107 @@ export function DetailPage({ id, backTo = '/dex', manage = false }: DetailPagePr
                     isReviewResult(creature.id),
                   );
                   return (
-                    <tr key={individual.uid}>
-                      <td className={styles.thumbCell}>
-                        {/* 每只个体的小立绘：按阶段换图，alpha 有锥桶、颜色发灰（B5） */}
-                        <div className={styles.rowThumb}>
-                          <CreatureArt
-                            id={creature.id}
-                            size={creature.size}
-                            state="normal"
-                            shiny={individual.shiny}
-                            stage={individual.stage}
-                            scaleBySize={false}
-                          />
-                        </div>
-                      </td>
-                      <td className="num">
-                        <span className={styles.ver}>
-                          {versionOf(individual.level, individual.stage)}
-                          <StageStamp stage={individual.stage} />
-                          {reviewState !== null && <ReviewStamp state={reviewState} />}
-                          {isLocked && <span className={styles.locked}>交换中</span>}
-                          {inDefense && <span className={styles.locked}>防守中</span>}
-                        </span>
-                      </td>
-                      <td className={cx('hand', styles.trait)}>
-                        {indentLabels[individual.traits.indent]}
-                      </td>
-                      <td className={cx('hand', styles.trait)}>
-                        {scheduleLabels[individual.traits.schedule]}
-                      </td>
-                      <td className="num">{individual.traits.editor}</td>
-                      <td>{individual.shiny ? '✦' : ''}</td>
-                      <td className={cx('num', 'muted', styles.when)}>
-                        {caughtText(individual)}
-                        {individual.received !== undefined && (
-                          <span className={cx('hand', styles.received)}>
-                            从 {individual.received.from} 换来 ·{' '}
-                            {formatMonthDay(individual.received.at)}
+                    <Fragment key={individual.uid}>
+                      <tr className={styles.mainRow}>
+                        <td className={styles.thumbCell}>
+                          {/* 每只个体的小立绘：按阶段换图，alpha 有锥桶、颜色发灰（B5） */}
+                          <div className={styles.rowThumb}>
+                            <CreatureArt
+                              id={creature.id}
+                              size={creature.size}
+                              state="normal"
+                              shiny={individual.shiny}
+                              stage={individual.stage}
+                              scaleBySize={false}
+                            />
+                          </div>
+                        </td>
+                        <td className="num">
+                          <span className={styles.ver}>
+                            {versionOf(individual.level, individual.stage)}
+                            <StageStamp stage={individual.stage} />
+                            {reviewState !== null && <ReviewStamp state={reviewState} />}
+                            {isLocked && <span className={styles.locked}>交换中</span>}
+                            {inDefense && <span className={styles.locked}>防守中</span>}
                           </span>
-                        )}
-                      </td>
-                      {manage && (
-                        <td className={styles.merge}>
-                          {cost !== null && (
+                        </td>
+                        <td className={cx('hand', styles.trait)}>
+                          {indentLabels[individual.traits.indent]}
+                        </td>
+                        <td className={cx('hand', styles.trait)}>
+                          {scheduleLabels[individual.traits.schedule]}
+                        </td>
+                        <td className="num">{individual.traits.editor}</td>
+                        <td>{individual.shiny ? '✦' : ''}</td>
+                        <td className={cx('num', 'muted', styles.when)}>
+                          {caughtText(individual)}
+                          {individual.received !== undefined && (
+                            <span className={cx('hand', styles.received)}>
+                              从 {individual.received.from} 换来 ·{' '}
+                              {formatMonthDay(individual.received.at)}
+                            </span>
+                          )}
+                        </td>
+                        {manage && (
+                          <td className={styles.merge}>
+                            {cost !== null && (
+                              <Button
+                                size="sm"
+                                disabled={missing > 0 || inDefense || isLocked}
+                                title={
+                                  inDefense
+                                    ? '在防守队里'
+                                    : isLocked
+                                      ? '交换中'
+                                      : missing > 0
+                                        ? `还需要 ${missing} 只同种个体`
+                                        : undefined
+                                }
+                                onClick={() => setMergingUid(individual.uid)}
+                              >
+                                合并分支
+                                {missing > 0 && (
+                                  <span className="num">
+                                    {' '}
+                                    {have}/{cost}
+                                  </span>
+                                )}
+                              </Button>
+                            )}
                             <Button
                               size="sm"
-                              disabled={missing > 0 || inDefense || isLocked}
-                              title={
-                                inDefense
-                                  ? '在防守队里'
-                                  : isLocked
-                                    ? '交换中'
-                                    : missing > 0
-                                      ? `还需要 ${missing} 只同种个体`
-                                      : undefined
-                              }
-                              onClick={() => setMergingUid(individual.uid)}
+                              disabled={archiveReason !== null}
+                              title={archiveReason ?? '换成复用点'}
+                              onClick={() => setArchivingUid(individual.uid)}
                             >
-                              合并分支
-                              {missing > 0 && (
-                                <span className="num">
-                                  {' '}
-                                  {have}/{cost}
-                                </span>
-                              )}
+                              归档
                             </Button>
-                          )}
-                          <Button
-                            size="sm"
-                            disabled={archiveReason !== null}
-                            title={archiveReason ?? '换成复用点'}
-                            onClick={() => setArchivingUid(individual.uid)}
-                          >
-                            归档
-                          </Button>
+                          </td>
+                        )}
+                      </tr>
+                      {/* 学会的全部技能：带着的 4 个笔色框出来，其余铅笔灰 */}
+                      <tr className={styles.skillRow}>
+                        <td className={styles.skillPad} />
+                        <td colSpan={manage ? 7 : 6}>
+                          <ul className={styles.skills} aria-label="学会的技能">
+                            {individual.learned.map((id) => {
+                              const skill = findSkill(id);
+                              const equipped = individual.loadout.includes(id);
+                              return (
+                                <li
+                                  key={id}
+                                  className={cx(styles.skill, equipped && styles.equipped)}
+                                  title={equipped ? '出战技能' : undefined}
+                                >
+                                  <SkillIcon skill={skill} />
+                                  {skill.name}
+                                </li>
+                              );
+                            })}
+                          </ul>
                         </td>
-                      )}
-                    </tr>
+                      </tr>
+                    </Fragment>
                   );
                 })}
               </tbody>
