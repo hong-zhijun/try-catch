@@ -131,6 +131,18 @@ export const schemaMigrations: readonly Migration[] = [
     helper_id INTEGER REFERENCES users(id) ON DELETE SET NULL
   );
   `,
+  // 版本 6 → 7（P3）：广播喇叭花（11 文档 2.3）。at 是喇叭花刷出的游戏时间，received_at 是服务器收到的时间（毫秒）。
+  `
+  CREATE TABLE horns (
+    id INTEGER PRIMARY KEY,
+    user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+    location TEXT NOT NULL,
+    at INTEGER NOT NULL,
+    received_at INTEGER NOT NULL
+  );
+  CREATE INDEX horns_user ON horns(user_id, received_at);
+  CREATE INDEX horns_at ON horns(at);
+  `,
 ];
 
 /**

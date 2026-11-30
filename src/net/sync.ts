@@ -8,9 +8,11 @@ import { coopConfig } from '../data/coop-config';
 import { syncConfig } from '../data/sync-config';
 import {
   CLIENT_VERSION,
+  isLocationId,
   type BroadcastItem,
   type CoopListResponse,
   type FirstCatchEntry,
+  type HornItem,
   type SaveGetResponse,
   type SyncResponse,
   type UserInfo,
@@ -22,6 +24,7 @@ import { ApiError, asConflictBody, isUnreachable, type ApiClient } from './api';
 import { clearAuth } from './auth-storage';
 import { broadcastNoticeOf, firstCatchRecord, mergeBroadcasts } from './broadcast-notice';
 import { coopCallNoticeOf } from './coop-notice';
+import { hornNoticeOf, newHornsOf, readHornWatermark, writeHornWatermark } from './horn-notice';
 import {
   isSignificantChange,
   NO_SYNC_META,
@@ -619,6 +622,40 @@ export function createSyncEngine(deps: SyncEngineDeps): SyncEngine {
   };
 
   /**
+   * 广播喇叭花（P3，11 文档 2.3）：轮询发现别人发的最新喇叭花编号比水位大，就取编号比水位大的（服务器只给别人的、有效期内的），
+   * 按编号从小到大逐条：弹 Toast（老板键模式下不弹），再在自己的消息队列里引来一只（store 的 receiveHorn 决定能不能生成）。
+   * 水位记在本机（tc.horn，按账号），处理过的不再处理，刷新页面也一样。这个账号在这台设备上第一次轮询时，
+   * 水位直接设成当前最新，不补历史。
+   */
+  const syncHorns = async (my: number, info: SyncResponse, me: UserInfo): Promise<void> => {
+    const latest = info.latestHorn ?? 0;
+    const seen = readHornWatermark(storage, me.id);
+    if (seen === null) {
+      writeHornWatermark(storage, me.id, latest);
+      return;
+    }
+    if (latest <= seen) return;
+
+    let fetched: HornItem[];
+    try {
+      fetched = await api.horns(seen);
+    } catch (error) {
+      if (my === run) logError(error);
+      return;
+    }
+    if (my !== run) return;
+
+    // 水位推到这次看到的最大编号：编号在 (seen, latest] 之间、没给出来的是自己的或者已经过期了，都不用再处理
+    writeHornWatermark(storage, me.id, Math.max(latest, ...fetched.map((item) => item.id)));
+    for (const item of newHornsOf(fetched, seen, me.id)) {
+      if (isQuiet?.() !== true) notify?.(hornNoticeOf(item));
+      if (isLocationId(item.location)) {
+        game.getState().receiveHorn(item.location, item.at, item.userName);
+      }
+    }
+  };
+
+  /**
    * 协作求助（C6，S33–S35）：别人挂着的求助进 session.coopOpen（楼层页横条用），自己最近的一条进 session.coopMine（遭遇页用）。
    * 要去取的情况：登录后第一次、服务器说有别人挂着的、或者自己这边还挂着一条（要看它有没有被帮、有没有过期）。
    * 都没有时只把横条清空，不发请求。
@@ -693,6 +730,10 @@ export function createSyncEngine(deps: SyncEngineDeps): SyncEngine {
     }
 
     await syncSocial(my, info, user);
+    if (my !== run) return;
+
+    // 广播喇叭花（P3）：别人发的，在自己的消息队列里引来一只
+    await syncHorns(my, info, user);
     if (my !== run) return;
 
     // 协作求助（C6）：横条和自己挂着的那条

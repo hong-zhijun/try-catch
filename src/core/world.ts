@@ -50,6 +50,8 @@ export interface Encounter {
   litter?: number;
   /** 脏读狐（084）：伪装成的精灵编号。抓到之前界面显示的是它（名字、立绘、稀有度）；开战或抓到时揭晓，字段去掉。 */
   disguise?: string;
+  /** 广播喇叭花（081）：是别人的广播引来的。这种遭遇不再往外广播（P3，11 文档 2.3）。没有这个字段等于 false。 */
+  fromHorn?: boolean;
 }
 
 /** 僵尸进程蟹（077）逃跑后待回来的记录：到点在同一地点刷出 creatureId（新个体）。returns 是它已经回来过几次。 */
@@ -420,6 +422,27 @@ export function locationOfEncounter(world: WorldState, encounterId: string): Loc
   return null;
 }
 
+/**
+ * 别人的广播（P3，11 文档 2.3）把一只广播喇叭花引到这个地点：地点上没有遭遇时生成一只（新个体，机会满，出现时间用现在，
+ * 标记 fromHorn，不会再往外广播）。地点上已经有遭遇、或者有等着回来的僵尸进程蟹时返回 null，什么也不改。
+ * TODO(规则待定): 文档只写了「当前没有遭遇」；这里顺便排除了还在等回来的僵尸进程蟹（生成会把它的回来记录盖掉），和迷路羊的规则一致。
+ */
+export function hornArrival(
+  world: WorldState,
+  location: LocationId,
+  creatureId: string,
+  now: number,
+  rng: Rng,
+): WorldState | null {
+  const state = world.locations[location];
+  if (state.encounter !== null || state.respawn !== undefined) {
+    return null;
+  }
+  const arrived = createEncounter(creatureId, location, now, rng);
+  const encounter: Encounter = { ...arrived, fromHorn: true };
+  return withLocation(world, location, { ...state, encounter, empty: false });
+}
+
 /** 调试用：直接用指定精灵替换该地点的遭遇，不检查出没。 */
 export function forceSpawn(
   world: WorldState,
@@ -545,6 +568,7 @@ function isEncounter(value: unknown): value is Encounter {
     (value.returns === undefined || typeof value.returns === 'number') &&
     (value.litter === undefined || typeof value.litter === 'number') &&
     (value.disguise === undefined || typeof value.disguise === 'string') &&
+    (value.fromHorn === undefined || typeof value.fromHorn === 'boolean') &&
     typeof traits.indent === 'string' &&
     typeof traits.schedule === 'string' &&
     typeof traits.editor === 'string'

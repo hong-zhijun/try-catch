@@ -44,7 +44,7 @@ import {
   spendBlock,
   type ClaimReport,
 } from '../core/supply';
-import { findCreature } from '../core/spawn';
+import { findCreature, findCreatureBySpecial } from '../core/spawn';
 import { withDefense, withLoadout, withTeam } from '../core/team';
 import {
   canChallenge,
@@ -59,6 +59,7 @@ import {
   LOCATION_IDS,
   endEncounter as endInWorld,
   forceSpawn as spawnInWorld,
+  hornArrival,
   lostSheepTarget,
   moveEncounter,
   nextLitter,
@@ -68,6 +69,7 @@ import {
   type EndReason,
   type WorldEvent,
 } from '../core/world';
+import { isHornFresh } from '../core/horn';
 import type { AreaId } from '../data/areas';
 import type { GiftDef } from '../data/gift-config';
 import { catchBlocks, type CatchBlockId } from '../data/catch-blocks';
@@ -78,6 +80,7 @@ import { locations } from '../data/locations';
 import { spawnConfig } from '../data/spawn-config';
 import type { LocationId } from '../data/types';
 import { loadSave, writeSave } from './save-storage';
+import { notifyHornSpawn } from './horn-spawn';
 import { notifySaveError } from './save-error';
 import { localStorageAdapter, type KeyValueStorage } from './storage';
 import { encounterIds } from './unseen';
@@ -200,6 +203,12 @@ export interface GameState {
    * 规则在 core/delivery.ts。返回每张单的结果，界面用它写 Toast 和进化演出。
    */
   applyDeliveries(list: Delivery[]): DeliveryOutcome[];
+  /**
+   * 别人的广播把一只广播喇叭花引到这里（P3，11 文档 2.3）：地点已开放、当前没有遭遇、at 在有效期内，就生成一只
+   * （新个体，机会满，fromHorn，不会再往外广播）并写日志「horn: {fromName} 的广播把广播喇叭花引来了 @地点」；否则什么也不做。
+   * 返回是否生成了。网络层（sync.ts）轮询时调用。
+   */
+  receiveHorn(location: LocationId, at: number, fromName: string): boolean;
   /** 换这只个体的出战技能。不合法（不在学会的技能里、数量不对）时忽略。 */
   setLoadout(uid: string, skills: string[]): void;
   /**
@@ -261,11 +270,25 @@ export interface GameStoreDeps {
   storage: KeyValueStorage;
   /** 存档写入失败时的通知，界面用它弹 Toast。 */
   onSaveError?: () => void;
+  /**
+   * 一只广播喇叭花被刷出来了（自然刷出或调试强制刷出，别人的广播引来的不算），参数是刷出的游戏时间。
+   * 存档写完以后调用；网络层据此告诉服务器（P3，11 文档 2.3）。
+   */
+  onHornSpawn?: (at: number) => void;
+}
+
+/** 这只遭遇要不要往外广播（P3）：是广播喇叭花，并且不是别人的广播引来的。 */
+function isBroadcastableHorn(encounter: Encounter | null): boolean {
+  return (
+    encounter !== null &&
+    encounter.fromHorn !== true &&
+    findCreature(encounter.creatureId).special === 'horn'
+  );
 }
 
 /** 创建游戏状态。时钟、随机数、存储都由参数注入，测试里可以换成假的。 */
 export function createGameStore(deps: GameStoreDeps): StoreApi<GameState> {
-  const { clock, rng, storage, onSaveError } = deps;
+  const { clock, rng, storage, onSaveError, onHornSpawn } = deps;
   let lastSaveErrorAt: number | null = null;
 
   const reportSaveError = (at: number): void => {
@@ -352,6 +375,13 @@ export function createGameStore(deps: GameStoreDeps): StoreApi<GameState> {
       }
 
       commit({ world }, now, eventsToLog(result.events));
+      // 自然刷出的广播喇叭花告诉网络层（存档写完以后，P3）
+      for (const event of result.events) {
+        const encounter = world.locations[event.location].encounter;
+        if (event.type === 'spawn' && isBroadcastableHorn(encounter)) {
+          onHornSpawn?.(now);
+        }
+      }
     };
 
     return {
@@ -840,6 +870,29 @@ export function createGameStore(deps: GameStoreDeps): StoreApi<GameState> {
         }
         return outcomes;
       },
+      receiveHorn(location, at, fromName) {
+        const now = clock.now();
+        const save = get().save;
+        if (!isHornFresh(at, now) || !activeLocations(save.dex.caught.length).includes(location)) {
+          return false;
+        }
+        const horn = findCreatureBySpecial('horn');
+        if (horn === undefined) {
+          return false;
+        }
+        const world = hornArrival(save.world, location, horn.id, now, rng);
+        if (world === null) {
+          return false;
+        }
+        commit({ world }, now, [
+          {
+            at: now,
+            text: `horn: ${fromName} 的广播把广播喇叭花引来了 @${locations[location].name}`,
+            tone: 'plain',
+          },
+        ]);
+        return true;
+      },
       setLoadout(uid, skills) {
         const next = withLoadout(get().save, uid, skills);
         if (next !== null) {
@@ -922,6 +975,9 @@ export function createGameStore(deps: GameStoreDeps): StoreApi<GameState> {
             set({ nextShiny: false });
           }
           commit({ world: result.world }, now);
+          if (isBroadcastableHorn(get().save.world.locations[location].encounter)) {
+            onHornSpawn?.(now);
+          }
         },
         clearEncounters() {
           const now = clock.now();
@@ -1052,6 +1108,7 @@ export const gameStore = createGameStore({
   rng,
   storage: localStorageAdapter,
   onSaveError: notifySaveError,
+  onHornSpawn: notifyHornSpawn,
 });
 
 /** 界面里取游戏状态的 hook，selector 与 zustand 相同。 */

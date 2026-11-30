@@ -8,9 +8,11 @@ import { createApiClient } from './api';
 import { createBattleNotice } from './battle-notice';
 import { createCoopNotice } from './coop-notice';
 import { readAuth } from './auth-storage';
+import { createHornSender } from './horn-notice';
 import { createSyncEngine } from './sync';
 import { createTradeNotice } from './trade-notice';
 import { evolutionQueue } from '../state/evolution-queue';
+import { subscribeHornSpawn } from '../state/horn-spawn';
 
 /**
  * 网络和同步的单例（C2 3.8）。界面只从这里取，测试里直接用 createXxx 传假的依赖。
@@ -36,6 +38,13 @@ const tradeNotice = createTradeNotice({
 const coopNotice = createCoopNotice({
   notify: (notice) => toast(notice),
 });
+
+/** 自然刷出的广播喇叭花告诉服务器（P3，11 文档 2.3）：没登录（离线玩）就不发。 */
+const hornSender = createHornSender({
+  api: apiClient,
+  isLoggedIn: () => sessionStore.getState().user !== null,
+});
+subscribeHornSpawn((at) => hornSender.send(at));
 
 export const syncEngine = createSyncEngine({
   api: apiClient,

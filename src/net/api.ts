@@ -28,9 +28,13 @@ import {
   type CoopListResponse,
   type CoopView,
   type CreateCoopRequest,
+  type CreateHornRequest,
+  type CreateHornResponse,
   type CreateTradeRequest,
   type FirstCatchEntry,
   type FirstCatchesResponse,
+  type HornItem,
+  type HornsResponse,
   type InboxResponse,
   type JoinCoopResponse,
   type LeaderboardEntry,
@@ -133,6 +137,10 @@ export interface ApiClient {
   broadcasts(after?: number): Promise<BroadcastItem[]>;
   /** 每种精灵的首抓（C5，S31）。 */
   firstCatches(): Promise<FirstCatchEntry[]>;
+  /** 告诉服务器自己刷出了一只广播喇叭花（P3，11 文档 2.3）。同一个人 windowMs 内只记一条。 */
+  sendHorn(req: CreateHornRequest): Promise<CreateHornResponse>;
+  /** 别人发的、有效期内、编号比 after 大的广播喇叭花，编号从小到大（P3）。 */
+  horns(after?: number): Promise<HornItem[]>;
 }
 
 /** 和 fetch 同形的函数，测试里传假的。 */
@@ -305,6 +313,16 @@ export function createApiClient(deps: ApiClientDeps): ApiClient {
       const { status, data } = await call('GET', '/api/first-catches');
       return required(status, data, asFirstCatchesResponse(data)).entries;
     },
+    async sendHorn(req) {
+      const body: CreateHornRequest = req;
+      const { status, data } = await call('POST', '/api/horns', body);
+      return required(status, data, asCreateHornResponse(data));
+    },
+    async horns(after) {
+      const query = after === undefined ? '' : `?after=${after}`;
+      const { status, data } = await call('GET', `/api/horns${query}`);
+      return required(status, data, asHornsResponse(data)).horns;
+    },
   };
 }
 
@@ -386,6 +404,7 @@ function asSyncResponse(value: unknown): SyncResponse | null {
     locked: optionalStrings(value.locked),
     latestBroadcast: optionalNumber(value.latestBroadcast),
     coopOpen: optionalNumber(value.coopOpen),
+    latestHorn: optionalNumber(value.latestHorn),
   };
 }
 
@@ -654,6 +673,42 @@ function asBroadcastsResponse(value: unknown): BroadcastsResponse | null {
   }
   const broadcasts = allOf(value.broadcasts, asBroadcastItem);
   return broadcasts === null ? null : { broadcasts };
+}
+
+/** POST /api/horns（P3）。 */
+function asCreateHornResponse(value: unknown): CreateHornResponse | null {
+  return isRecord(value) && typeof value.recorded === 'boolean'
+    ? { recorded: value.recorded }
+    : null;
+}
+
+function asHornItem(value: unknown): HornItem | null {
+  if (
+    !isRecord(value) ||
+    typeof value.id !== 'number' ||
+    typeof value.userId !== 'number' ||
+    typeof value.userName !== 'string' ||
+    typeof value.location !== 'string' ||
+    typeof value.at !== 'number'
+  ) {
+    return null;
+  }
+  return {
+    id: value.id,
+    userId: value.userId,
+    userName: value.userName,
+    location: value.location,
+    at: value.at,
+  };
+}
+
+/** GET /api/horns（P3）。 */
+function asHornsResponse(value: unknown): HornsResponse | null {
+  if (!isRecord(value)) {
+    return null;
+  }
+  const horns = allOf(value.horns, asHornItem);
+  return horns === null ? null : { horns };
 }
 
 function asFirstCatchEntry(value: unknown): FirstCatchEntry | null {

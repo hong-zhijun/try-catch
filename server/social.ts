@@ -166,8 +166,8 @@ function firstCatches(db: Database.Database): FirstCatchEntry[] {
     .all();
 }
 
-/** GET /api/broadcasts 的 after 查询参数：没有或为空是 undefined；有就必须是非负整数。 */
-function readAfter(raw: string | null): number | undefined {
+/** GET /api/broadcasts 和 GET /api/horns 的 after 查询参数：没有或为空是 undefined；有就必须是非负整数。 */
+export function readAfter(raw: string | null): number | undefined {
   if (raw === null || raw === '') {
     return undefined;
   }

@@ -442,3 +442,42 @@ describe('createApiClient：C5 的排行、广播、首抓接口', () => {
     );
   });
 });
+
+describe('createApiClient：P3 的广播喇叭花接口', () => {
+  it('sendHorn() 把 at 放进请求体，返回 recorded；horns(after) 带 after 查询参数并解析列表', async () => {
+    const fetch = vi.fn<FetchLike>(async (_url, init) => {
+      if (init?.method === 'POST') {
+        return jsonResponse(201, { recorded: true });
+      }
+      return jsonResponse(200, {
+        horns: [{ id: 3, userId: 2, userName: '乙', location: 'message-queue', at: 5 }],
+      });
+    });
+    const api = createApiClient({ getToken: () => 't', fetch });
+
+    expect(await api.sendHorn({ at: 5 })).toEqual({ recorded: true });
+    expect(JSON.parse(String(fetch.mock.calls[0][1]?.body))).toEqual({ at: 5 });
+    expect(await api.horns(2)).toEqual([
+      { id: 3, userId: 2, userName: '乙', location: 'message-queue', at: 5 },
+    ]);
+    expect(fetch.mock.calls[1][0]).toBe('/api/horns?after=2');
+  });
+
+  it('horns() 不带 after 时不加查询参数；某一条的结构不对就抛 bad_response；sync() 带上 latestHorn', async () => {
+    const fetch = vi.fn<FetchLike>(async (url) => {
+      if (url === '/api/horns') {
+        return jsonResponse(200, { horns: [{ id: 1, userId: 2, userName: '乙' }] });
+      }
+      return jsonResponse(200, { rev: 1, appVersion: '0.3.0', saveVersion: 6, latestHorn: 4 });
+    });
+    const api = createApiClient({ getToken: () => null, fetch });
+
+    const error: unknown = await api.horns().catch((e) => e);
+    expect(fetch.mock.calls[0][0]).toBe('/api/horns');
+    expect(error).toBeInstanceOf(ApiError);
+    if (error instanceof ApiError) {
+      expect(error.code).toBe('bad_response');
+    }
+    expect((await api.sync()).latestHorn).toBe(4);
+  });
+});

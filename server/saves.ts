@@ -18,6 +18,7 @@ import { ingestCatches, latestBroadcastId } from './catches';
 import { APP_VERSION, serverConfig } from './config';
 import { coopOpenCount, expireCoops } from './coop';
 import { HttpError, type ApiResponse, type Router } from './http';
+import { latestHornId } from './horns';
 import { unreadBattleCount } from './pvp';
 import { readSaveRow } from './save-store';
 import {
@@ -116,6 +117,8 @@ export function registerSaveRoutes(router: Router, deps: SaveDeps): void {
     const user = requireUser(req, db, now);
     expireTrades(db, now);
     expireCoops(db, now);
+    // 别人发的、还在有效期内的最新一条喇叭花（P3）：没有就不带这个字段
+    const latestHorn = latestHornId(db, user.id, now);
     const body: SyncResponse = {
       rev: readSaveRow(db, user.id)?.rev ?? 0,
       appVersion: APP_VERSION,
@@ -126,6 +129,7 @@ export function registerSaveRoutes(router: Router, deps: SaveDeps): void {
       locked: lockedUids(db, user.id),
       latestBroadcast: latestBroadcastId(db),
       coopOpen: coopOpenCount(db, user.id),
+      ...(latestHorn > 0 ? { latestHorn } : {}),
     };
     return { status: 200, body };
   });

@@ -10,6 +10,7 @@ import {
   createWorld,
   endEncounter,
   forceSpawn,
+  hornArrival,
   LOCATION_IDS,
   locationOfEncounter,
   lostSheepTarget,
@@ -691,5 +692,40 @@ describe('第二批特殊捕捉的世界规则（11 文档 2.2）', () => {
     const crowded = withEncounter('page-404', '067', now);
     crowded.locations.pantry = withEncounter('pantry', '001', now).locations.pantry;
     expect(() => moveEncounter(crowded, 'page-404', 'pantry', later)).toThrow();
+  });
+});
+
+describe('广播喇叭花的引来（P3，11 文档 2.3）', () => {
+  it('地点空着：生成一只新个体，机会满、标记 fromHorn，其他地点不变', () => {
+    const now = WED_0930;
+    const world = createWorld(now);
+    const next = hornArrival(world, 'message-queue', '081', now, createRng(3));
+    const encounter = next?.locations['message-queue'].encounter;
+    expect(encounter).toMatchObject({
+      creatureId: '081',
+      location: 'message-queue',
+      createdAt: now,
+      attemptsLeft: spawnConfig.attempts,
+      fromHorn: true,
+    });
+    expect(next?.locations.pantry).toEqual(world.locations.pantry);
+  });
+
+  it('地点上已经有遭遇：返回 null', () => {
+    const now = WED_0930;
+    const world = withEncounter('message-queue', '019', now);
+    expect(hornArrival(world, 'message-queue', '081', now, createRng(3))).toBeNull();
+  });
+
+  it('地点上有等着回来的僵尸进程蟹：返回 null，不盖掉它的回来记录', () => {
+    const now = WED_0930;
+    const world = createWorld(now);
+    world.locations['message-queue'] = {
+      encounter: null,
+      nextRefreshAt: now + MIN,
+      empty: false,
+      respawn: { creatureId: '077', returns: 1 },
+    };
+    expect(hornArrival(world, 'message-queue', '081', now, createRng(3))).toBeNull();
   });
 });

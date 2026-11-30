@@ -6,6 +6,7 @@ import { battleWildSpecs } from '../core/twins';
 import { creatures } from '../data/creatures';
 import { locations } from '../data/locations';
 import { spawnConfig } from '../data/spawn-config';
+import { specialConfig } from '../data/special-config';
 import type { LocationId } from '../data/types';
 import type { Encounter } from '../core/world';
 import { defaultLoadout, expGain, skillsKnownAt } from '../core/stats';
@@ -1587,5 +1588,110 @@ describe('第二批特殊捕捉的存档行为（11 文档 2.2）', () => {
 
     store.getState().revealDisguise('database');
     expect(store.getState().save).toBe(after);
+  });
+});
+
+describe('广播喇叭花（P3，11 文档 2.3）', () => {
+  const WINDOW = specialConfig.horn.windowMs;
+
+  /** 带上刷出通知的游戏状态：onHornSpawn 记下每次通知的游戏时间。 */
+  function setupWithHorn(start: number) {
+    const clock = createGameClock(createManualClock(start));
+    const onHornSpawn = vi.fn<(at: number) => void>();
+    const store = createGameStore({
+      clock,
+      rng: createRng(12),
+      storage: memoryStorage(),
+      onHornSpawn,
+    });
+    return { store, onHornSpawn };
+  }
+
+  function encounterOf(store: ReturnType<typeof setupWithHorn>['store'], location: LocationId) {
+    return store.getState().save.world.locations[location].encounter;
+  }
+
+  it('别人的广播引来：地点开放、没有遭遇、时间有效，就在消息队列生成一只（fromHorn），写日志，返回 true', () => {
+    const { store } = setupWithHorn(WED_0930);
+    store.getState().debug.markAllCaught();
+
+    expect(store.getState().receiveHorn('message-queue', WED_0930, '乙')).toBe(true);
+    expect(encounterOf(store, 'message-queue')).toMatchObject({
+      creatureId: '081',
+      location: 'message-queue',
+      fromHorn: true,
+    });
+    expect(store.getState().save.log[0]?.text).toBe('horn: 乙 的广播把广播喇叭花引来了 @消息队列');
+  });
+
+  it('消息队列已经有遭遇：不覆盖，返回 false，存档一点都不变', () => {
+    const { store } = setupWithHorn(WED_0930);
+    store.getState().debug.markAllCaught();
+    store.getState().debug.forceSpawn('message-queue', '019');
+    const before = store.getState().save;
+
+    expect(store.getState().receiveHorn('message-queue', WED_0930, '乙')).toBe(false);
+    expect(store.getState().save).toBe(before);
+    expect(encounterOf(store, 'message-queue')?.creatureId).toBe('019');
+  });
+
+  it('地点还没开放：不生成，返回 false', () => {
+    const { store } = setupWithHorn(WED_0930);
+    const before = store.getState().save;
+
+    expect(store.getState().receiveHorn('message-queue', WED_0930, '乙')).toBe(false);
+    expect(store.getState().save).toBe(before);
+  });
+
+  it('广播的时间超过有效期（太早或太晚）：不生成；刚好在有效期边界上的算有效', () => {
+    const { store } = setupWithHorn(WED_0930);
+    store.getState().debug.markAllCaught();
+
+    expect(store.getState().receiveHorn('message-queue', WED_0930 - WINDOW - 1, '乙')).toBe(false);
+    expect(store.getState().receiveHorn('message-queue', WED_0930 + WINDOW + 1, '乙')).toBe(false);
+    expect(encounterOf(store, 'message-queue')).toBeNull();
+
+    expect(store.getState().receiveHorn('message-queue', WED_0930 - WINDOW, '乙')).toBe(true);
+  });
+
+  it('调试强制刷出喇叭花：通知一次，参数是刷出的时间；强制刷出别的精灵不通知', () => {
+    const { store, onHornSpawn } = setupWithHorn(WED_0930);
+
+    store.getState().debug.forceSpawn('message-queue', '081');
+    expect(onHornSpawn).toHaveBeenCalledTimes(1);
+    expect(onHornSpawn).toHaveBeenLastCalledWith(WED_0930);
+
+    store.getState().debug.forceSpawn('pantry', '033');
+    expect(onHornSpawn).toHaveBeenCalledTimes(1);
+  });
+
+  it('别人的广播引来的喇叭花不再往外通知：receiveHorn 不通知，之后的刷新也不因为它通知', () => {
+    const { store, onHornSpawn } = setupWithHorn(WED_0930);
+    store.getState().debug.markAllCaught();
+    expect(store.getState().receiveHorn('message-queue', WED_0930, '乙')).toBe(true);
+
+    store.getState().tick();
+    expect(onHornSpawn).not.toHaveBeenCalled();
+  });
+
+  it('自然刷出的喇叭花：tick 刷出它时通知一次（找一个会刷出它的随机种子）', () => {
+    for (let seed = 1; seed <= 300; seed++) {
+      const clock = createGameClock(createManualClock(WED_0930));
+      const onHornSpawn = vi.fn<(at: number) => void>();
+      const store = createGameStore({
+        clock,
+        rng: createRng(seed),
+        storage: memoryStorage(),
+        onHornSpawn,
+      });
+      store.getState().debug.markAllCaught();
+      store.getState().tick();
+      if (encounterOf(store, 'message-queue')?.creatureId === '081') {
+        expect(onHornSpawn).toHaveBeenCalledTimes(1);
+        expect(onHornSpawn).toHaveBeenCalledWith(WED_0930);
+        return;
+      }
+    }
+    throw new Error('300 个种子里都没有刷出广播喇叭花，检查测试的前提');
   });
 });

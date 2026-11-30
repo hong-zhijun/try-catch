@@ -66,6 +66,11 @@ export interface SyncResponse {
   latestBroadcast?: number;
   /** 别人挂着的、还没过期的协作求助数（C6，S33）：大于 0 时前端去取 GET /api/coop。 */
   coopOpen?: number;
+  /**
+   * 别人发的、还在有效期内的最新一条广播喇叭花的编号（P3，11 文档 2.3）：比手里的水位大，就去取 GET /api/horns。
+   * 没有就不带。
+   */
+  latestHorn?: number;
 }
 
 /** 协作求助的状态（C6，S33–S35）。 */
@@ -157,6 +162,30 @@ export interface FirstCatchEntry {
 /** GET /api/first-catches：每种已有人抓到的精灵一条。 */
 export interface FirstCatchesResponse {
   entries: FirstCatchEntry[];
+}
+
+/** POST /api/horns 的请求体（P3，11 文档 2.3）：自然刷出一只广播喇叭花的游戏时间（毫秒）。 */
+export interface CreateHornRequest {
+  at: number;
+}
+
+/** POST /api/horns 的响应：recorded 为 false 表示同一个人在 windowMs 内已经记过一条，这次没有新增。 */
+export interface CreateHornResponse {
+  recorded: boolean;
+}
+
+/** 一条广播喇叭花（P3）：location 是地点编号，at 是刷出时的游戏时间（毫秒）。 */
+export interface HornItem {
+  id: number;
+  userId: number;
+  userName: string;
+  location: string;
+  at: number;
+}
+
+/** GET /api/horns：别人发的、有效期内、编号比 after 大的，编号从小到大。 */
+export interface HornsResponse {
+  horns: HornItem[];
 }
 
 /** 同事页的一张卡片（C3，S22）：除自己以外的每位玩家。 */

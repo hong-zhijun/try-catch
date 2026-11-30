@@ -12,6 +12,7 @@ import {
   CLIENT_VERSION,
   type BroadcastItem,
   type CoopView,
+  type HornItem,
   type SaveGetResponse,
   type SavePutResponse,
   type SyncResponse,
@@ -22,6 +23,7 @@ import { createSessionStore, type SessionState } from '../state/session-store';
 import type { KeyValueStorage } from '../state/storage';
 import { ApiError, NetworkError, type ApiClient } from './api';
 import { AUTH_KEY, writeAuth } from './auth-storage';
+import { HORN_KEY } from './horn-notice';
 import { createSyncEngine, readSyncMeta, SYNC_KEY, type SyncEngine, type SyncNotice } from './sync';
 
 const NOW = 1_764_300_000_000;
@@ -59,6 +61,7 @@ function fakeApi() {
   const broadcasts = vi.fn<ApiClient['broadcasts']>(async () => []);
   const firstCatches = vi.fn<ApiClient['firstCatches']>(async () => []);
   const coop = vi.fn<ApiClient['coop']>(async () => ({ open: [], mine: null }));
+  const horns = vi.fn<ApiClient['horns']>(async () => []);
   const sync = vi.fn<ApiClient['sync']>();
   sync.mockResolvedValue({ rev: 0, appVersion: CLIENT_VERSION, saveVersion: SAVE_VERSION_NOW });
   const getSave = vi.fn<ApiClient['getSave']>();
@@ -96,8 +99,21 @@ function fakeApi() {
     startCoop: vi.fn<ApiClient['startCoop']>(),
     coop,
     joinCoop: vi.fn<ApiClient['joinCoop']>(),
+    sendHorn: vi.fn<ApiClient['sendHorn']>(async () => ({ recorded: true })),
+    horns,
   };
-  return { api, sync, getSave, putSave, inbox, ackDeliveries, broadcasts, firstCatches, coop };
+  return {
+    api,
+    sync,
+    getSave,
+    putSave,
+    inbox,
+    ackDeliveries,
+    broadcasts,
+    firstCatches,
+    coop,
+    horns,
+  };
 }
 
 /**
@@ -934,5 +950,133 @@ describe('协作捕捉（C6，S33–S35）', () => {
     expect(got?.traits).toEqual(expect.objectContaining({ indent: expect.any(String) }));
     expect(h.api.putSave).toHaveBeenCalledTimes(1);
     expect(h.api.ackDeliveries).toHaveBeenCalledWith(['coop-helper-1']);
+  });
+});
+
+function hornOf(id: number, userId: number, userName: string, at = NOW): HornItem {
+  return { id, userId, userName, location: 'message-queue', at };
+}
+
+/** 假的服务器喇叭列表：按 after 返回编号更大的，从小到大（和服务端一致，只给别人的由调用方放进去）。 */
+function serveHorns(h: Harness, list: HornItem[]): void {
+  h.api.horns.mockImplementation(async (after) =>
+    list.filter((item) => item.id > (after ?? 0)).sort((a, b) => a.id - b.id),
+  );
+}
+
+/** 同一台设备上的水位（tc.horn）。 */
+function hornWatermarkOf(storage: KeyValueStorage): unknown {
+  const raw = storage.get(HORN_KEY);
+  return raw === null ? null : JSON.parse(raw);
+}
+
+describe('广播喇叭花（P3，11 文档 2.3）', () => {
+  it('登录后第一次轮询：水位设成当前最新，不补历史（不取列表、不弹、不引来）', async () => {
+    const h = syncedHarness();
+    h.game.getState().debug.markAllCaught();
+    const list = [hornOf(1, 2, '乙'), hornOf(2, 2, '乙')];
+    serveHorns(h, list);
+    h.api.sync.mockResolvedValue(syncInfo({ latestHorn: 2 }));
+    await h.engine.start(USER);
+
+    await pass(syncConfig.pollVisibleMs + 1);
+    expect(h.api.horns).not.toHaveBeenCalled();
+    expect(h.notices).toEqual([]);
+    expect(h.game.getState().save.world.locations['message-queue'].encounter).toBeNull();
+    expect(hornWatermarkOf(h.storage)).toEqual({ userId: USER.id, seen: 2 });
+  });
+
+  it('之后新来的、别人的喇叭花：弹一条 Toast，消息队列引来一只（fromHorn）；自己发的不弹不引来', async () => {
+    const h = syncedHarness();
+    h.game.getState().debug.markAllCaught();
+    const list: HornItem[] = [];
+    serveHorns(h, list);
+    h.api.sync.mockResolvedValue(syncInfo({ latestHorn: 0 }));
+    await h.engine.start(USER);
+    await pass(syncConfig.pollVisibleMs + 1);
+
+    list.push(hornOf(1, 2, '乙'));
+    h.api.sync.mockResolvedValue(syncInfo({ latestHorn: 1 }));
+    await pass(syncConfig.pollVisibleMs);
+    expect(h.api.horns).toHaveBeenLastCalledWith(0);
+    expect(h.notices).toEqual([{ type: 'info', title: '📢 乙 在消息队列遇到了广播喇叭花' }]);
+    expect(h.game.getState().save.world.locations['message-queue'].encounter).toMatchObject({
+      creatureId: '081',
+      fromHorn: true,
+    });
+    expect(hornWatermarkOf(h.storage)).toEqual({ userId: USER.id, seen: 1 });
+
+    // 自己发的（服务器不会在 latestHorn 里算，但万一混进列表）：不弹，也不再引来；别人的 3 号照常处理
+    list.push(hornOf(2, USER.id, '甲'), hornOf(3, 3, '丙'));
+    h.api.sync.mockResolvedValue(syncInfo({ latestHorn: 3 }));
+    await pass(syncConfig.pollVisibleMs);
+    expect(h.api.horns).toHaveBeenLastCalledWith(1);
+    expect(h.notices.map((notice) => notice.title)).toEqual([
+      '📢 乙 在消息队列遇到了广播喇叭花',
+      '📢 丙 在消息队列遇到了广播喇叭花',
+    ]);
+    expect(hornWatermarkOf(h.storage)).toEqual({ userId: USER.id, seen: 3 });
+  });
+
+  it('消息队列已经有遭遇：只弹 Toast，遭遇不覆盖', async () => {
+    const h = syncedHarness();
+    h.game.getState().debug.markAllCaught();
+    h.game.getState().debug.forceSpawn('message-queue', '019');
+    const list: HornItem[] = [];
+    serveHorns(h, list);
+    h.api.sync.mockResolvedValue(syncInfo({ latestHorn: 0 }));
+    await h.engine.start(USER);
+    await pass(syncConfig.pollVisibleMs + 1);
+
+    list.push(hornOf(1, 2, '乙'));
+    h.api.sync.mockResolvedValue(syncInfo({ latestHorn: 1 }));
+    await pass(syncConfig.pollVisibleMs);
+    expect(h.notices).toHaveLength(1);
+    const encounter = h.game.getState().save.world.locations['message-queue'].encounter;
+    expect(encounter).toMatchObject({ creatureId: '019' });
+    expect(encounter?.fromHorn).toBeUndefined();
+  });
+
+  it('老板键模式下不弹 Toast，但照样在消息队列引来一只', async () => {
+    const h = syncedHarness();
+    h.game.getState().debug.markAllCaught();
+    const list: HornItem[] = [];
+    serveHorns(h, list);
+    h.api.sync.mockResolvedValue(syncInfo({ latestHorn: 0 }));
+    await h.engine.start(USER);
+    await pass(syncConfig.pollVisibleMs + 1);
+
+    list.push(hornOf(1, 2, '乙'));
+    h.api.sync.mockResolvedValue(syncInfo({ latestHorn: 1 }));
+    h.quiet.value = true;
+    await pass(syncConfig.pollVisibleMs);
+    expect(h.notices).toEqual([]);
+    const encounter = h.game.getState().save.world.locations['message-queue'].encounter;
+    expect(encounter?.fromHorn).toBe(true);
+  });
+
+  it('刷新页面（新的引擎、同一个存储）：水位还在，已经处理过的不再处理', async () => {
+    const h = syncedHarness();
+    h.game.getState().debug.markAllCaught();
+    const list: HornItem[] = [];
+    serveHorns(h, list);
+    h.api.sync.mockResolvedValue(syncInfo({ latestHorn: 0 }));
+    await h.engine.start(USER);
+    await pass(syncConfig.pollVisibleMs + 1);
+    list.push(hornOf(1, 2, '乙'));
+    h.api.sync.mockResolvedValue(syncInfo({ latestHorn: 1 }));
+    await pass(syncConfig.pollVisibleMs);
+    expect(h.notices).toHaveLength(1);
+
+    // 重新打开：存档和同步状态都从存储里来，云端的版本和本机记的一致
+    const reloaded = setup(h.storage);
+    const rev = readSyncMeta(h.storage).rev;
+    reloaded.api.getSave.mockResolvedValue({ rev, save: asCloud(reloaded.game.getState().save) });
+    serveHorns(reloaded, list);
+    reloaded.api.sync.mockResolvedValue(syncInfo({ latestHorn: 1 }));
+    await reloaded.engine.start(USER);
+    await pass(syncConfig.pollVisibleMs + 1);
+    expect(reloaded.api.horns).not.toHaveBeenCalled();
+    expect(reloaded.notices).toEqual([]);
   });
 });
