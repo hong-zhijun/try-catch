@@ -1,0 +1,276 @@
+import { versionOf } from '../../../core/individual';
+import { battleConfig } from '../../../data/battle-config';
+import { catchBlocks } from '../../../data/catch-blocks';
+import { creatures } from '../../../data/creatures';
+import { families } from '../../../data/families';
+import {
+  gymConfig,
+  gyms,
+  tierName,
+  badgeName,
+  type GymClear,
+  type GymTier,
+} from '../../../data/gyms';
+import { rarities } from '../../../data/rarities';
+import { spawnConfig } from '../../../data/spawn-config';
+import { stageConfig } from '../../../data/stage-config';
+import { supplyConfig } from '../../../data/supply-config';
+import type { FamilyId, RarityId } from '../../../data/types';
+import { cx } from '../../cx';
+import { Button } from '../../components/Button';
+import { ExpBar } from '../../components/ExpBar';
+import { FamilyLabel } from '../../components/FamilyLabel';
+import { FileCard, type FileStatus } from '../../components/FileCard';
+import { GymBadge } from '../../components/GymBadge';
+import { Modal } from '../../components/Modal';
+import { RarityStamp } from '../../components/RarityStamp';
+import { StageStamp } from '../../components/StageStamp';
+import styles from './GuideDialog.module.css';
+
+export interface GuideDialogProps {
+  open: boolean;
+  onClose: () => void;
+}
+
+/** 克制链：从续命系开始，顺着「克制谁」走一圈回到起点（01 文档 3.3）。 */
+function counterChain(): FamilyId[] {
+  const start: FamilyId = 'life';
+  const chain: FamilyId[] = [start];
+  const beats: Record<FamilyId, FamilyId> = battleConfig.strongAgainst;
+  let next = beats[start];
+  while (next !== start && chain.length <= Object.keys(families).length) {
+    chain.push(next);
+    next = beats[next];
+  }
+  chain.push(start);
+  return chain;
+}
+
+const RARITY_ORDER = (Object.keys(rarities) as RarityId[]).sort(
+  (a, b) => rarities[a].order - rarities[b].order,
+);
+const WEIGHT_TOTAL = RARITY_ORDER.reduce((sum, id) => sum + spawnConfig.rarityWeights[id], 0);
+
+/** 稀有度对应的最低一级捕获块（捕获块等级 = 稀有度序号，07 E20）。 */
+function blockFor(rarity: RarityId) {
+  return catchBlocks.find((block) => block.tier === rarities[rarity].order);
+}
+
+/** 图鉴示例：配置里前三只野生精灵，分别当作已抓到、遇到没抓、没遇到。 */
+const DEX_SAMPLES: { status: FileStatus; label: string }[] = [
+  { status: 'caught', label: '抓到了：彩色立绘' },
+  { status: 'seen', label: '遇到没抓：剪影' },
+  { status: 'unseen', label: '没遇到：问号' },
+];
+const DEX_CREATURES = creatures.filter((creature) => creature.wild).slice(0, DEX_SAMPLES.length);
+
+const STAGES = stageConfig.order;
+const GYM_TIERS: GymTier[] = [1, 2, 3];
+const SAMPLE_GYM = gyms[0];
+
+/**
+ * 玩法说明：顶栏「玩法」按钮打开，每个账号第一次进游戏时自动弹一次。
+ * 说明里的数字都从配置里读，族群、稀有度、阶段、徽章用游戏里一样的标签和章。
+ */
+export function GuideDialog({ open, onClose }: GuideDialogProps) {
+  const chain = counterChain();
+  return (
+    <Modal
+      open={open}
+      onClose={onClose}
+      size="wide"
+      title="玩法说明"
+      footer={
+        <Button variant="primary" onClick={onClose}>
+          知道了
+        </Button>
+      }
+    >
+      <p className={styles.lead}>
+        公司楼层里藏着一群程序员梗变成的精灵：Bug、框架、咖啡、祖传代码……摸鱼的时候去各个房间转转，把它们抓进图鉴，养大了去打道馆、和同事对战。这份说明随时可以点顶栏的「玩法」再打开。
+      </p>
+
+      <section className={styles.block}>
+        <h4 className={styles.sub}>怎么玩</h4>
+        <ol className={styles.steps}>
+          <li>
+            <b>去楼层转转。</b>
+            每个房间按你电脑上的真实时间刷精灵，不同时段出的不一样，当前时段写在顶栏右上角。一个房间同时只有一只，没人管就自己走掉，走了之后过一阵再刷下一只。
+          </li>
+          <li>
+            <b>遇到了：直接抓，或者先打一架。</b>先用自己队伍里的精灵把它打残，剩的体力越少越好抓。
+          </li>
+          <li>
+            <b>抓：时机条。</b>
+            指针来回跑，点一下（或按空格）停在判定区里算「接住」，接住后还要「按住」才算抓到。每只有
+            3 次机会，用完它就跑了。
+          </li>
+          <li>
+            <b>养成。</b>
+            战斗拿经验升级，到了条件会进化成另一种精灵；抓到重复的同种精灵，可以合并给它升阶。
+          </li>
+          <li>
+            <b>工作台上的其他事。</b>
+            领用处每天领捕获块；道馆挑战馆主拿徽章；同事那里可以挑战别人的防守队，也能交换精灵。
+          </li>
+        </ol>
+      </section>
+
+      <section className={styles.block}>
+        <h4 className={styles.sub}>族群和克制</h4>
+        <p className={styles.text}>
+          五个族群，同时就是战斗属性。顺着箭头前一个克制后一个：打它伤害 ×
+          {battleConfig.effectiveness.strong}，反过来只有 ×{battleConfig.effectiveness.weak}。
+        </p>
+        <div className={styles.chain}>
+          {chain.map((family, index) => (
+            <span key={`${family}-${index}`} className={styles.link}>
+              {index > 0 && (
+                <span className={styles.arrow} aria-label="克制">
+                  →
+                </span>
+              )}
+              <FamilyLabel family={family} />
+            </span>
+          ))}
+        </div>
+      </section>
+
+      <section className={styles.block}>
+        <h4 className={styles.sub}>稀有度和捕获块</h4>
+        <p className={styles.text}>
+          稀有度按日志级别分五级，越往下越少见、越难抓（判定区更窄、指针更快）。抓的时候要用够级别的捕获块，级别不够接不住；用得太高级反而更容易挣脱，默认会选刚好够用的那一级。
+        </p>
+        <div className={styles.table}>
+          <div className={styles.head}>
+            <span>稀有度</span>
+            <span>出现率</span>
+            <span>至少要用</span>
+          </div>
+          {RARITY_ORDER.map((rarity) => {
+            const block = blockFor(rarity);
+            return (
+              <div key={rarity} className={styles.row}>
+                <span>
+                  <RarityStamp rarity={rarity} />
+                </span>
+                <span className="num">
+                  {Math.round((spawnConfig.rarityWeights[rarity] / WEIGHT_TOTAL) * 100)}%
+                </span>
+                <span>
+                  {block !== undefined && (
+                    <>
+                      <code className={styles.code}>{block.code}</code>
+                      <span className={styles.note}>{block.name}</span>
+                    </>
+                  )}
+                </span>
+              </div>
+            );
+          })}
+        </div>
+        <p className={styles.text}>
+          拼写捕获块不限量；其他的每天去工作台的领用处领（每天运行时 ×{supplyConfig.daily.runtime}
+          、异常 ×{supplyConfig.daily.exception}，连续领 {supplyConfig.streakLength}{' '}
+          天有额外奖励），也可以把重复的精灵在花名册里归档换复用点，再拿复用点兑换。抓到 ERROR
+          及以上会全服广播。
+        </p>
+      </section>
+
+      <section className={styles.block}>
+        <h4 className={styles.sub}>等级就是版本号</h4>
+        <p className={styles.text}>
+          等级写成版本号：Lv.23 显示为 <code className={styles.code}>{versionOf(23)}</code>，Lv.5
+          显示为 <code className={styles.code}>{versionOf(5)}</code>
+          。战斗打倒对手拿经验，经验条满了升一级。
+        </p>
+        <div className={styles.exp}>
+          <span className="num">{versionOf(23, 'beta')}</span>
+          <ExpBar exp={120} need={300} />
+        </div>
+      </section>
+
+      <section className={styles.block}>
+        <h4 className={styles.sub}>发布阶段（升阶）</h4>
+        <p className={styles.text}>
+          新抓到的都是 alpha。把另一只同种精灵合并进来（被合并的那只就没了）可以升一阶，每升一阶属性
+          +{Math.round(stageConfig.statBonusPerStage * 100)}%、等级上限也提高，只有 LTS
+          能练到满级。升阶和进化不一样：进化变成另一种精灵，升阶还是这一只，名字和编号不变，版本号后面带上阶段。
+        </p>
+        <div className={cx(styles.table, styles.stages)}>
+          <div className={styles.head}>
+            <span>阶段</span>
+            <span>等级上限</span>
+            <span>升阶要合并</span>
+          </div>
+          {STAGES.map((stage) => {
+            const cost = stage === 'lts' ? null : stageConfig.mergeCost[stage];
+            return (
+              <div key={stage} className={styles.row}>
+                <span>
+                  {stageConfig.stampText[stage] === null ? (
+                    <span className={styles.plain}>stable（不盖章）</span>
+                  ) : (
+                    <StageStamp stage={stage} />
+                  )}
+                </span>
+                <span>
+                  Lv.{stageConfig.levelCap[stage]}
+                  <span className={styles.note}>
+                    <code className={styles.code}>
+                      {versionOf(stageConfig.levelCap[stage], stage)}
+                    </code>
+                  </span>
+                </span>
+                <span>{cost === null ? '已经到顶' : `${cost} 只同种`}</span>
+              </div>
+            );
+          })}
+        </div>
+      </section>
+
+      <section className={styles.block}>
+        <h4 className={styles.sub}>图鉴</h4>
+        <p className={styles.text}>每种精灵一张档案卡，按进化链排在一起。</p>
+        <div className={styles.files}>
+          {DEX_CREATURES.map((creature, index) => (
+            <figure key={creature.id} className={styles.file}>
+              <FileCard creature={creature} status={DEX_SAMPLES[index].status} />
+              <figcaption className={styles.caption}>{DEX_SAMPLES[index].label}</figcaption>
+            </figure>
+          ))}
+        </div>
+      </section>
+
+      <section className={styles.block}>
+        <h4 className={styles.sub}>道馆</h4>
+        <p className={styles.text}>
+          {gyms.length} 位馆主各守一个族群，3 对 3
+          你自己操作。每座分一面、二面、终面三轮，过了前一轮才能挑战下一轮，徽章跟着从铜升到银、金。所有道馆一共每天{' '}
+          {gymConfig.dailyLimit} 次、每周 {gymConfig.weeklyLimit} 次，点开打就算一次。
+        </p>
+        <div className={styles.medals}>
+          {GYM_TIERS.map((tier) => (
+            <figure key={tier} className={styles.medal}>
+              <GymBadge gymId={SAMPLE_GYM.id} tier={tier as GymClear} size="md" />
+              <figcaption className={styles.caption}>
+                {tierName(tier)} · {badgeName(tier)}
+              </figcaption>
+            </figure>
+          ))}
+        </div>
+      </section>
+
+      <section className={styles.block}>
+        <h4 className={styles.sub}>摸鱼保命</h4>
+        <ul className={styles.tips}>
+          <li>
+            <kbd className={styles.key}>Esc</kbd>{' '}
+            老板键（电脑上）：一秒切成假表格，游戏暂停，再按一次回来。有弹窗开着时先关弹窗。
+          </li>
+          <li>切到别的标签页游戏自动暂停；有新遭遇时只改标签页标题，不弹窗、不出声。</li>
+        </ul>
+      </section>
+    </Modal>
+  );
+}

@@ -98,6 +98,13 @@
 .logout {
   font-size: var(--fs-sm);
 }
+/* 玩法说明：电脑端写「玩法」，手机端只留一个问号（点击区域 44px） */
+.guide {
+  font-size: var(--fs-sm);
+}
+.guideMark {
+  display: none;
+}
 /* 电脑端只显示「退出登录」，手机端只显示用户名（按钮本身就是用户名） */
 .logoutName {
   display: none;
@@ -112,11 +119,13 @@
 @media (max-width: 768px) {
   /* 360px 宽时 logo、时间、用户名放不下 12px 间距（会横向溢出 5px），所以收到 8px */
   .inner {
-    padding: 10px 16px 8px;
+    padding: 10px var(--sp-3) 8px;
     gap: var(--sp-2);
   }
+  /* 顶栏多了玩法说明的问号按钮：logo 收小一号、去掉字距，用户名再窄一点，360px 宽才放得下 */
   .brand {
-    font-size: var(--fs-18);
+    font-size: var(--fs-15);
+    letter-spacing: 0;
   }
   .brand small {
     display: none;
@@ -133,12 +142,29 @@
   }
   .syncText,
   .who,
-  .logoutText {
+  .logoutText,
+  .guideText {
     display: none;
+  }
+  .guide {
+    min-width: var(--touch);
+    padding: 0;
+  }
+  .guideMark {
+    display: inline;
+    font-family: var(--font-num);
+    font-weight: 700;
+    font-size: var(--fs-md);
+  }
+  /* 要压过按钮组件 .btn.sm 的内边距 */
+  .account .logout {
+    padding: 0 var(--sp-2);
+    letter-spacing: 0;
+    text-indent: 0;
   }
   .logoutName {
     display: inline-block;
-    max-width: 80px;
+    max-width: 64px;
     overflow: hidden;
     text-overflow: ellipsis;
     vertical-align: middle;

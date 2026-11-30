@@ -1,0 +1,200 @@
+/*
+ * 玩法说明弹窗：宽弹出层里一节一节往下排，小标题照道馆结算弹窗（GymResultDialog.module.css）。
+ * 颜色、字号、间距只用样式变量。
+ */
+.lead {
+  margin: var(--sp-2) 0 0;
+  font-family: var(--font-hand);
+  font-size: var(--fs-md);
+  line-height: 1.7;
+  color: var(--c-pen);
+}
+
+.block {
+  margin-top: var(--sp-5);
+}
+.sub {
+  margin: 0 0 var(--sp-2);
+  padding-bottom: var(--sp-1);
+  border-bottom: 1px solid var(--c-line);
+  font-family: var(--font-title);
+  font-weight: 900;
+  font-size: var(--fs-md);
+  letter-spacing: 0.1em;
+}
+.text {
+  margin: var(--sp-2) 0;
+  font-size: var(--fs-md);
+  line-height: 1.7;
+}
+
+.steps {
+  display: grid;
+  gap: var(--sp-2);
+  margin: 0;
+  padding-left: var(--sp-5);
+  font-size: var(--fs-md);
+  line-height: 1.7;
+}
+.tips {
+  display: grid;
+  gap: var(--sp-2);
+  margin: 0;
+  padding-left: var(--sp-5);
+  font-size: var(--fs-md);
+  line-height: 1.7;
+}
+
+/* 克制链：族群标签和箭头排一行，放不下就换行 */
+.chain {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  row-gap: var(--sp-3);
+  margin-top: var(--sp-3);
+}
+.link {
+  display: inline-flex;
+  align-items: center;
+}
+.arrow {
+  padding: 0 var(--sp-2);
+  font-family: var(--font-num);
+  font-weight: 700;
+  font-size: var(--fs-lg);
+  color: var(--c-seal);
+}
+
+/* 阶段表第二列要放「Lv.60 v6.0-LTS」，放宽一点 */
+.stages .head,
+.stages .row {
+  grid-template-columns: 9em 14em 1fr;
+}
+
+/* 三列小表：表头细线，每行底下一条信纸线 */
+.table {
+  display: grid;
+  margin: var(--sp-3) 0;
+  font-size: var(--fs-md);
+}
+.head,
+.row {
+  display: grid;
+  grid-template-columns: 9em 7em 1fr;
+  align-items: center;
+  gap: var(--sp-3);
+  padding: var(--sp-2) 0;
+  border-bottom: 1px dashed var(--c-line);
+}
+.head {
+  padding-top: 0;
+  font-family: var(--font-title);
+  font-weight: 700;
+  font-size: var(--fs-sm);
+  color: var(--c-ink-2);
+  border-bottom-style: solid;
+}
+.code {
+  white-space: nowrap;
+  font-family: var(--font-num);
+  font-weight: 700;
+  font-size: var(--fs-sm);
+  color: var(--c-pen);
+}
+.note {
+  margin-left: var(--sp-2);
+  font-size: var(--fs-sm);
+  color: var(--c-ink-2);
+}
+.plain {
+  font-family: var(--font-num);
+  font-size: var(--fs-sm);
+  color: var(--c-ink-2);
+}
+
+.exp {
+  display: flex;
+  align-items: center;
+  gap: var(--sp-3);
+  max-width: 360px;
+  font-weight: 700;
+}
+.exp > :last-child {
+  flex: 1;
+}
+
+/* 图鉴示例：三张档案卡一排，和图鉴里一样大 */
+.files {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, var(--sz-file-min)));
+  gap: var(--sp-4);
+  margin-top: var(--sp-3);
+}
+.file,
+.medal {
+  margin: 0;
+  display: grid;
+  justify-items: center;
+  gap: var(--sp-2);
+}
+.file {
+  justify-items: stretch;
+}
+.caption {
+  font-family: var(--font-hand);
+  font-size: var(--fs-sm);
+  color: var(--c-pen);
+  text-align: center;
+}
+
+.medals {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--sp-5);
+  margin-top: var(--sp-3);
+}
+
+.key {
+  display: inline-block;
+  min-width: 2.6em;
+  padding: 0 var(--sp-1);
+  border: 1.5px solid var(--c-ink);
+  border-radius: var(--radius-sm);
+  box-shadow: var(--shadow-btn);
+  background: var(--c-sheet);
+  font-family: var(--font-num);
+  font-weight: 700;
+  font-size: var(--fs-sm);
+  text-align: center;
+}
+
+@media (max-width: 768px) {
+  .head,
+  .row {
+    grid-template-columns: 6em 4em 1fr;
+    gap: var(--sp-2);
+  }
+  /* 捕获块的写法太长：手机上在空格处折行；阶段表的版本号不折 */
+  .code {
+    white-space: normal;
+  }
+  .stages .code {
+    white-space: nowrap;
+  }
+  .stages .head,
+  .stages .row {
+    grid-template-columns: 6.5em 8em 1fr;
+  }
+  .note {
+    display: block;
+    margin-left: 0;
+  }
+  /* 和图鉴手机端一样一排两张 */
+  .files {
+    grid-template-columns: 1fr 1fr;
+    gap: var(--sp-3);
+  }
+  .medals {
+    gap: var(--sp-4);
+  }
+}
