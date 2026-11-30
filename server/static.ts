@@ -45,7 +45,8 @@ export function contentTypeOf(filePath: string): string {
 
 /**
  * 缓存策略：/assets/ 下且文件名带构建哈希的 → 长期缓存；其他（包括不带哈希的精灵图片、index.html）→ no-cache。
- * 精灵图片来自 public/assets/，不带哈希，文件名会变，所以不能长期缓存。
+ * 精灵图片来自 public/assets/，不带哈希，内容会变，所以不能长期缓存。
+ * no-cache 不是「不存」，是「每次用之前问一下」：配合 ETag / Last-Modified，没变时只回 304，不重新下载。
  */
 export function cacheControlOf(urlPath: string): string {
   const pathname = urlPath.split('?')[0];
@@ -54,4 +55,47 @@ export function cacheControlOf(urlPath: string): string {
     return 'public, max-age=31536000, immutable';
   }
   return 'no-cache';
+}
+
+/**
+ * 弱 ETag：文件大小 + 修改时间（毫秒取整），和 nginx 的做法一样，不用读文件内容算哈希。
+ * 部署用 rsync 会保留修改时间，内容变了修改时间和大小也会变。
+ */
+export function etagOf(size: number, mtimeMs: number): string {
+  return `W/"${size.toString(16)}-${Math.floor(mtimeMs).toString(16)}"`;
+}
+
+/** Last-Modified 头的值（HTTP 日期，精确到秒）。 */
+export function lastModifiedOf(mtimeMs: number): string {
+  return new Date(Math.floor(mtimeMs / 1000) * 1000).toUTCString();
+}
+
+/**
+ * 浏览器 / CDN 带来的条件请求是否命中（命中就回 304）。
+ * 有 If-None-Match 时只看它（按 RFC 9110，弱比较，支持逗号分隔的多个值和 *）；
+ * 没有时再看 If-Modified-Since。
+ */
+export function isNotModified(
+  ifNoneMatch: string | undefined,
+  ifModifiedSince: string | undefined,
+  etag: string,
+  mtimeMs: number,
+): boolean {
+  if (ifNoneMatch !== undefined) {
+    const wanted = stripWeak(etag);
+    return ifNoneMatch
+      .split(',')
+      .map((tag) => tag.trim())
+      .some((tag) => tag === '*' || stripWeak(tag) === wanted);
+  }
+  if (ifModifiedSince !== undefined) {
+    const since = Date.parse(ifModifiedSince);
+    if (Number.isNaN(since)) return false;
+    return Math.floor(mtimeMs / 1000) * 1000 <= since;
+  }
+  return false;
+}
+
+function stripWeak(tag: string): string {
+  return tag.startsWith('W/') ? tag.slice(2) : tag;
 }

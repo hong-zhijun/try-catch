@@ -1,6 +1,13 @@
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
-import { cacheControlOf, contentTypeOf, resolveStaticPath } from './static';
+import {
+  cacheControlOf,
+  contentTypeOf,
+  etagOf,
+  isNotModified,
+  lastModifiedOf,
+  resolveStaticPath,
+} from './static';
 
 const DIR = 'dist';
 
@@ -86,5 +93,52 @@ describe('cacheControlOf', () => {
     expect(cacheControlOf('/index.html')).toBe('no-cache');
     expect(cacheControlOf('/')).toBe('no-cache');
     expect(cacheControlOf('/other/index-DiwrgTda.js')).toBe('no-cache');
+  });
+});
+
+describe('etagOf / lastModifiedOf', () => {
+  it('ETag 由大小和修改时间组成，任一变化都会变', () => {
+    const base = etagOf(1000, 1_700_000_000_123.4);
+    expect(base).toBe('W/"3e8-18bcfe5687b"');
+    expect(etagOf(1001, 1_700_000_000_123.4)).not.toBe(base);
+    expect(etagOf(1000, 1_700_000_000_124)).not.toBe(base);
+  });
+
+  it('Last-Modified 是精确到秒的 HTTP 日期', () => {
+    expect(lastModifiedOf(1_700_000_000_999)).toBe('Tue, 14 Nov 2023 22:13:20 GMT');
+  });
+});
+
+describe('isNotModified', () => {
+  const MTIME = 1_700_000_000_999;
+  const ETAG = etagOf(1000, MTIME);
+  const LAST_MODIFIED = lastModifiedOf(MTIME);
+
+  it('没有条件请求头：不命中', () => {
+    expect(isNotModified(undefined, undefined, ETAG, MTIME)).toBe(false);
+  });
+
+  it('If-None-Match 相同（弱比较，强弱写法都算）：命中', () => {
+    expect(isNotModified(ETAG, undefined, ETAG, MTIME)).toBe(true);
+    expect(isNotModified(ETAG.slice(2), undefined, ETAG, MTIME)).toBe(true);
+  });
+
+  it('If-None-Match 多个值、带空格、* ：只要有一个对上就命中', () => {
+    expect(isNotModified(`W/"x-1", ${ETAG}`, undefined, ETAG, MTIME)).toBe(true);
+    expect(isNotModified('*', undefined, ETAG, MTIME)).toBe(true);
+  });
+
+  it('If-None-Match 对不上：不命中，且不再看 If-Modified-Since', () => {
+    expect(isNotModified('W/"x-1"', LAST_MODIFIED, ETAG, MTIME)).toBe(false);
+  });
+
+  it('只有 If-Modified-Since：文件没比它新就命中', () => {
+    expect(isNotModified(undefined, LAST_MODIFIED, ETAG, MTIME)).toBe(true);
+    expect(isNotModified(undefined, lastModifiedOf(MTIME + 5000), ETAG, MTIME)).toBe(true);
+    expect(isNotModified(undefined, lastModifiedOf(MTIME - 5000), ETAG, MTIME)).toBe(false);
+  });
+
+  it('If-Modified-Since 格式不对：不命中', () => {
+    expect(isNotModified(undefined, 'not a date', ETAG, MTIME)).toBe(false);
   });
 });

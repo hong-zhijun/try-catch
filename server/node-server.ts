@@ -9,7 +9,14 @@ import {
 import { join } from 'node:path';
 import type { App } from './app';
 import { errorToResponse, HttpError, type ApiRequest, type ApiResponse } from './http';
-import { cacheControlOf, contentTypeOf, resolveStaticPath } from './static';
+import {
+  cacheControlOf,
+  contentTypeOf,
+  etagOf,
+  isNotModified,
+  lastModifiedOf,
+  resolveStaticPath,
+} from './static';
 
 export interface NodeServerOptions {
   staticDir: string | null; // null 时不提供静态文件（开发模式，页面由 Vite 提供）
@@ -48,7 +55,7 @@ async function handleRequest(
     sendText(res, 405, '请求方法不对');
     return;
   }
-  await serveStatic(res, method === 'HEAD', options.staticDir, url.pathname);
+  await serveStatic(res, req.headers, method === 'HEAD', options.staticDir, url.pathname);
 }
 
 async function handleApi(
@@ -139,6 +146,7 @@ function sendText(res: ServerResponse, status: number, text: string): void {
 
 async function serveStatic(
   res: ServerResponse,
+  reqHeaders: IncomingHttpHeaders,
   headOnly: boolean,
   staticDir: string | null,
   pathname: string,
@@ -155,21 +163,41 @@ async function serveStatic(
 
   let filePath = requested;
   let cache = cacheControlOf(pathname);
-  let data = await readFileIfExists(requested);
-  if (data === null) {
+  let info = await statFileIfExists(requested);
+  if (info === null) {
     // 文件不存在：回退到 index.html（单页应用）。index.html 永远不能长期缓存。
     filePath = join(staticDir, 'index.html');
     cache = cacheControlOf('/');
-    data = await readFileIfExists(filePath);
+    info = await statFileIfExists(filePath);
   }
-  if (data === null) {
+  if (info === null) {
     sendText(res, 404, '未找到');
     return;
   }
 
-  res.writeHead(200, {
-    'Content-Type': contentTypeOf(filePath),
+  const etag = etagOf(info.size, info.mtimeMs);
+  const headers = {
     'Cache-Control': cache,
+    ETag: etag,
+    'Last-Modified': lastModifiedOf(info.mtimeMs),
+  };
+  if (
+    isNotModified(
+      headerValue(reqHeaders['if-none-match']),
+      headerValue(reqHeaders['if-modified-since']),
+      etag,
+      info.mtimeMs,
+    )
+  ) {
+    res.writeHead(304, headers);
+    res.end();
+    return;
+  }
+
+  const data = await readFile(filePath);
+  res.writeHead(200, {
+    ...headers,
+    'Content-Type': contentTypeOf(filePath),
     'Content-Length': data.length,
   });
   if (headOnly) {
@@ -179,10 +207,16 @@ async function serveStatic(
   }
 }
 
-async function readFileIfExists(filePath: string): Promise<Buffer | null> {
+function headerValue(value: string | string[] | undefined): string | undefined {
+  return Array.isArray(value) ? value.join(', ') : value;
+}
+
+async function statFileIfExists(
+  filePath: string,
+): Promise<{ size: number; mtimeMs: number } | null> {
   try {
     const info = await stat(filePath);
-    return info.isFile() ? await readFile(filePath) : null;
+    return info.isFile() ? { size: info.size, mtimeMs: info.mtimeMs } : null;
   } catch (error) {
     if (isMissing(error)) return null;
     throw error;
