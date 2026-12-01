@@ -4,6 +4,8 @@ import { createRng } from './rng';
 import { newSave, type Individual, type SaveV10 } from './save';
 import { skillFieldsOf } from './stats';
 import {
+  applyMergePlan,
+  autoMergePlan,
   canMergeNow,
   levelCapOf,
   mergeBranch,
@@ -259,6 +261,65 @@ describe('打工中的不能合并（11 文档 W15）', () => {
     expect(canMergeNow(busy, t.uid)).toBe(false);
     expect(mergeCandidates(busy, t.uid)).toEqual([]);
     expect(() => mergeBranch(busy, t.uid, [m.uid], NOW)).toThrow('打工中的精灵不能合并');
+  });
+});
+
+describe('autoMergePlan / applyMergePlan（一键合并）', () => {
+  it('挑阶段最高的那只当目标，材料先用阶段低、等级低的，能升几阶升几阶', () => {
+    const save = saveWith(
+      [
+        ind({ uid: 'best', stage: 'beta', level: 25 }),
+        ind({ uid: 'low1', level: 2 }),
+        ind({ uid: 'low2', level: 3 }),
+        ind({ uid: 'high', level: 18 }),
+        ind({ uid: 'oth', creatureId: '002', level: 1 }),
+      ],
+      [],
+    );
+    const plan = autoMergePlan(save, '001');
+    // beta → rc 要 2 只，rc → stable 要 3 只，只剩 1 只不够
+    expect(plan).toEqual({
+      targetUid: 'best',
+      steps: [{ from: 'beta', to: 'rc', materialUids: ['low1', 'low2'] }],
+    });
+    const after = applyMergePlan(save, plan!, NOW);
+    expect(after.collection.map((item) => item.uid)).toEqual(['best', 'high', 'oth']);
+    expect(after.collection[0].stage).toBe('rc');
+  });
+
+  it('材料够时一路升到 LTS，每一步一条日志', () => {
+    const others = Array.from({ length: 10 }, (_, i) => ind({ uid: `m${i}`, level: 1 + i }));
+    const save = saveWith([ind({ uid: 'top', level: 20 }), ...others], []);
+    const plan = autoMergePlan(save, '001');
+    expect(plan?.steps.map((step) => step.to)).toEqual(['beta', 'rc', 'stable', 'lts']);
+    expect(plan?.steps.map((step) => step.materialUids.length)).toEqual([1, 2, 3, 4]);
+    const after = applyMergePlan(save, plan!, NOW);
+    expect(after.collection).toHaveLength(1);
+    expect(after.collection[0].stage).toBe('lts');
+    expect(after.log.slice(0, 4).every((entry) => entry.text.startsWith('merged:'))).toBe(true);
+  });
+
+  it('闪光的、队伍里的、阶段比目标高的不当材料；最好那只凑不够就不合并，不换差的那只去吃好的', () => {
+    const top = ind({ uid: 'top', level: 10 });
+    const shiny = ind({ uid: 'shy', level: 1, shiny: true });
+    const lts = ind({ uid: 'lts', stage: 'lts', level: 55 });
+    const tm = ind({ uid: 'tm', level: 2 });
+    expect(autoMergePlan(saveWith([top, shiny, lts, tm], ['tm']), '001')).toBeNull();
+    expect(autoMergePlan(saveWith([top, shiny, lts, tm], []), '001')).toEqual({
+      targetUid: 'top',
+      steps: [{ from: 'alpha', to: 'beta', materialUids: ['tm'] }],
+    });
+  });
+
+  it('防守队、交换中、打工中、LTS 的不当目标；一阶都升不了返回 null', () => {
+    const a = ind({ uid: 'a', level: 10 });
+    const b = ind({ uid: 'b', level: 5 });
+    expect(autoMergePlan(saveWith([a, b], []), '001')?.targetUid).toBe('a');
+    expect(autoMergePlan({ ...saveWith([a, b], []), defense: ['a'] }, '001')).toBeNull();
+    expect(autoMergePlan(saveWith([a, b], []), '001', ['a'])).toBeNull();
+    expect(autoMergePlan(saveWith([a, { ...b, shiny: true }], []), '001')).toBeNull();
+    expect(autoMergePlan(saveWith([ind({ uid: 'x', stage: 'lts' }), a], []), '001')).toBeNull();
+    expect(autoMergePlan(saveWith([a], []), '001')).toBeNull();
   });
 });
 

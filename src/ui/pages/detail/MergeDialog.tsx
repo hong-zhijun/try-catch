@@ -1,5 +1,4 @@
 import { useState } from 'react';
-import { localParts } from '../../../core/time';
 import { versionOf } from '../../../core/individual';
 import type { Individual } from '../../../core/save';
 import { findCreature } from '../../../core/spawn';
@@ -14,6 +13,7 @@ import { CreatureArt } from '../../components/CreatureArt';
 import { Modal } from '../../components/Modal';
 import { useToast } from '../../components/toast/useToast';
 import { cx } from '../../cx';
+import { dateText } from './notice-date';
 import styles from './MergeDialog.module.css';
 
 export interface MergeDialogProps {
@@ -168,10 +168,4 @@ export function MergeDialog({ individual, onClose }: MergeDialogProps) {
       </Modal>
     </>
   );
-}
-
-/** 红头文件的落款日期，按游戏时间写。 */
-function dateText(now: number): string {
-  const [year, month, day] = localParts(now).date.split('-').map(Number);
-  return `${year} 年 ${month} 月 ${day} 日`;
 }

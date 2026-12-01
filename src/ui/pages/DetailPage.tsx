@@ -31,6 +31,7 @@ import { TitleChip } from '../components/TitleChip';
 import { cx } from '../cx';
 import { navigate } from '../router';
 import { ArchiveDialog } from './detail/ArchiveDialog';
+import { AutoMerge } from './detail/AutoMerge';
 import { MergeDialog } from './detail/MergeDialog';
 import { jobOfUid, workingLabel, workLine } from './dispatch/dispatch-view';
 import styles from './DetailPage.module.css';
@@ -194,7 +195,10 @@ export function DetailPage({ id, backTo = '/dex', manage = false }: DetailPagePr
         </table>
 
         <div className={styles.owned}>
-          <div className={styles.cap}>在 职 记 录 · {owned.length} 只</div>
+          <div className={styles.capRow}>
+            <div className={styles.cap}>在 职 记 录 · {owned.length} 只</div>
+            {manage && owned.length > 0 && <AutoMerge creatureId={creature.id} />}
+          </div>
           {owned.length === 0 ? (
             <p className={styles.empty}>暂无在职记录</p>
           ) : (

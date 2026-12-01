@@ -36,7 +36,11 @@ import {
 import { applyBattleGrowth, learnForLevels, type GrowthReport } from '../core/growth';
 import { applyDelivery, type Delivery, type DeliveryOutcome } from '../core/delivery';
 import { receiveGifts as receiveGiftsInSave } from '../core/gift';
-import { mergeBranch as mergeBranchInSave } from '../core/stage';
+import {
+  applyMergePlan,
+  mergeBranch as mergeBranchInSave,
+  type MergePlan,
+} from '../core/stage';
 import {
   archive as archiveInSave,
   claimSupplies as claimInSave,
@@ -226,6 +230,8 @@ export interface GameState {
    * 规则和校验在 core/stage.ts；材料不合法时抛错，由界面提示。
    */
   mergeBranch(targetUid: string, materialUids: string[]): void;
+  /** 一键合并（履历表）：按 core/stage.ts 的 autoMergePlan 算好的计划一步一步合并。不合法时抛错，存档不变。 */
+  mergeByPlan(plan: MergePlan): void;
   /** 每日领用（09 R4、R5）：能领时领掉并返回报告，不能领返回 null。 */
   claimSupplies(): ClaimReport | null;
   /** 发还没收的礼包（src/data/gift-config.ts），返回这次发了哪些；都收过时返回空数组、存档不变。 */
@@ -942,6 +948,10 @@ export function createGameStore(deps: GameStoreDeps): StoreApi<GameState> {
       mergeBranch(targetUid, materialUids) {
         const now = clock.now();
         replaceSave(mergeBranchInSave(get().save, targetUid, materialUids, now), now);
+      },
+      mergeByPlan(plan) {
+        const now = clock.now();
+        replaceSave(applyMergePlan(get().save, plan, now), now);
       },
       claimSupplies() {
         const now = clock.now();

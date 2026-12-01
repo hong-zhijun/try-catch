@@ -88,13 +88,21 @@
 .owned {
   margin-top: var(--sp-26);
 }
+/* 标题「在职记录」和右边的一键合并按钮 */
+.capRow {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--sp-2);
+  margin: 0 0 var(--sp-10);
+}
 .cap {
   font-family: var(--font-title);
   font-weight: 700;
   font-size: var(--fs-13);
   letter-spacing: 0.2em;
   color: var(--c-ink-2);
-  margin: 0 0 var(--sp-10);
 }
 .owned table {
   width: 100%;

@@ -1,3 +1,4 @@
+import type { ReactNode } from 'react';
 import { families } from '../../../data/families';
 import { rarities } from '../../../data/rarities';
 import type { FamilyId, RarityId } from '../../../data/types';
@@ -13,13 +14,15 @@ const SORT_IDS = Object.keys(sortLabels) as RosterSort[];
 export interface RosterFilterBarProps {
   value: RosterFilter;
   onChange: (next: RosterFilter) => void;
+  /** 接在筛选条最后的额外筛选（花名册的「可合并」），选精灵弹窗不传。 */
+  children?: ReactNode;
 }
 
 /**
  * 筛选条（09 R31）：花名册和选精灵弹窗共用。搜索框；族群在电脑端是五个族群标签，手机端是下拉框；
- * 稀有度、排序是下拉框。
+ * 稀有度、排序是下拉框。children 接在最后。
  */
-export function RosterFilterBar({ value, onChange }: RosterFilterBarProps) {
+export function RosterFilterBar({ value, onChange, children }: RosterFilterBarProps) {
   const pickFamily = (id: FamilyId) =>
     onChange({ ...value, family: value.family === id ? 'all' : id });
   return (
@@ -95,6 +98,7 @@ export function RosterFilterBar({ value, onChange }: RosterFilterBarProps) {
           ))}
         </select>
       </span>
+      {children}
     </div>
   );
 }

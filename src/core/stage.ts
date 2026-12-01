@@ -168,3 +168,73 @@ export function mergeBranch(
   };
   return recordBestStage(merged, target.creatureId, next);
 }
+
+/** 一键合并里的一步：目标从 from 升到 to，用掉 materialUids。 */
+export interface MergeStep {
+  from: StageId;
+  to: StageId;
+  materialUids: string[];
+}
+
+/** 一键合并的计划：升哪一只、分几步升。steps 至少一步。 */
+export interface MergePlan {
+  targetUid: string;
+  steps: MergeStep[];
+}
+
+/**
+ * 一键合并（履历表）：把这种精灵里最好的那只一路升上去，材料够几阶升几阶。
+ * 目标是能当目标的里面阶段最高、同阶段等级最高、同等级先抓到的那只（不在防守队、交换中、打工中，不是 LTS）。
+ * 材料只从 mergeCandidates 里挑（不在队伍、防守队、交换中、打工中），闪光的不用，阶段比目标高的不用，
+ * 先用阶段最低、同阶段等级最低的。这只一阶都升不了时返回 null（不换别的目标，免得差的吃掉好的）。
+ * TODO(规则待定): 一键合并的目标挑法、闪光和阶段更高的不当材料、材料先用阶段低等级低的，都是 2026-12-01 负责人口头定的，文档里还没写。
+ */
+export function autoMergePlan(
+  save: SaveV10,
+  creatureId: string,
+  excluded: readonly string[] = [],
+): MergePlan | null {
+  const busy = busyOf(save, excluded);
+  const rank = (ind: Individual) => stageConfig.order.indexOf(ind.stage);
+  const target = save.collection
+    .filter(
+      (item) =>
+        item.creatureId === creatureId &&
+        mergeCostOf(item) !== null &&
+        !save.defense.includes(item.uid) &&
+        !busy.includes(item.uid),
+    )
+    .sort((a, b) => rank(b) - rank(a) || b.level - a.level || a.caughtAt - b.caughtAt)[0];
+  if (target === undefined) {
+    return null;
+  }
+  const pool = mergeCandidates(save, target.uid, busy)
+    .filter((item) => !item.shiny && rank(item) <= rank(target))
+    .sort((a, b) => rank(a) - rank(b) || a.level - b.level || a.caughtAt - b.caughtAt);
+  const steps: MergeStep[] = [];
+  let stage: StageId = target.stage;
+  let used = 0;
+  for (;;) {
+    const cost = mergeCostOf({ ...target, stage });
+    const next = nextStage(stage);
+    if (cost === null || next === null || pool.length - used < cost) {
+      break;
+    }
+    steps.push({
+      from: stage,
+      to: next,
+      materialUids: pool.slice(used, used + cost).map((item) => item.uid),
+    });
+    used += cost;
+    stage = next;
+  }
+  return steps.length > 0 ? { targetUid: target.uid, steps } : null;
+}
+
+/** 按计划一步一步合并（每一步都走 mergeBranch 的检查，每一步一条日志）。不合法时抛错。 */
+export function applyMergePlan(save: SaveV10, plan: MergePlan, now: number): SaveV10 {
+  return plan.steps.reduce(
+    (current, step) => mergeBranch(current, plan.targetUid, step.materialUids, now),
+    save,
+  );
+}

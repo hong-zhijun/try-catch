@@ -1,0 +1,7 @@
+/* 一键合并的确认框。颜色、字号、间距只用样式变量。 */
+.line {
+  margin: 0 0 var(--sp-2);
+}
+.line:last-child {
+  margin-bottom: 0;
+}
