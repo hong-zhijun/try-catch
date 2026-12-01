@@ -30,4 +30,10 @@ export const gifts: GiftDef[] = [
     blocks: {},
     points: 120,
   },
+  {
+    // 庆祝第二批精灵（035–120）补上 rc、LTS 立绘（2026-12-01），数量照线上事故参与奖，负责人定。
+    id: 'stage-art-2026-12-01',
+    title: '庆祝第二批精灵升阶变样',
+    blocks: { runtime: 5, exception: 3, throwable: 1 },
+  },
 ];
