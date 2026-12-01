@@ -3,6 +3,7 @@ import { battleConfig } from '../../../data/battle-config';
 import { catchBlocks } from '../../../data/catch-blocks';
 import { creatures } from '../../../data/creatures';
 import { families } from '../../../data/families';
+import { incidentConfig } from '../../../data/incident-config';
 import {
   gymConfig,
   gyms,
@@ -160,7 +161,7 @@ export function GuideDialog({ open, onClose, onOpenChangelog }: GuideDialogProps
           </li>
           <li>
             <b>工作台上的其他事。</b>
-            领用处每天领捕获块；道馆挑战馆主拿徽章；派遣每天 6:00 刷几张工单，派闲着的精灵去打工拿复用点和经验，有些精灵一起派会触发隐藏组合；同事那里可以挑战别人的防守队，也能交换精灵。
+            领用处每天领捕获块；道馆挑战馆主拿徽章；派遣每天 6:00 刷几张工单，派闲着的精灵去打工拿复用点和经验，有些精灵一起派会触发隐藏组合；线上事故是全楼一起打的 Boss；同事那里可以挑战别人的防守队，也能交换精灵。
           </li>
         </ol>
       </section>
@@ -360,6 +361,17 @@ export function GuideDialog({ open, onClose, onOpenChangelog }: GuideDialogProps
             </figure>
           ))}
         </div>
+      </section>
+
+      <section className={styles.block}>
+        <h4 className={styles.sub}>线上事故</h4>
+        <p className={styles.text}>
+          隔几天楼里会出一次线上事故：一只大 Boss，{incidentConfig.lives}{' '}
+          条命，全楼共用一条血条。每人每天能用出战队伍打 {incidentConfig.dailyAttacks}{' '}
+          次，自动开打，打掉多少血就记多少贡献。{incidentConfig.durationMs / (24 * 60 * 60_000)}{' '}
+          天内把血条打空就算解决了，出过战的人都有捕获块和复用点，贡献前{' '}
+          {incidentConfig.rewards.top.length} 名多拿一份；没打空就什么也没有。
+        </p>
       </section>
 
       <section className={styles.block}>

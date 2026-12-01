@@ -70,6 +70,19 @@ export function simulatePvp(
   now: number,
   rng: Rng,
 ): PvpRecord {
+  return runPvp(attacker, defender, now, rng).record;
+}
+
+/**
+ * 和 simulatePvp 一样打完一场，另外返回引擎的最终状态（线上事故要按它算打掉了 Boss 多少体力）。
+ * 随机数的取用顺序和 simulatePvp 完全一样。
+ */
+export function runPvp(
+  attacker: PvpEntrant[],
+  defender: PvpEntrant[],
+  now: number,
+  rng: Rng,
+): { record: PvpRecord; final: BattleState } {
   checkSide(attacker, '挑战方');
   checkSide(defender, '防守方');
 
@@ -113,7 +126,7 @@ export function simulatePvp(
     state = turn.state;
   }
 
-  return {
+  const record: PvpRecord = {
     startedAt: now,
     attacker: attacker.map((entrant, index) => viewOf(entrant, started.player[index].stats.hp)),
     defender: defender.map((entrant, index) =>
@@ -123,6 +136,7 @@ export function simulatePvp(
     result: resultOf(state.result),
     turns: state.turn,
   };
+  return { record, final: state };
 }
 
 /** 当前在场的我方精灵的「上一招」清掉（只影响借用检查），其他不动。 */

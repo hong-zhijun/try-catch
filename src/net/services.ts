@@ -7,6 +7,7 @@ import { createAccount } from './account';
 import { createApiClient } from './api';
 import { createBattleNotice } from './battle-notice';
 import { createCoopNotice } from './coop-notice';
+import { incidentRewardNoticesOf } from './incident-notice';
 import { readAuth } from './auth-storage';
 import { createHornSender } from './horn-notice';
 import { createSyncEngine } from './sync';
@@ -60,6 +61,7 @@ export const syncEngine = createSyncEngine({
   onDelivered: (outcomes) => {
     tradeNotice.announce(outcomes);
     coopNotice.announce(outcomes);
+    for (const notice of incidentRewardNoticesOf(outcomes)) toast(notice);
   },
   // 老板键模式下广播不弹 Toast（C5，S30）
   isQuiet: isBossMode,

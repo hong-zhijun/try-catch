@@ -101,6 +101,8 @@ function fakeApi() {
     joinCoop: vi.fn<ApiClient['joinCoop']>(),
     sendHorn: vi.fn<ApiClient['sendHorn']>(async () => ({ recorded: true })),
     horns,
+    incident: vi.fn<ApiClient['incident']>(),
+    attackIncident: vi.fn<ApiClient['attackIncident']>(),
   };
   return {
     api,

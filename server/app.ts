@@ -4,6 +4,7 @@ import type { Rng } from '../src/core/rng';
 import { registerAccountRoutes } from './accounts';
 import { registerCoopRoutes } from './coop';
 import { registerHornRoutes } from './horns';
+import { registerIncidentRoutes } from './incidents';
 import { registerPlayerRoutes } from './players';
 import { registerPvpRoutes } from './pvp';
 import { registerHealthRoutes } from './health';
@@ -37,6 +38,7 @@ export function createApp(deps: AppDeps): App {
   registerSocialRoutes(router, deps);
   registerCoopRoutes(router, deps);
   registerHornRoutes(router, deps);
+  registerIncidentRoutes(router, deps);
   return {
     handle: (req) => router.handle(req),
   };

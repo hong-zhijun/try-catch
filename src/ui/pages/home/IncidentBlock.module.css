@@ -1,0 +1,37 @@
+/* 工作台的线上事故。颜色、字号、间距只用样式变量。 */
+.quiet {
+  margin: 0;
+  font-size: var(--fs-sm);
+  color: var(--c-ink-2);
+}
+.row {
+  display: flex;
+  align-items: center;
+  gap: var(--sp-3);
+}
+.art {
+  flex: none;
+  width: var(--sz-leader-sm);
+}
+.info {
+  display: grid;
+  gap: var(--sp-1);
+  flex: 1;
+  min-width: 0;
+}
+.title {
+  margin: 0;
+  font-family: var(--font-title);
+  font-weight: 900;
+  font-size: var(--fs-md);
+  color: var(--c-seal);
+  overflow-wrap: anywhere;
+}
+.info .bar {
+  width: 100%;
+}
+.hp {
+  font-family: var(--font-num);
+  font-size: var(--fs-xs);
+  color: var(--c-ink-2);
+}

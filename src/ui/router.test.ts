@@ -36,6 +36,12 @@ describe('matchRoute（U1 路由表，docs/tasks/U1.md 第 1.1 节）', () => {
     expect(matchRoute('/roster/999')).toBeNull();
   });
 
+  it('线上事故：/incident 是整页，和道馆同级', () => {
+    expect(matchRoute('/incident')).toEqual({ name: 'incident' });
+    expect(matchRoute('/incident/')).toEqual({ name: 'incident' });
+    expect(matchRoute('/incident/1')).toBeNull();
+  });
+
   it('道馆：/gym 是整页，和花名册同级', () => {
     expect(matchRoute('/gym')).toEqual({ name: 'gym' });
     expect(matchRoute('/gym/')).toEqual({ name: 'gym' });

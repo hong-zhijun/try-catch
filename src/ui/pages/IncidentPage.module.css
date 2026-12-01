@@ -1,0 +1,213 @@
+/*
+ * 线上事故（全楼 Boss）：整页。上面一张事故卡（白纸、回形针，照馆主卡），下面一张贡献榜（照同事页的本周排行）。
+ * 颜色、字号、间距只用样式变量；出战按钮不低于 --touch（手机端点击区域至少 44px）。
+ */
+.page {
+  min-width: 0;
+}
+
+.notice {
+  margin: 0;
+  font-family: var(--font-hand);
+  font-size: var(--fs-md);
+  color: var(--c-ink-3);
+}
+.failed {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--sp-3);
+}
+
+.card {
+  position: relative;
+  display: grid;
+  gap: var(--sp-4);
+  padding: var(--sp-5) var(--sp-4) var(--sp-4);
+  background: var(--c-sheet);
+  box-shadow: var(--shadow-file);
+}
+/* 回形针夹在卡片顶边正中（同馆主卡） */
+.clip {
+  position: absolute;
+  top: -6px;
+  left: 50%;
+  transform: translateX(-50%);
+}
+/* 结束了的事故：整张纸淡一点 */
+.ended .art {
+  opacity: 0.6;
+}
+
+.head {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: var(--sp-4);
+}
+.art {
+  flex: none;
+  width: var(--sz-team-art);
+}
+.info {
+  display: grid;
+  gap: var(--sp-1);
+  flex: 1;
+  min-width: 0;
+}
+.title {
+  margin: 0;
+  font-family: var(--font-title);
+  font-weight: 900;
+  font-size: var(--fs-xl);
+  letter-spacing: 0.05em;
+  color: var(--c-seal);
+  overflow-wrap: anywhere;
+}
+.boss {
+  margin: 0;
+  font-size: var(--fs-sm);
+  color: var(--c-ink-2);
+}
+.status {
+  margin: 0;
+  font-family: var(--font-hand);
+  font-size: var(--fs-md);
+  color: var(--c-ink-3);
+}
+/* 进行中：红笔写还剩多久 */
+.live {
+  color: var(--c-seal);
+}
+.next {
+  margin: 0;
+  font-family: var(--font-hand);
+  font-size: var(--fs-md);
+  color: var(--c-ink-2);
+}
+/* 「已解决」章压在卡片右上角 */
+.stamp {
+  position: absolute;
+  top: 0;
+  right: 0;
+  pointer-events: none;
+}
+
+.hp {
+  display: grid;
+  gap: var(--sp-1);
+}
+.hp .bar {
+  width: 100%;
+}
+.hpText {
+  font-family: var(--font-num);
+  font-size: var(--fs-sm);
+  color: var(--c-ink-2);
+  text-align: right;
+}
+
+.actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--sp-3);
+}
+.mine {
+  font-size: var(--fs-sm);
+  color: var(--c-ink-2);
+}
+.attackWrap {
+  display: inline-flex;
+}
+.attack {
+  min-height: var(--touch);
+  letter-spacing: 0.05em;
+}
+
+.quiet {
+  margin: 0;
+  font-family: var(--font-title);
+  font-weight: 900;
+  font-size: var(--fs-lg);
+}
+
+/* 贡献榜：一张白纸，里面一张小表（照同事页的本周排行） */
+.boardBox {
+  margin-top: var(--sp-5);
+  padding: var(--sp-4);
+  background: var(--c-sheet);
+  box-shadow: var(--shadow-file);
+}
+.sub {
+  margin: 0 0 var(--sp-3);
+  padding-bottom: var(--sp-1);
+  border-bottom: 1px solid var(--c-line);
+  font-family: var(--font-title);
+  font-weight: 900;
+  font-size: var(--fs-md);
+  letter-spacing: 0.1em;
+}
+.table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: var(--fs-sm);
+}
+.table th,
+.table td {
+  padding: var(--sp-1) var(--sp-2);
+  border-bottom: 1px solid var(--c-line);
+  text-align: left;
+}
+.table th {
+  font-family: var(--font-title);
+  font-weight: 700;
+  font-size: var(--fs-xs);
+  letter-spacing: 0.1em;
+  color: var(--c-ink-2);
+  white-space: nowrap;
+}
+.table .numCol {
+  font-family: var(--font-num);
+  text-align: right;
+}
+.rank {
+  font-family: var(--font-num);
+  width: 1%;
+  white-space: nowrap;
+}
+.name {
+  overflow-wrap: anywhere;
+}
+/* 我自己那一行：荧光笔底 */
+.meRow td {
+  background: var(--c-marker);
+}
+
+@media (max-width: 768px) {
+  .card {
+    padding: var(--sp-5) var(--sp-3) var(--sp-3);
+  }
+  .head {
+    align-items: flex-start;
+  }
+  .art {
+    width: var(--sz-leader-md);
+  }
+  .title {
+    font-size: var(--fs-lg);
+  }
+  .actions {
+    flex-direction: column;
+    align-items: stretch;
+  }
+  .attackWrap,
+  .attack {
+    width: 100%;
+  }
+  .stamp {
+    top: auto;
+    bottom: 0;
+  }
+}

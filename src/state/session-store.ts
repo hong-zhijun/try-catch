@@ -1,6 +1,6 @@
 import { useStore } from 'zustand';
 import { createStore, type StoreApi } from 'zustand/vanilla';
-import type { BroadcastItem, CoopView, UserInfo } from '../shared/api';
+import type { BroadcastItem, CoopView, IncidentSummary, UserInfo } from '../shared/api';
 
 /** 某种精灵的首抓（C5，S31）：谁、什么时候。 */
 export interface FirstCatchInfo {
@@ -50,6 +50,8 @@ export interface SessionState {
   coopOpen: CoopView[];
   /** 我自己最近的一条协作求助（C6）：遭遇页用来显示等待和结果，null 表示没有。挂着的时候同步引擎每 3 秒问一次。 */
   coopMine: CoopView | null;
+  /** 进行中的线上事故（全楼 Boss）的摘要：轮询时更新，没有进行中的为 null。工作台区块用它。 */
+  incident: IncidentSummary | null;
 }
 
 export function createSessionStore(): StoreApi<SessionState> {
@@ -65,6 +67,7 @@ export function createSessionStore(): StoreApi<SessionState> {
     firstCatches: {},
     coopOpen: [],
     coopMine: null,
+    incident: null,
   }));
 }
 

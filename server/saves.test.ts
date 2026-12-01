@@ -222,7 +222,8 @@ describe('GET /api/sync', () => {
     const token = await account(app, '甲');
     const sync = (): Promise<ApiResponse> => app.handle(request('GET', '/api/sync', { token }));
 
-    // C4 起 sync 多了交换相关的字段（pendingTrades、deliveries、locked），C5 起多了 latestBroadcast，C6 起多了 coopOpen，这里一并核对
+    // C4 起 sync 多了交换相关的字段（pendingTrades、deliveries、locked），C5 起多了 latestBroadcast，C6 起多了 coopOpen，
+    // 线上事故起多了 incident（从来没有过事故时，第一次问就开第一次），这里一并核对
     expect(await sync()).toEqual({
       status: 200,
       body: {
@@ -235,6 +236,7 @@ describe('GET /api/sync', () => {
         locked: [],
         latestBroadcast: 0,
         coopOpen: 0,
+        incident: { id: 1, bossId: expect.any(String), maxHp: expect.any(Number), damage: 0 },
       },
     });
     await put(app, token, 0, freshSave());

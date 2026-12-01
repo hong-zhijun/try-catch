@@ -5,6 +5,7 @@
 import { locations } from '../data/locations';
 import type { LocationId } from '../data/types';
 import { appendEvolution, evolutionTarget, evolve } from './growth';
+import { applyIncidentDelivery, type IncidentDelivery } from './incident';
 import { makeId, rollTraits, type Traits } from './individual';
 import type { Rng } from './rng';
 import {
@@ -56,12 +57,12 @@ export interface CoopDelivery {
   partner: string;
 }
 
-/** 收件箱里的任意一张交付单。 */
-export type Delivery = TradeDelivery | CoopDelivery;
+/** 收件箱里的任意一张交付单。线上事故的那种定义在 incident.ts。 */
+export type Delivery = TradeDelivery | CoopDelivery | IncidentDelivery;
 
 export interface DeliveryOutcome {
   save: SaveV10;
-  /** 这张单本身（提示文案按它区分交换和协作）。 */
+  /** 这张单本身（提示文案按它区分交换、协作和线上事故）。 */
   delivery: Delivery;
   /** 得到的个体当场进化了（S27）：进化前后的编号，界面弹进化演出。 */
   evolved: { uid: string; from: string; to: string } | null;
@@ -74,7 +75,7 @@ export interface DeliveryOutcome {
 /**
  * 应用一张交付单：
  * 1. id 已在 appliedDeliveries 里 → 原样返回，applied: false。
- * 2. 交换（C4）走 applyTrade，协作捕捉（C6）走 applyCoop。两者都会把 id 记进 appliedDeliveries（只留最近 200 个）。
+ * 2. 交换（C4）走 applyTrade，协作捕捉（C6）走 applyCoop，线上事故走 applyIncidentDelivery。都会把 id 记进 appliedDeliveries（只留最近 200 个）。
  */
 export function applyDelivery(
   save: SaveV10,
@@ -84,6 +85,16 @@ export function applyDelivery(
 ): DeliveryOutcome {
   if (save.appliedDeliveries.includes(delivery.id)) {
     return { save, delivery, evolved: null, received: null, applied: false };
+  }
+  if (delivery.kind === 'incident') {
+    // 线上事故的奖励：只加捕获块和复用点，不涉及精灵
+    return {
+      save: applyIncidentDelivery(save, delivery, now),
+      delivery,
+      evolved: null,
+      received: null,
+      applied: true,
+    };
   }
   return delivery.kind === 'coop'
     ? applyCoop(save, delivery, now, rng)

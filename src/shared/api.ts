@@ -3,11 +3,14 @@
  * 规则见 docs/06-v0.3-decisions.md 的 S10、S11、S15、S16、S20–S22。
  */
 import type { CoopDelivery, Delivery, TradeDelivery } from '../core/delivery';
+import type { IncidentDelivery, IncidentStatus } from '../core/incident';
 import type { Traits } from '../core/individual';
 import type { PvpFighterView, PvpRecord, PvpResult } from '../core/pvp';
 import { isIndividual, isStageId } from '../core/save';
 import { isRecord } from '../core/world';
 import type { GymClear, GymId } from '../data/gyms';
+import { catchBlocks } from '../data/catch-blocks';
+import type { BlockBundle } from '../data/supply-config';
 import { locations } from '../data/locations';
 import type { LocationId, StageId } from '../data/types';
 
@@ -71,6 +74,64 @@ export interface SyncResponse {
    * 没有就不带。
    */
   latestHorn?: number;
+  /** 进行中的线上事故（全楼 Boss）的摘要：工作台区块和「来事故了」的提示用。没有进行中的就不带。 */
+  incident?: IncidentSummary;
+}
+
+/** 同步时带的进行中线上事故摘要。damage 是全楼一共打掉的（不超过 maxHp）。 */
+export interface IncidentSummary {
+  id: number;
+  bossId: string;
+  maxHp: number;
+  damage: number;
+}
+
+/** 线上事故贡献榜的一行：名次从 1 开始，按打掉的体力从多到少（一样多时先打到的在前）。 */
+export interface IncidentRankEntry {
+  rank: number;
+  userId: number;
+  name: string;
+  damage: number;
+  attacks: number;
+}
+
+/** 一次线上事故（全楼一起打的 Boss）。 */
+export interface IncidentView {
+  id: number;
+  bossId: string;
+  status: IncidentStatus;
+  maxHp: number;
+  /** 全楼一共打掉的体力，不超过 maxHp。 */
+  damage: number;
+  startedAt: number;
+  endsAt: number;
+  /** 距结束还有多少毫秒（服务器算好，前端只拿来显示）；不是进行中时为 0。 */
+  endsInMs: number;
+  /** 贡献榜前几名。 */
+  board: IncidentRankEntry[];
+  /** 我自己的：打掉多少、出战几次、名次（没打过时 rank 为 null）。 */
+  mine: { damage: number; attacks: number; rank: number | null };
+}
+
+/** GET /api/incident。 */
+export interface IncidentResponse {
+  /** 最近的一次事故：进行中的，或者最近结束的；从来没有过为 null。 */
+  incident: IncidentView | null;
+  /** 今天还能出战几次。 */
+  attacksLeft: number;
+  /** 没有进行中的事故时，距下一次开始还有多少毫秒；有进行中的时为 null。 */
+  nextInMs: number | null;
+}
+
+/** POST /api/incident/attack：这一场的回放和打掉的体力，外加打完以后的事故（同 GET）。 */
+export interface IncidentAttackResponse extends IncidentResponse {
+  attack: {
+    record: PvpRecord;
+    /** 算进血条的体力（最后一击不超过剩下的血）。 */
+    damage: number;
+    /** 这一场把血条打空了（事故解决）。 */
+    finished: boolean;
+  };
 }
 
 /** 协作求助的状态（C6，S33–S35）。 */
@@ -423,9 +484,45 @@ export function isCoopDelivery(value: unknown): value is CoopDelivery {
   );
 }
 
+/** 线上事故的交付单的结构检查。 */
+export function isIncidentDelivery(value: unknown): value is IncidentDelivery {
+  return (
+    isRecord(value) &&
+    typeof value.id === 'string' &&
+    value.kind === 'incident' &&
+    typeof value.at === 'number' &&
+    typeof value.incidentId === 'number' &&
+    typeof value.bossId === 'string' &&
+    typeof value.rank === 'number' &&
+    isBlockBundle(value.blocks) &&
+    typeof value.points === 'number'
+  );
+}
+
+/** 一份捕获块：键都是捕获块编号，值都是不小于 0 的整数。 */
+export function isBlockBundle(value: unknown): value is BlockBundle {
+  if (!isRecord(value)) {
+    return false;
+  }
+  return Object.entries(value).every(
+    ([id, amount]) =>
+      catchBlocks.some((block) => block.id === id) &&
+      typeof amount === 'number' &&
+      Number.isInteger(amount) &&
+      amount >= 0,
+  );
+}
+
+const INCIDENT_STATUSES: readonly string[] = ['open', 'resolved', 'expired'];
+
+/** 是不是线上事故的状态。 */
+export function isIncidentStatus(value: unknown): value is IncidentStatus {
+  return typeof value === 'string' && INCIDENT_STATUSES.includes(value);
+}
+
 /** 收件箱里的任意一张交付单。 */
 export function isDelivery(value: unknown): value is Delivery {
-  return isTradeDelivery(value) || isCoopDelivery(value);
+  return isTradeDelivery(value) || isCoopDelivery(value) || isIncidentDelivery(value);
 }
 
 /** 个体差异（缩进、作息、编辑器）的结构检查。 */

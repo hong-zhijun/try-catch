@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react';
 import type Phaser from 'phaser';
 import { versionOf } from '../../core/individual';
 import type { PvpFighterView, PvpRecord } from '../../core/pvp';
@@ -37,22 +37,13 @@ export interface ReplayPageProps {
 const LOG_LINES = 6;
 
 /**
- * 战报回放（C3，4.5）：盖在收件箱上面的公共弹窗（wide）。照片画框里是 Phaser 画布（和遭遇页一样的场景），
- * 挑战方在左下，防守方在右上，不管谁在看。按 record.steps 逐个事件播放，每个事件的演出和日志用 play-events.ts
- * 的共用函数。「跳过」直接显示最终画面和完整日志，「重播」从头来。播完盖结果章（胜 / 负 / 平，从看的人的角度）。
- * 打开时如果我是防守方且没看过，标为已看，并把未读数减一。
+ * 战报回放（C3，4.5）：盖在收件箱上面的公共弹窗（wide）。取到战报后交给 ReplayDialog 播放，
+ * 播完盖结果章（胜 / 负 / 平，从看的人的角度）。打开时如果我是防守方且没看过，标为已看，并把未读数减一。
  */
 export function ReplayPage({ id, backTo }: ReplayPageProps) {
   const me = useSession((s) => s.user);
   const [battle, setBattle] = useState<BattleDetail | null>(null);
   const [loadError, setLoadError] = useState<string | null>(null);
-  /** 播放中的画面（体力、防守方的下标、日志）。null 时用开战的画面。 */
-  const [frame, setFrame] = useState<ReplayFrame | null>(null);
-  const [finished, setFinished] = useState(false);
-  /** 画布的挂载次数：重播和跳过时换一个 key，画布重新创建。wildIndex 是挂载时防守方在场的那只，final 表示跳过后要直接摆最终的样子。 */
-  const [mount, setMount] = useState({ key: 0, wildIndex: 0, final: false });
-  const [sceneReady, setSceneReady] = useState(false);
-  const sceneRef = useRef<EncounterScene | null>(null);
   const markedRef = useRef(false);
 
   // 取战报详情
@@ -83,6 +74,69 @@ export function ReplayPage({ id, backTo }: ReplayPageProps) {
     }
   }, [battle, me]);
 
+  const close = () => navigate(backTo);
+
+  if (loadError !== null) {
+    return (
+      <Modal open size="wide" title="战报" onClose={close}>
+        <p className={styles.notice}>{loadError}</p>
+      </Modal>
+    );
+  }
+  if (battle === null) {
+    return (
+      <Modal open size="wide" title="战报" onClose={close}>
+        <p className={styles.notice}>正在读取战报…</p>
+      </Modal>
+    );
+  }
+
+  return (
+    <ReplayDialog
+      record={battle.record}
+      title={`${battle.attacker.name} 挑战了 ${battle.defender.name}`}
+      attackerOwner={battle.attacker.name}
+      defenderOwner={battle.defender.name}
+      stamp={<ResultStamp result={viewResult(battle, me?.id ?? -1)} size="big" />}
+      onClose={close}
+    />
+  );
+}
+
+export interface ReplayDialogProps {
+  /** 要播的回放记录（异步 PvP 的战报、线上事故的出战都是这个格式）。 */
+  record: PvpRecord;
+  /** 弹窗标题。 */
+  title: string;
+  /** 两边工牌上写的「谁的」：挑战方（左下）和防守方（右上）。 */
+  attackerOwner: string;
+  defenderOwner: string;
+  /** 播完盖在画面上的章。 */
+  stamp: ReactNode;
+  onClose: () => void;
+}
+
+/**
+ * 回放弹窗（wide）：照片画框里是 Phaser 画布（和遭遇页一样的场景），挑战方在左下，防守方在右上，不管谁在看。
+ * 按 record.steps 逐个事件播放，每个事件的演出和日志用 play-events.ts 的共用函数。
+ * 「跳过」直接显示最终画面和完整日志，「重播」从头来。播完盖 stamp。
+ */
+export function ReplayDialog({
+  record,
+  title,
+  attackerOwner,
+  defenderOwner,
+  stamp,
+  onClose,
+}: ReplayDialogProps) {
+  /** 播放中的画面（体力、防守方的下标、日志）。null 时用开战的画面。 */
+  const [frame, setFrame] = useState<ReplayFrame | null>(null);
+  const [finished, setFinished] = useState(false);
+  /** 画布的挂载次数：重播和跳过时换一个 key，画布重新创建。wildIndex 是挂载时防守方在场的那只，final 表示跳过后要直接摆最终的样子。 */
+  const [mount, setMount] = useState({ key: 0, wildIndex: 0, final: false });
+  const [sceneReady, setSceneReady] = useState(false);
+  const sceneRef = useRef<EncounterScene | null>(null);
+
   const handleReady = useCallback((scene: Phaser.Scene) => {
     if (scene instanceof EncounterScene) {
       sceneRef.current = scene;
@@ -92,9 +146,8 @@ export function ReplayPage({ id, backTo }: ReplayPageProps) {
 
   // 画布就绪后开始播放（或者跳过后直接摆最终的样子）。mount 变化时旧的播放停下（alive 变 false）。
   useEffect(() => {
-    if (battle === null || !sceneReady) return;
+    if (!sceneReady) return;
     let alive = true;
-    const record = battle.record;
 
     if (mount.final) {
       // 跳过时画面和结果已经在 skip 里设好了，这里只把画布摆成最终的样子
@@ -118,7 +171,7 @@ export function ReplayPage({ id, backTo }: ReplayPageProps) {
       wildSwitch: () => {
         defender += 1;
         const next = record.defender[defender];
-        return { hp: next.maxHp, sprite: sceneOf(battle, defender) };
+        return { hp: next.maxHp, sprite: sceneOf(record, defender) };
       },
       reveal: (view, line) => {
         if (!alive) return;
@@ -150,7 +203,7 @@ export function ReplayPage({ id, backTo }: ReplayPageProps) {
     return () => {
       alive = false;
     };
-  }, [battle, sceneReady, mount]);
+  }, [record, sceneReady, mount]);
 
   const restart = () => {
     sceneRef.current = null;
@@ -161,8 +214,7 @@ export function ReplayPage({ id, backTo }: ReplayPageProps) {
   };
 
   const skip = () => {
-    if (battle === null) return;
-    const final = replayFinal(battle.record);
+    const final = replayFinal(record);
     sceneRef.current = null;
     setSceneReady(false);
     setFrame(final);
@@ -170,37 +222,18 @@ export function ReplayPage({ id, backTo }: ReplayPageProps) {
     setMount((prev) => ({ key: prev.key + 1, wildIndex: final.defender, final: true }));
   };
 
-  const close = () => navigate(backTo);
-
-  if (loadError !== null) {
-    return (
-      <Modal open size="wide" title="战报" onClose={close}>
-        <p className={styles.notice}>{loadError}</p>
-      </Modal>
-    );
-  }
-  if (battle === null) {
-    return (
-      <Modal open size="wide" title="战报" onClose={close}>
-        <p className={styles.notice}>正在读取战报…</p>
-      </Modal>
-    );
-  }
-
-  const record = battle.record;
   const shown = frame ?? replayStart(record);
   const attackerView = record.attacker[shown.hp.active];
   const defenderView = record.defender[shown.defender];
-  const result = viewResult(battle, me?.id ?? -1);
   // 当前在场的防守方（挂载时的那只）：画布的初始数据。重播和跳过时会换 key 重新挂载。
-  const initialDefender = sceneOf(battle, mount.wildIndex);
+  const initialDefender = sceneOf(record, mount.wildIndex);
 
   return (
     <Modal
       open
       size="wide"
-      title={`${battle.attacker.name} 挑战了 ${battle.defender.name}`}
-      onClose={close}
+      title={title}
+      onClose={onClose}
       footer={
         <>
           {/* TODO(规则待定): 播完以后「跳过」不可用（文档没写），这里按「没有可跳的」处理。 */}
@@ -208,7 +241,7 @@ export function ReplayPage({ id, backTo }: ReplayPageProps) {
             跳过
           </Button>
           <Button onClick={restart}>重播</Button>
-          <Button variant="primary" onClick={close}>
+          <Button variant="primary" onClick={onClose}>
             关闭
           </Button>
         </>
@@ -224,21 +257,13 @@ export function ReplayPage({ id, backTo }: ReplayPageProps) {
             height={ENCOUNTER_HEIGHT}
             onReady={handleReady}
           />
-          {finished && (
-            <div className={styles.stamp}>
-              <ResultStamp result={result} size="big" />
-            </div>
-          )}
+          {finished && <div className={styles.stamp}>{stamp}</div>}
         </div>
       </div>
 
       <div className={styles.sides}>
-        <SideCard
-          owner={battle.attacker.name}
-          view={attackerView}
-          hp={shown.hp.player[shown.hp.active]}
-        />
-        <SideCard owner={battle.defender.name} view={defenderView} hp={shown.hp.wild} />
+        <SideCard owner={attackerOwner} view={attackerView} hp={shown.hp.player[shown.hp.active]} />
+        <SideCard owner={defenderOwner} view={defenderView} hp={shown.hp.wild} />
       </div>
 
       <ReplayLog lines={shown.log} />
@@ -268,11 +293,7 @@ function ReplayLog({ lines }: { lines: readonly string[] }) {
 
   return (
     <>
-      <div
-        ref={boxRef}
-        className={cx(styles.log, open && styles.logOpen)}
-        aria-label="战斗日志"
-      >
+      <div ref={boxRef} className={cx(styles.log, open && styles.logOpen)} aria-label="战斗日志">
         {visible.map((line, index) => (
           <div key={offset + index}>&gt; {line}</div>
         ))}
@@ -319,8 +340,8 @@ function spriteOf(view: PvpFighterView): BattlePlayer {
 }
 
 /** 防守方第 index 只的画布数据：野生方的位置，立绘按阶段（displayScale 1，不隐身）。 */
-function sceneOf(battle: BattleDetail, index: number): EncounterSceneData {
-  const view = battle.record.defender[index];
+function sceneOf(record: PvpRecord, index: number): EncounterSceneData {
+  const view = record.defender[index];
   return {
     creatureId: view.creatureId,
     location: pvpConfig.arena,

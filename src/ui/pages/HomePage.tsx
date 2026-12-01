@@ -10,6 +10,7 @@ import { DispatchBlock } from './home/DispatchBlock';
 import { DexBlock } from './home/DexBlock';
 import { FloorBlock } from './home/FloorBlock';
 import { GymBlock } from './home/GymBlock';
+import { IncidentBlock } from './home/IncidentBlock';
 import { InboxBlock } from './home/InboxBlock';
 import { RosterBlock } from './home/RosterBlock';
 import { SupplyBlock } from './home/SupplyBlock';
@@ -19,8 +20,8 @@ import styles from './HomePage.module.css';
 
 /**
  * 工作台（U1 3）：登录后的首页，各功能是这里的区块。
- * 电脑端两列：左边楼层巡查（跨五行），右边图鉴、出战名单、花名册、道馆、派遣，最下面一行领用处、背包、同事、收件箱各占四分之一；
- * 手机端单列：协作求助、楼层巡查、领用处、背包、道馆（G16）、派遣（W33）、收件箱、图鉴、出战名单、花名册、同事。
+ * 电脑端两列：左边楼层巡查（跨六行），右边线上事故、图鉴、出战名单、花名册、道馆、派遣，最下面一行领用处、背包、同事、收件箱各占四分之一；
+ * 手机端单列：协作求助、线上事故、楼层巡查、领用处、背包、道馆（G16）、派遣（W33）、收件箱、图鉴、出战名单、花名册、同事。
  * 协作求助横条放在最上面（楼层页也保留一份）。工作台可见时，遭遇算已看（同楼层页）。
  */
 export function HomePage() {
@@ -31,6 +32,7 @@ export function HomePage() {
   const unread = useSession((s) => s.unreadBattles);
   const pendingTrades = useSession((s) => s.pendingTrades);
   const locked = useSession((s) => s.locked);
+  const incident = useSession((s) => s.incident);
 
   // 工作台显示了每个区域的遭遇数，算已看；切到后台时不记（同楼层页）
   useEffect(() => {
@@ -56,6 +58,7 @@ export function HomePage() {
         broadcasts={broadcasts}
         log={save.log}
       />
+      <IncidentBlock className={styles.incident} incident={incident} />
       <DexBlock
         className={styles.dex}
         caught={caughtCount}

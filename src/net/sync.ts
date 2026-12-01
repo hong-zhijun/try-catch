@@ -26,6 +26,11 @@ import { broadcastNoticeOf, firstCatchRecord, mergeBroadcasts } from './broadcas
 import { coopCallNoticeOf } from './coop-notice';
 import { hornNoticeOf, newHornsOf, readHornWatermark, writeHornWatermark } from './horn-notice';
 import {
+  incidentStartNoticeOf,
+  readIncidentWatermark,
+  writeIncidentWatermark,
+} from './incident-notice';
+import {
   isSignificantChange,
   NO_SYNC_META,
   planInitial,
@@ -363,6 +368,7 @@ export function createSyncEngine(deps: SyncEngineDeps): SyncEngine {
       firstCatches: {},
       coopOpen: [],
       coopMine: null,
+      incident: null,
     });
     notify?.({ type: 'warn', title: '登录已失效', text: '请重新登录。' });
   };
@@ -656,6 +662,17 @@ export function createSyncEngine(deps: SyncEngineDeps): SyncEngine {
   };
 
   /**
+   * 线上事故：进行中的事故编号比这台设备上这个账号提示过的大，就提示一次（老板键模式下不弹，但照样记下，不补弹）。
+   */
+  const announceIncident = (info: SyncResponse, me: UserInfo): void => {
+    const current = info.incident;
+    if (current === undefined) return;
+    if (current.id <= readIncidentWatermark(storage, me.id)) return;
+    writeIncidentWatermark(storage, me.id, current.id);
+    if (isQuiet?.() !== true) notify?.(incidentStartNoticeOf(current));
+  };
+
+  /**
    * 协作求助（C6，S33–S35）：别人挂着的求助进 session.coopOpen（楼层页横条用），自己最近的一条进 session.coopMine（遭遇页用）。
    * 要去取的情况：登录后第一次、服务器说有别人挂着的、或者自己这边还挂着一条（要看它有没有被帮、有没有过期）。
    * 都没有时只把横条清空，不发请求。
@@ -723,7 +740,9 @@ export function createSyncEngine(deps: SyncEngineDeps): SyncEngine {
       unreadBattles: info.unreadBattles ?? 0,
       pendingTrades: info.pendingTrades ?? 0,
       locked: info.locked ?? [],
+      incident: info.incident ?? null,
     });
+    announceIncident(info, user);
     onSynced?.(info);
     if (session.getState().status === 'offline') {
       setStatus('synced');
@@ -835,6 +854,7 @@ export function createSyncEngine(deps: SyncEngineDeps): SyncEngine {
       ready: false,
       coopOpen: [],
       coopMine: null,
+      incident: null,
     });
     // 自己的协作求助挂上或撤下（遭遇页改了 coopMine）：马上按新的间隔排下一次轮询（C6，4.1）。
     // 登录后第一次轮询之前不管，那时还是 initialize 在跑。
@@ -857,6 +877,7 @@ export function createSyncEngine(deps: SyncEngineDeps): SyncEngine {
       ready: false,
       coopOpen: [],
       coopMine: null,
+      incident: null,
     });
   };
 

@@ -7,6 +7,7 @@ import {
   isCoopDelivery,
   isCoopView,
   isDelivery,
+  isIncidentStatus,
   isPublicIndividual,
   isPvpFighterView,
   isPvpRecord,
@@ -35,6 +36,11 @@ import {
   type FirstCatchesResponse,
   type HornItem,
   type HornsResponse,
+  type IncidentAttackResponse,
+  type IncidentRankEntry,
+  type IncidentResponse,
+  type IncidentSummary,
+  type IncidentView,
   type InboxResponse,
   type JoinCoopResponse,
   type LeaderboardEntry,
@@ -141,6 +147,10 @@ export interface ApiClient {
   sendHorn(req: CreateHornRequest): Promise<CreateHornResponse>;
   /** 别人发的、有效期内、编号比 after 大的广播喇叭花，编号从小到大（J3）。 */
   horns(after?: number): Promise<HornItem[]>;
+  /** 线上事故：进行中的（或最近结束的）、今天还能出战几次、下一次多久以后开始。 */
+  incident(): Promise<IncidentResponse>;
+  /** 线上事故出战一次：服务器用云端存档的出战队伍打完一场，返回回放和打完以后的事故。 */
+  attackIncident(): Promise<IncidentAttackResponse>;
 }
 
 /** 和 fetch 同形的函数，测试里传假的。 */
@@ -323,6 +333,14 @@ export function createApiClient(deps: ApiClientDeps): ApiClient {
       const { status, data } = await call('GET', `/api/horns${query}`);
       return required(status, data, asHornsResponse(data)).horns;
     },
+    async incident() {
+      const { status, data } = await call('GET', '/api/incident');
+      return required(status, data, asIncidentResponse(data));
+    },
+    async attackIncident() {
+      const { status, data } = await call('POST', '/api/incident/attack');
+      return required(status, data, asIncidentAttackResponse(data));
+    },
   };
 }
 
@@ -405,6 +423,114 @@ function asSyncResponse(value: unknown): SyncResponse | null {
     latestBroadcast: optionalNumber(value.latestBroadcast),
     coopOpen: optionalNumber(value.coopOpen),
     latestHorn: optionalNumber(value.latestHorn),
+    incident: asIncidentSummary(value.incident) ?? undefined,
+  };
+}
+
+/** 同步里的进行中事故摘要；没有或结构不对都当没有。 */
+function asIncidentSummary(value: unknown): IncidentSummary | null {
+  if (
+    !isRecord(value) ||
+    typeof value.id !== 'number' ||
+    typeof value.bossId !== 'string' ||
+    typeof value.maxHp !== 'number' ||
+    typeof value.damage !== 'number'
+  ) {
+    return null;
+  }
+  return { id: value.id, bossId: value.bossId, maxHp: value.maxHp, damage: value.damage };
+}
+
+function asIncidentRankEntry(value: unknown): IncidentRankEntry | null {
+  if (
+    !isRecord(value) ||
+    typeof value.rank !== 'number' ||
+    typeof value.userId !== 'number' ||
+    typeof value.name !== 'string' ||
+    typeof value.damage !== 'number' ||
+    typeof value.attacks !== 'number'
+  ) {
+    return null;
+  }
+  return {
+    rank: value.rank,
+    userId: value.userId,
+    name: value.name,
+    damage: value.damage,
+    attacks: value.attacks,
+  };
+}
+
+function asIncidentView(value: unknown): IncidentView | null {
+  if (
+    !isRecord(value) ||
+    typeof value.id !== 'number' ||
+    typeof value.bossId !== 'string' ||
+    !isIncidentStatus(value.status) ||
+    typeof value.maxHp !== 'number' ||
+    typeof value.damage !== 'number' ||
+    typeof value.startedAt !== 'number' ||
+    typeof value.endsAt !== 'number' ||
+    typeof value.endsInMs !== 'number' ||
+    !isRecord(value.mine)
+  ) {
+    return null;
+  }
+  const board = allOf(value.board, asIncidentRankEntry);
+  const mine = value.mine;
+  if (
+    board === null ||
+    typeof mine.damage !== 'number' ||
+    typeof mine.attacks !== 'number' ||
+    (mine.rank !== null && typeof mine.rank !== 'number')
+  ) {
+    return null;
+  }
+  return {
+    id: value.id,
+    bossId: value.bossId,
+    status: value.status,
+    maxHp: value.maxHp,
+    damage: value.damage,
+    startedAt: value.startedAt,
+    endsAt: value.endsAt,
+    endsInMs: value.endsInMs,
+    board,
+    mine: { damage: mine.damage, attacks: mine.attacks, rank: mine.rank },
+  };
+}
+
+function asIncidentResponse(value: unknown): IncidentResponse | null {
+  if (
+    !isRecord(value) ||
+    typeof value.attacksLeft !== 'number' ||
+    (value.nextInMs !== null && typeof value.nextInMs !== 'number')
+  ) {
+    return null;
+  }
+  const incident = value.incident === null ? null : asIncidentView(value.incident);
+  if (value.incident !== null && incident === null) {
+    return null;
+  }
+  return { incident, attacksLeft: value.attacksLeft, nextInMs: value.nextInMs };
+}
+
+function asIncidentAttackResponse(value: unknown): IncidentAttackResponse | null {
+  const base = asIncidentResponse(value);
+  if (base === null || !isRecord(value) || !isRecord(value.attack)) {
+    return null;
+  }
+  const attack = value.attack;
+  if (
+    !isPvpRecord(attack.record) ||
+    typeof attack.damage !== 'number' ||
+    typeof attack.finished !== 'boolean'
+  ) {
+    return null;
+  }
+  return {
+    ...base,
+    attack: { record: attack.record, damage: attack.damage, finished: attack.finished },
   };
 }
 

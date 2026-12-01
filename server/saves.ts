@@ -5,6 +5,7 @@
  */
 import type Database from 'better-sqlite3';
 import type { Clock } from '../src/core/clock';
+import type { Rng } from '../src/core/rng';
 import { parseSave, SAVE_VERSION, type SaveV10 } from '../src/core/save';
 import { battleConfig } from '../src/data/battle-config';
 import type {
@@ -19,6 +20,7 @@ import { APP_VERSION, serverConfig } from './config';
 import { coopOpenCount, expireCoops } from './coop';
 import { HttpError, type ApiResponse, type Router } from './http';
 import { latestHornId } from './horns';
+import { incidentSummary } from './incidents';
 import { unreadBattleCount } from './pvp';
 import { readSaveRow } from './save-store';
 import {
@@ -31,6 +33,8 @@ import {
 export interface SaveDeps {
   db: Database.Database;
   clock: Clock;
+  /** 线上事故到点时开下一次要抽 Boss 的个体差异。 */
+  rng: Rng;
 }
 
 /**
@@ -47,7 +51,7 @@ export function checkSave(save: SaveV10): string | null {
 }
 
 export function registerSaveRoutes(router: Router, deps: SaveDeps): void {
-  const { db, clock } = deps;
+  const { db, clock, rng } = deps;
 
   router.add('GET', '/api/save', (req) => {
     const user = requireUser(req, db, clock.now());
@@ -119,6 +123,8 @@ export function registerSaveRoutes(router: Router, deps: SaveDeps): void {
     expireCoops(db, now);
     // 别人发的、还在有效期内的最新一条喇叭花（J3）：没有就不带这个字段
     const latestHorn = latestHornId(db, user.id, now);
+    // 进行中的线上事故（到点了先开下一次）：没有就不带这个字段
+    const incident = incidentSummary(db, now, rng);
     const body: SyncResponse = {
       rev: readSaveRow(db, user.id)?.rev ?? 0,
       appVersion: APP_VERSION,
@@ -130,6 +136,7 @@ export function registerSaveRoutes(router: Router, deps: SaveDeps): void {
       latestBroadcast: latestBroadcastId(db),
       coopOpen: coopOpenCount(db, user.id),
       ...(latestHorn > 0 ? { latestHorn } : {}),
+      ...(incident !== null ? { incident } : {}),
     };
     return { status: 200, body };
   });

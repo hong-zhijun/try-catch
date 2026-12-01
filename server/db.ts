@@ -143,6 +143,29 @@ export const schemaMigrations: readonly Migration[] = [
   CREATE INDEX horns_user ON horns(user_id, received_at);
   CREATE INDEX horns_at ON horns(at);
   `,
+  // 版本 7 → 8：线上事故（全楼一起打的 Boss）。traits 是 Boss 的个体差异 JSON；resolved_at 是血条打空的时刻（没打空为空）；
+  // 出战记录里 damage 是算进血条的体力，record 是回放（PvpRecord 的 JSON）。时间都是毫秒。
+  `
+  CREATE TABLE incidents (
+    id INTEGER PRIMARY KEY,
+    boss_id TEXT NOT NULL,
+    traits TEXT NOT NULL,
+    max_hp INTEGER NOT NULL,
+    started_at INTEGER NOT NULL,
+    ends_at INTEGER NOT NULL,
+    resolved_at INTEGER
+  );
+  CREATE TABLE incident_attacks (
+    id INTEGER PRIMARY KEY,
+    incident_id INTEGER NOT NULL REFERENCES incidents(id) ON DELETE CASCADE,
+    user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+    created_at INTEGER NOT NULL,
+    damage INTEGER NOT NULL,
+    record TEXT NOT NULL
+  );
+  CREATE INDEX incident_attacks_incident ON incident_attacks(incident_id, user_id);
+  CREATE INDEX incident_attacks_user ON incident_attacks(user_id, created_at);
+  `,
 ];
 
 /**
