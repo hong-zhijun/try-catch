@@ -1,6 +1,7 @@
 import { lazy, Suspense, useCallback, useEffect, useState } from 'react';
 import { findIncidentBoss, incidentTitleOf } from '../../core/incident';
 import type { PvpRecord } from '../../core/pvp';
+import type { SaveV10 } from '../../core/save';
 import { apiClient, syncEngine } from '../../net/services';
 import type { IncidentResponse, IncidentView } from '../../shared/api';
 import { useGame } from '../../state/game-store';
@@ -13,6 +14,8 @@ import { ProgressBar } from '../components/ProgressBar';
 import { ResultStamp } from '../components/ResultStamp';
 import { useToast } from '../components/toast/useToast';
 import { cx } from '../cx';
+import { AttackDialog } from './incident/AttackDialog';
+import { IncidentHints } from './incident/IncidentHints';
 import {
   attackBlockedReason,
   attackLabel,
@@ -46,15 +49,17 @@ interface Fought {
 /**
  * 线上事故（全楼一起打的 Boss）：整页，和道馆同级。
  * 上面一张事故卡：Boss 立绘、事故名、身份、还剩多久、全楼共用的血条、我的贡献、出战按钮（次数写在按钮上）。
- * 下面是贡献榜。出战时先把存档传上去（服务器用云端的出战队伍打），打完弹回放，播完盖「−打掉的体力」章。
+ * 下面是贡献榜。点出战先弹确认（列出当前出战队伍），确认后把存档传上去（服务器用云端的出战队伍打），打完弹回放，播完盖「−打掉的体力」章。
  */
 export function IncidentPage() {
-  const teamSize = useGame((s) => s.save.team.length);
+  const save = useGame((s) => s.save);
   const me = useSession((s) => s.user);
   const toast = useToast();
   const [loaded, setLoaded] = useState<Loaded>({ status: 'loading' });
   const [busy, setBusy] = useState(false);
   const [fought, setFought] = useState<Fought | null>(null);
+  /** 出战确认开着的那次事故。 */
+  const [confirming, setConfirming] = useState<IncidentView | null>(null);
 
   const apply = useCallback((data: IncidentResponse) => {
     setLoaded({ status: 'ready', data });
@@ -84,6 +89,7 @@ export function IncidentPage() {
   }, [reload]);
 
   const attack = async (incident: IncidentView) => {
+    setConfirming(null);
     setBusy(true);
     try {
       await syncEngine.flush();
@@ -117,10 +123,21 @@ export function IncidentPage() {
       {loaded.status === 'ready' && (
         <IncidentBody
           data={loaded.data}
-          teamSize={teamSize}
+          save={save}
           meId={me?.id ?? -1}
           busy={busy}
-          onAttack={(incident) => void attack(incident)}
+          onAttack={setConfirming}
+        />
+      )}
+
+      {confirming !== null && loaded.status === 'ready' && (
+        <AttackDialog
+          bossId={confirming.bossId}
+          bossSkills={confirming.skills}
+          save={save}
+          attacksLeft={loaded.data.attacksLeft}
+          onClose={() => setConfirming(null)}
+          onConfirm={() => void attack(confirming)}
         />
       )}
 
@@ -148,13 +165,13 @@ export function IncidentPage() {
 
 interface IncidentBodyProps {
   data: IncidentResponse;
-  teamSize: number;
+  save: SaveV10;
   meId: number;
   busy: boolean;
   onAttack: (incident: IncidentView) => void;
 }
 
-function IncidentBody({ data, teamSize, meId, busy, onAttack }: IncidentBodyProps) {
+function IncidentBody({ data, save, meId, busy, onAttack }: IncidentBodyProps) {
   const { incident, attacksLeft, nextInMs } = data;
   const next = nextText(nextInMs);
 
@@ -169,7 +186,7 @@ function IncidentBody({ data, teamSize, meId, busy, onAttack }: IncidentBodyProp
   }
 
   const boss = findIncidentBoss(incident.bossId);
-  const blocked = attackBlockedReason(incident, attacksLeft, teamSize);
+  const blocked = attackBlockedReason(incident, attacksLeft, save.team.length);
   const open = incident.status === 'open';
 
   return (
@@ -200,6 +217,8 @@ function IncidentBody({ data, teamSize, meId, busy, onAttack }: IncidentBodyProp
           />
           <span className={styles.hpText}>{hpText(incident.maxHp, incident.damage)}</span>
         </div>
+
+        {open && <IncidentHints bossId={incident.bossId} skills={incident.skills} save={save} />}
 
         <div className={styles.actions}>
           <span className={styles.mine}>{mineText(incident)}</span>

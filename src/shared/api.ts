@@ -107,6 +107,8 @@ export interface IncidentView {
   endsAt: number;
   /** 距结束还有多少毫秒（服务器算好，前端只拿来显示）；不是进行中时为 0。 */
   endsInMs: number;
+  /** Boss 出战带的技能（按它的个体差异算，攻略用）。 */
+  skills: string[];
   /** 贡献榜前几名。 */
   board: IncidentRankEntry[];
   /** 我自己的：打掉多少、出战几次、名次（没打过时 rank 为 null）。 */

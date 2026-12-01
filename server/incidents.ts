@@ -18,6 +18,7 @@ import {
 } from '../src/core/incident';
 import { rollTraits, type Traits } from '../src/core/individual';
 import { createRng, type Rng } from '../src/core/rng';
+import { defaultLoadout } from '../src/core/stats';
 import { incidentConfig } from '../src/data/incident-config';
 import {
   isTraits,
@@ -276,6 +277,7 @@ function viewOf(db: Database.Database, row: IncidentRow, userId: number, now: nu
   const ranking = rankingOf(db, row.id);
   const status = statusOf(row, now);
   const mine = ranking.find((entry) => entry.userId === userId);
+  const boss = findIncidentBoss(row.bossId);
   return {
     id: row.id,
     bossId: row.bossId,
@@ -285,6 +287,7 @@ function viewOf(db: Database.Database, row: IncidentRow, userId: number, now: nu
     startedAt: row.startedAt,
     endsAt: row.endsAt,
     endsInMs: status === 'open' ? Math.max(0, row.endsAt - now) : 0,
+    skills: defaultLoadout(boss.creatureId, boss.level, traitsOf(row.traits)),
     board: ranking.slice(0, incidentConfig.boardSize),
     mine:
       mine === undefined

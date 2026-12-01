@@ -26,6 +26,7 @@ function view(patch: Partial<IncidentView> = {}): IncidentView {
     startedAt: 0,
     endsAt: 3 * DAY,
     endsInMs: 2 * DAY + 5 * HOUR,
+    skills: [],
     board: [],
     mine: { damage: 0, attacks: 0, rank: null },
     ...patch,

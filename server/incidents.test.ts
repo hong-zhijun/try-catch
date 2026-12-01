@@ -125,6 +125,8 @@ describe('线上事故：开事故', () => {
       mine: { damage: 0, attacks: 0, rank: null },
     });
     expect(got.incident?.maxHp).toBeGreaterThan(0);
+    // Boss 的出战技能（攻略用）：至少一个
+    expect(got.incident?.skills.length).toBeGreaterThan(0);
     // 再问还是同一次
     expect((await getIncident(app, a.token)).incident?.id).toBe(1);
   });

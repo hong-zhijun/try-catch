@@ -1,0 +1,122 @@
+/*
+ * 线上事故的出战确认（照道馆的挑战确认）：上面是 Boss，下面是我方出战队伍，每只下面标出克制技能、怕不怕它的招。
+ * 颜色、字号、间距只用样式变量。
+ */
+.top {
+  display: flex;
+  align-items: center;
+  gap: var(--sp-4);
+  margin-top: var(--sp-2);
+}
+.bossArt {
+  flex: none;
+  width: var(--sz-leader-md);
+}
+.bossLine {
+  font-size: var(--fs-sm);
+  color: var(--c-ink-2);
+}
+
+.block {
+  margin-top: var(--sp-4);
+}
+/* 标题行：分隔线在整行下面（「调整队伍」也在线上） */
+.subRow {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: var(--sp-3);
+  margin-bottom: var(--sp-2);
+  padding-bottom: var(--sp-1);
+  border-bottom: 1px solid var(--c-line);
+}
+.sub {
+  flex: 1;
+  min-width: 0;
+  margin: 0;
+  font-family: var(--font-title);
+  font-weight: 900;
+  font-size: var(--fs-md);
+  letter-spacing: 0.1em;
+}
+/* 「调整队伍」：楷体蓝笔，手机端点击区域至少 44px */
+.link {
+  display: inline-flex;
+  align-items: center;
+  min-height: var(--touch);
+  font-family: var(--font-hand);
+  font-size: var(--fs-md);
+  color: var(--c-pen);
+  white-space: nowrap;
+}
+
+.members {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: var(--sp-2);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.member {
+  display: grid;
+  justify-items: center;
+  align-content: start;
+  gap: var(--sp-1);
+  min-width: 0;
+  text-align: center;
+}
+.art {
+  display: block;
+  width: 100%;
+  max-width: var(--sz-gym-member);
+}
+.name {
+  font-family: var(--font-title);
+  font-weight: 900;
+  font-size: var(--fs-sm);
+  overflow-wrap: anywhere;
+}
+.ver {
+  font-family: var(--font-num);
+  font-size: var(--fs-xs);
+  color: var(--c-ink-2);
+}
+.good,
+.plain,
+.bad {
+  font-size: var(--fs-xs);
+  overflow-wrap: anywhere;
+}
+.good {
+  color: var(--c-pen);
+}
+.plain {
+  color: var(--c-ink-3);
+}
+.bad {
+  color: var(--c-seal);
+}
+.empty {
+  margin: 0;
+  font-family: var(--font-hand);
+  font-size: var(--fs-md);
+  color: var(--c-ink-3);
+}
+
+/* 取消：不换行、不被主按钮挤窄 */
+.cancel {
+  flex: none;
+  white-space: nowrap;
+}
+/* 主按钮：不换行，手机端 360px 宽时也写在一行 */
+.confirm {
+  white-space: nowrap;
+  letter-spacing: 0.05em;
+  text-indent: 0;
+}
+@media (max-width: 768px) {
+  .confirm {
+    font-size: var(--fs-sm);
+  }
+}

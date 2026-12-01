@@ -478,6 +478,10 @@ function asIncidentView(value: unknown): IncidentView | null {
   }
   const board = allOf(value.board, asIncidentRankEntry);
   const mine = value.mine;
+  // Boss 的技能是后加的字段：没有或不对就当空的（攻略里不列招式）
+  const skills = Array.isArray(value.skills)
+    ? value.skills.filter((item): item is string => typeof item === 'string')
+    : [];
   if (
     board === null ||
     typeof mine.damage !== 'number' ||
@@ -495,6 +499,7 @@ function asIncidentView(value: unknown): IncidentView | null {
     startedAt: value.startedAt,
     endsAt: value.endsAt,
     endsInMs: value.endsInMs,
+    skills,
     board,
     mine: { damage: mine.damage, attacks: mine.attacks, rank: mine.rank },
   };
