@@ -192,7 +192,7 @@ function applyCoop(save: SaveV10, delivery: CoopDelivery, now: number, rng: Rng)
   const world =
     encounterAt === null
       ? added.world
-      : endEncounter(added.world, encounterAt, now, 'caught').world;
+      : endEncounter(added.world, encounterAt, now, 'caught', rng).world;
 
   const event: SaveEvent = {
     at: now,

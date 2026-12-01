@@ -17,6 +17,7 @@ import {
   moveEncounter,
   nextLitter,
   parseWorld,
+  refreshDelay,
   sanitizeWorld,
   tick,
   type Encounter,
@@ -32,6 +33,12 @@ const WED_0930 = at(11, 25, 9, 30);
 const WED_1100 = at(11, 25, 11, 0);
 const LIFETIME = spawnConfig.encounterLifetimeMs;
 const REFRESH = spawnConfig.refreshIntervalMs;
+
+/** 刷新倒计时落在 base + 最短间隔 到 base + 最长间隔 之间。 */
+function expectRefreshFrom(actual: number, base: number): void {
+  expect(actual).toBeGreaterThanOrEqual(base + REFRESH.min);
+  expect(actual).toBeLessThanOrEqual(base + REFRESH.max);
+}
 
 function encounterOf(world: WorldState, location: LocationId): Encounter {
   const e = world.locations[location].encounter;
@@ -72,13 +79,14 @@ describe('tick 刷新与生命周期', () => {
     });
   });
 
-  it('茶水间周三 11:00 没有候选：记为这会儿没人，10 分钟后再刷', () => {
+  it('茶水间周三 11:00 没有候选：记为这会儿没人，过一个随机的刷新间隔再刷', () => {
     const { world, events } = tick(createWorld(WED_1100), WED_1100, createRng(2));
     expect(world.locations.pantry).toEqual({
       encounter: null,
-      nextRefreshAt: WED_1100 + REFRESH,
+      nextRefreshAt: expect.any(Number),
       empty: true,
     });
+    expectRefreshFrom(world.locations.pantry.nextRefreshAt, WED_1100);
     expect(events).toContainEqual({ at: WED_1100, type: 'empty', location: 'pantry' });
   });
 
@@ -97,13 +105,14 @@ describe('tick 刷新与生命周期', () => {
       expect.objectContaining({ at: expiry, type: 'left', location: 'workspace' }),
     );
     // 倒计时从到期时刻起算，不是从打开页面的时候起算
-    expect(atExpiry.world.locations.workspace.nextRefreshAt).toBe(expiry + REFRESH);
+    const refreshAt = atExpiry.world.locations.workspace.nextRefreshAt;
+    expectRefreshFrom(refreshAt, expiry);
 
-    const midCountdown = tick(atExpiry.world, expiry + REFRESH - MIN, rng);
+    const midCountdown = tick(atExpiry.world, refreshAt - MIN, rng);
     expect(midCountdown.world.locations.workspace.encounter).toBeNull();
     expect(midCountdown.events.filter((e) => e.location === 'workspace')).toEqual([]);
 
-    const refreshed = tick(atExpiry.world, expiry + REFRESH, rng);
+    const refreshed = tick(atExpiry.world, refreshAt, rng);
     expect(refreshed.events.some((e) => e.location === 'workspace' && e.type !== 'left')).toBe(
       true,
     );
@@ -130,24 +139,37 @@ describe('tick 刷新与生命周期', () => {
   });
 });
 
+describe('refreshDelay 刷新间隔', () => {
+  it('每次在最短和最长之间随机，两端都包含，不是每次一样', () => {
+    const rng = createRng(1);
+    const delays = Array.from({ length: 500 }, () => refreshDelay(rng));
+    for (const delay of delays) {
+      expect(delay).toBeGreaterThanOrEqual(REFRESH.min);
+      expect(delay).toBeLessThanOrEqual(REFRESH.max);
+    }
+    expect(new Set(delays).size).toBeGreaterThan(1);
+  });
+});
+
 describe('endEncounter 结束遭遇', () => {
   it('结束后清空遭遇，开始下一轮倒计时，写入对应事件', () => {
     const rng = createRng(6);
     const world = tick(createWorld(WED_0930), WED_0930, rng).world;
     const now = WED_0930 + 5 * MIN;
-    const result = endEncounter(world, 'workspace', now, 'caught');
+    const result = endEncounter(world, 'workspace', now, 'caught', rng);
     expect(result.world.locations.workspace).toEqual({
       encounter: null,
-      nextRefreshAt: now + REFRESH,
+      nextRefreshAt: expect.any(Number),
       empty: false,
     });
+    expectRefreshFrom(result.world.locations.workspace.nextRefreshAt, now);
     expect(result.events).toHaveLength(1);
     expect(result.events[0]).toMatchObject({ at: now, type: 'caught', location: 'workspace' });
   });
 
   it('没有遭遇时原样返回，不产生事件', () => {
     const world = createWorld(WED_0930);
-    const result = endEncounter(world, 'pantry', WED_0930, 'left');
+    const result = endEncounter(world, 'pantry', WED_0930, 'left', createRng(6));
     expect(result.world).toBe(world);
     expect(result.events).toEqual([]);
   });
@@ -229,7 +251,7 @@ describe('M4 海森堡虫与滴答姆', () => {
 
     const result = tick(world, expiry, rng);
     expect(result.world.locations['server-room'].encounter).toBeNull();
-    expect(result.world.locations['server-room'].nextRefreshAt).toBe(expiry + REFRESH);
+    expectRefreshFrom(result.world.locations['server-room'].nextRefreshAt, expiry);
     expect(result.events).toContainEqual({
       at: expiry,
       type: 'left',
@@ -295,7 +317,7 @@ describe('读档与时间戳修正', () => {
     };
     const fixed = sanitizeWorld(world, now);
     expect(encounterOf(fixed, 'workspace').createdAt).toBe(now);
-    expect(fixed.locations.workspace.nextRefreshAt).toBe(now + REFRESH);
+    expect(fixed.locations.workspace.nextRefreshAt).toBe(now + REFRESH.max);
     // 没有超前的地点保持不变
     expect(fixed.locations.pantry).toEqual(world.locations.pantry);
   });
@@ -508,7 +530,7 @@ describe('第二批特殊捕捉的世界规则（12 文档 2.2）', () => {
   it('僵尸进程蟹机会用完逃跑：记下待回来的那只，3 分钟后在同一地点刷出（同一编号、新个体、记为第 1 次回来）', () => {
     const start = withEncounter(PORT, '077', WED_0930);
     expect(start.locations[PORT].encounter?.returns).toBe(0);
-    const escaped = endEncounter(start, PORT, WED_0930, 'escaped');
+    const escaped = endEncounter(start, PORT, WED_0930, 'escaped', createRng(5));
     expect(escaped.events).toEqual([
       { at: WED_0930, type: 'escaped', location: PORT, creatureId: '077' },
     ]);
@@ -537,26 +559,32 @@ describe('第二批特殊捕捉的世界规则（12 文档 2.2）', () => {
     });
   });
 
-  it('僵尸进程蟹回来两次后第 3 次逃跑就真走了：不再记回来，倒计时是普通的 10 分钟', () => {
+  it('僵尸进程蟹回来两次后第 3 次逃跑就真走了：不再记回来，倒计时是普通的随机刷新间隔', () => {
     let world = withEncounter(PORT, '077', WED_0930);
-    world = endEncounter(world, PORT, WED_0930, 'escaped').world;
+    world = endEncounter(world, PORT, WED_0930, 'escaped', createRng(5)).world;
     world = tick(world, WED_0930 + 3 * MIN, createRng(5)).world;
 
     const second = WED_0930 + 10 * MIN;
-    world = endEncounter(world, PORT, second, 'escaped').world;
+    world = endEncounter(world, PORT, second, 'escaped', createRng(5)).world;
     expect(world.locations[PORT].respawn).toEqual({ creatureId: '077', returns: 1 });
     world = tick(world, second + 3 * MIN, createRng(5)).world;
     expect(encounterOf(world, PORT).returns).toBe(2);
 
     const third = second + 10 * MIN;
-    world = endEncounter(world, PORT, third, 'escaped').world;
+    world = endEncounter(world, PORT, third, 'escaped', createRng(5)).world;
     expect(world.locations[PORT].respawn).toBeUndefined();
-    expect(world.locations[PORT].nextRefreshAt).toBe(third + REFRESH);
+    expectRefreshFrom(world.locations[PORT].nextRefreshAt, third);
   });
 
   it('僵尸进程蟹被放走、离开、打倒、抓到、清空都不回来；其他精灵逃跑也不回来', () => {
     for (const reason of ['released', 'left', 'defeated', 'caught', 'cleared'] as const) {
-      const world = endEncounter(withEncounter(PORT, '077', WED_0930), PORT, WED_0930, reason);
+      const world = endEncounter(
+        withEncounter(PORT, '077', WED_0930),
+        PORT,
+        WED_0930,
+        reason,
+        createRng(5),
+      );
       expect(world.world.locations[PORT].respawn, reason).toBeUndefined();
     }
     const plain = endEncounter(
@@ -564,12 +592,19 @@ describe('第二批特殊捕捉的世界规则（12 文档 2.2）', () => {
       'workspace',
       WED_0930,
       'escaped',
+      createRng(5),
     );
     expect(plain.world.locations.workspace.respawn).toBeUndefined();
   });
 
   it('僵尸的回来记录读档保留，结构不对判为坏档；老存档没有这个字段也能读回来；sanitizeWorld 不丢它', () => {
-    const escaped = endEncounter(withEncounter(PORT, '077', WED_0930), PORT, WED_0930, 'escaped');
+    const escaped = endEncounter(
+      withEncounter(PORT, '077', WED_0930),
+      PORT,
+      WED_0930,
+      'escaped',
+      createRng(5),
+    );
     const json = JSON.parse(JSON.stringify(escaped.world));
     expect(parseWorld(json)?.locations[PORT].respawn).toEqual({ creatureId: '077', returns: 0 });
     expect(sanitizeWorld(escaped.world, WED_0930).locations[PORT].respawn).toEqual({
@@ -672,12 +707,13 @@ describe('第二批特殊捕捉的世界规则（12 文档 2.2）', () => {
     };
 
     const later = now + 5 * MIN;
-    const moved = moveEncounter(start, 'page-404', 'pantry', later);
+    const moved = moveEncounter(start, 'page-404', 'pantry', later, createRng(5));
     expect(moved.world.locations['page-404']).toEqual({
       encounter: null,
-      nextRefreshAt: later + REFRESH,
+      nextRefreshAt: expect.any(Number),
       empty: false,
     });
+    expectRefreshFrom(moved.world.locations['page-404'].nextRefreshAt, later);
     expect(moved.world.locations.pantry.encounter).toMatchObject({
       id: hit.id,
       creatureId: '067',
@@ -691,7 +727,7 @@ describe('第二批特殊捕捉的世界规则（12 文档 2.2）', () => {
     // 目标地点已经有遭遇：不能搬过去
     const crowded = withEncounter('page-404', '067', now);
     crowded.locations.pantry = withEncounter('pantry', '001', now).locations.pantry;
-    expect(() => moveEncounter(crowded, 'page-404', 'pantry', later)).toThrow();
+    expect(() => moveEncounter(crowded, 'page-404', 'pantry', later, createRng(5))).toThrow();
   });
 });
 

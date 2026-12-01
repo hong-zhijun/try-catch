@@ -102,6 +102,12 @@ export interface WorldEvent {
 /** 地点编号，顺序与 src/data/locations.ts 一致。 */
 export const LOCATION_IDS = Object.keys(locations) as LocationId[];
 
+/** 遭遇结束后到下一轮刷新的倒计时（毫秒）：在配置的最短和最长之间随机。 */
+export function refreshDelay(rng: Rng): number {
+  const { min, max } = spawnConfig.refreshIntervalMs;
+  return rng.int(min, max);
+}
+
 /** 新世界：每个地点的 nextRefreshAt 都是 now，第一次 tick 就会刷一次。 */
 export function createWorld(now: number): WorldState {
   const states = {} as Record<LocationId, LocationState>;
@@ -201,7 +207,7 @@ export function tick(
         events.push({ at: leavesAt, type: 'left', location, creatureId: encounter.creatureId });
         state = {
           encounter: null,
-          nextRefreshAt: leavesAt + spawnConfig.refreshIntervalMs,
+          nextRefreshAt: leavesAt + refreshDelay(rng),
           empty: false,
         };
       } else {
@@ -234,7 +240,7 @@ export function tick(
         if (creatureId === null) {
           state = {
             encounter: null,
-            nextRefreshAt: now + spawnConfig.refreshIntervalMs,
+            nextRefreshAt: now + refreshDelay(rng),
             empty: true,
           };
           events.push({ at: now, type: 'empty', location });
@@ -288,6 +294,7 @@ export function endEncounter(
   location: LocationId,
   now: number,
   reason: EndReason,
+  rng: Rng,
 ): { world: WorldState; events: WorldEvent[] } {
   const encounter = world.locations[location].encounter;
   if (encounter === null) {
@@ -296,7 +303,7 @@ export function endEncounter(
   const respawn = reason === 'escaped' ? zombieRespawnOf(encounter) : null;
   const state: LocationState =
     respawn === null
-      ? { encounter: null, nextRefreshAt: now + spawnConfig.refreshIntervalMs, empty: false }
+      ? { encounter: null, nextRefreshAt: now + refreshDelay(rng), empty: false }
       : {
           encounter: null,
           nextRefreshAt: now + specialConfig.zombie.returnAfterMs,
@@ -368,7 +375,7 @@ export function lostSheepTarget(
 }
 
 /**
- * 迷路羊（067）搬走：遭遇从 from 搬到 to（to 原来必须没有遭遇）。from 开始下一轮刷新倒计时（now + 刷新间隔）；
+ * 迷路羊（067）搬走：遭遇从 from 搬到 to（to 原来必须没有遭遇）。from 开始下一轮刷新倒计时（now + 随机的刷新间隔）；
  * 遭遇的剩余机会（已经扣过）和出现时间不变，location 改成 to。不修改入参。
  */
 export function moveEncounter(
@@ -376,6 +383,7 @@ export function moveEncounter(
   from: LocationId,
   to: LocationId,
   now: number,
+  rng: Rng,
 ): { world: WorldState; events: WorldEvent[] } {
   const encounter = world.locations[from].encounter;
   if (encounter === null) {
@@ -387,7 +395,7 @@ export function moveEncounter(
   const moved: Encounter = { ...encounter, location: to };
   const left: LocationState = {
     encounter: null,
-    nextRefreshAt: now + spawnConfig.refreshIntervalMs,
+    nextRefreshAt: now + refreshDelay(rng),
     empty: false,
   };
   const arrived: LocationState = { ...world.locations[to], encounter: moved, empty: false };
@@ -463,7 +471,7 @@ export function forceSpawn(
 /**
  * 读档后把比当前时间还晚的时间戳拉回来。
  * TODO(规则待定): 文档没写。调试面板把时间拨到未来后刷新页面，游戏时钟回到真实时间，
- * 存档里的未来时间戳会让地点卡住很久。这里把遭遇的出现时间拉到现在，倒计时最多拉到一个刷新间隔。
+ * 存档里的未来时间戳会让地点卡住很久。这里把遭遇的出现时间拉到现在，倒计时最多拉到最长的刷新间隔。
  */
 export function sanitizeWorld(world: WorldState, now: number): WorldState {
   const cleaned = {} as Record<LocationId, LocationState>;
@@ -476,7 +484,7 @@ export function sanitizeWorld(world: WorldState, now: number): WorldState {
         encounter !== null && encounter.createdAt > now
           ? { ...encounter, createdAt: now }
           : encounter,
-      nextRefreshAt: Math.min(state.nextRefreshAt, now + spawnConfig.refreshIntervalMs),
+      nextRefreshAt: Math.min(state.nextRefreshAt, now + spawnConfig.refreshIntervalMs.max),
     };
   }
   return { ...world, locations: cleaned };

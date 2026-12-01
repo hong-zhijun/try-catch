@@ -449,7 +449,7 @@ export function createGameStore(deps: GameStoreDeps): StoreApi<GameState> {
           case 'win':
             // TODO(规则待定): 打倒不写事件流水（SaveEvent 只有 caught / escaped / released），文档没说要不要记。
             if (encounter !== null) {
-              const ended = endInWorld(save.world, location, now, 'defeated');
+              const ended = endInWorld(save.world, location, now, 'defeated', rng);
               const name = displayInfo(encounter, save.dex.caught).name;
               commit({ world: ended.world }, now, [
                 {
@@ -556,7 +556,7 @@ export function createGameStore(deps: GameStoreDeps): StoreApi<GameState> {
       },
       endEncounter(location, reason) {
         const now = clock.now();
-        const result = endInWorld(get().save.world, location, now, reason);
+        const result = endInWorld(get().save.world, location, now, reason, rng);
         commit({ world: result.world }, now, eventsToLog(result.events));
       },
       attempt(location, hit, spent = null) {
@@ -644,7 +644,7 @@ export function createGameStore(deps: GameStoreDeps): StoreApi<GameState> {
             );
             return result.outcome;
           }
-          const ended = endInWorld(withCaught.world, location, now, 'caught');
+          const ended = endInWorld(withCaught.world, location, now, 'caught', rng);
           commit(
             {
               world: ended.world,
@@ -658,7 +658,7 @@ export function createGameStore(deps: GameStoreDeps): StoreApi<GameState> {
             [outcomeLog('caught', withoutDisguise(encounter), now, save.dex.caught)],
           );
         } else if (result.outcome === 'escaped') {
-          const ended = endInWorld(save.world, location, now, 'escaped');
+          const ended = endInWorld(save.world, location, now, 'escaped', rng);
           const event: SaveEvent = {
             at: now,
             type: 'escaped',
@@ -676,7 +676,7 @@ export function createGameStore(deps: GameStoreDeps): StoreApi<GameState> {
           // 迷路羊（067）没打中、还没逃跑：搬到一个开放的、没有遭遇的地点去（没有就留在原地）。剩余机会已经扣过。
           const to = lostSheepTarget(world, location, activeLocations(save.dex.caught.length), rng);
           if (to !== null) {
-            const moved = moveEncounter(world, location, to, now);
+            const moved = moveEncounter(world, location, to, now, rng);
             commit({ world: moved.world, ...supplies }, now, eventsToLog(moved.events));
             return { moved: to };
           }
@@ -756,12 +756,12 @@ export function createGameStore(deps: GameStoreDeps): StoreApi<GameState> {
             commit({ ...common, world: replaceEncounter(save.world, location, litter) }, now, log);
             return;
           }
-          const ended = endInWorld(save.world, location, now, 'caught');
+          const ended = endInWorld(save.world, location, now, 'caught', rng);
           commit({ ...common, world: ended.world }, now, log);
           return;
         }
         if (next.result === 'escaped') {
-          const ended = endInWorld(save.world, location, now, 'escaped');
+          const ended = endInWorld(save.world, location, now, 'escaped', rng);
           const event: SaveEvent = {
             at: now,
             type: 'escaped',
@@ -817,7 +817,7 @@ export function createGameStore(deps: GameStoreDeps): StoreApi<GameState> {
           return;
         }
         // 允许：水母跑了，遭遇按 escaped 结束，写事件流水和日志（和机会用完逃跑一样）
-        const ended = endInWorld(save.world, location, now, 'escaped');
+        const ended = endInWorld(save.world, location, now, 'escaped', rng);
         const event: SaveEvent = {
           at: now,
           type: 'escaped',
@@ -871,7 +871,7 @@ export function createGameStore(deps: GameStoreDeps): StoreApi<GameState> {
         if (encounter === null) {
           return;
         }
-        const ended = endInWorld(save.world, location, now, 'released');
+        const ended = endInWorld(save.world, location, now, 'released', rng);
         const event: SaveEvent = {
           at: now,
           type: 'released',
@@ -1073,7 +1073,7 @@ export function createGameStore(deps: GameStoreDeps): StoreApi<GameState> {
           const now = clock.now();
           let world = get().save.world;
           for (const location of LOCATION_IDS) {
-            world = endInWorld(world, location, now, 'cleared').world;
+            world = endInWorld(world, location, now, 'cleared', rng).world;
           }
           commit({ world }, now);
         },

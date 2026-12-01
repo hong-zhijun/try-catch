@@ -25,6 +25,12 @@ function at(month: number, day: number, hour: number, minute = 0): number {
 }
 
 const MIN = 60_000;
+
+/** 刷新倒计时落在 base + 最短间隔 到 base + 最长间隔 之间。 */
+function expectRefreshFrom(actual: number, base: number): void {
+  expect(actual).toBeGreaterThanOrEqual(base + spawnConfig.refreshIntervalMs.min);
+  expect(actual).toBeLessThanOrEqual(base + spawnConfig.refreshIntervalMs.max);
+}
 const WED_0930 = at(11, 25, 9, 30);
 
 function memoryStorage(): KeyValueStorage & { data: Map<string, string> } {
@@ -105,7 +111,7 @@ describe('统一存档', () => {
     );
     const workspace = state.save.world.locations.workspace;
     expect(workspace.encounter).toBeNull();
-    expect(workspace.nextRefreshAt).toBe(WED_0930 + 60 * MIN + 10 * MIN);
+    expectRefreshFrom(workspace.nextRefreshAt, WED_0930 + 60 * MIN);
   });
 
   it('刷新页面（重新创建状态）后，世界、日志、收集都还在', () => {
@@ -281,7 +287,7 @@ describe('捕捉与收集', () => {
     expect(state.save.dex.caught).toContain('001');
     expect(state.save.log[0]).toMatchObject({ text: 'caught: 警告虫 @工位区', tone: 'ok' });
     expect(state.save.world.locations.workspace.encounter).toBeNull();
-    expect(state.save.world.locations.workspace.nextRefreshAt).toBe(WED_0930 + 10 * MIN);
+    expectRefreshFrom(state.save.world.locations.workspace.nextRefreshAt, WED_0930);
     expect(state.save.events.at(-1)).toMatchObject({
       type: 'caught',
       creatureId: '001',
@@ -554,9 +560,10 @@ describe('战斗状态（B3）与成长（B4）', () => {
     expect(state.battling).toBeNull();
     expect(state.save.world.locations.workspace).toEqual({
       encounter: null,
-      nextRefreshAt: WED_0930 + 10 * MIN,
+      nextRefreshAt: expect.any(Number),
       empty: false,
     });
+    expectRefreshFrom(state.save.world.locations.workspace.nextRefreshAt, WED_0930);
     expect(state.save.log[0]).toMatchObject({ text: 'defeated: 警告虫 @工位区', tone: 'plain' });
     expect(state.save.collection).toHaveLength(1);
   });
@@ -1403,7 +1410,7 @@ describe('第二批特殊捕捉的存档行为（12 文档 2.2）', () => {
     expect(store.getState().save.world.locations['container-port'].respawn).toBeUndefined();
   });
 
-  it('僵尸进程蟹第 3 次逃跑就真走了：倒计时是普通的 10 分钟，之后不再回来', () => {
+  it('僵尸进程蟹第 3 次逃跑就真走了：倒计时是普通的随机刷新间隔，之后不再回来', () => {
     const start = at(11, 25, 10, 0);
     const { store } = setup(start);
     store.getState().debug.markAllCaught();
@@ -1425,7 +1432,9 @@ describe('第二批特殊捕捉的存档行为（12 文档 2.2）', () => {
     expect(escapeOnce()).toBe('escaped');
     const world = store.getState().save.world.locations['container-port'];
     expect(world.respawn).toBeUndefined();
-    expect(world.nextRefreshAt).toBe(store.getState().now + spawnConfig.refreshIntervalMs);
+    const now = store.getState().now;
+    expect(world.nextRefreshAt).toBeGreaterThanOrEqual(now + spawnConfig.refreshIntervalMs.min);
+    expect(world.nextRefreshAt).toBeLessThanOrEqual(now + spawnConfig.refreshIntervalMs.max);
   });
 
   it('标签页仓鼠直接捕捉：连抓 3 只，每抓到一只原地再冒出一只（新个体、机会满），第 3 只抓到后遭遇结束', () => {
@@ -1494,9 +1503,12 @@ describe('第二批特殊捕捉的存档行为（12 文档 2.2）', () => {
     const world = store.getState().save.world;
     expect(world.locations['page-404']).toEqual({
       encounter: null,
-      nextRefreshAt: start + spawnConfig.refreshIntervalMs,
+      nextRefreshAt: expect.any(Number),
       empty: false,
     });
+    const refreshAt = world.locations['page-404'].nextRefreshAt;
+    expect(refreshAt).toBeGreaterThanOrEqual(start + spawnConfig.refreshIntervalMs.min);
+    expect(refreshAt).toBeLessThanOrEqual(start + spawnConfig.refreshIntervalMs.max);
     expect(world.locations[to].encounter).toMatchObject({
       id: sheep.id,
       creatureId: '067',

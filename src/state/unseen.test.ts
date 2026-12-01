@@ -2,12 +2,12 @@ import { describe, expect, it } from 'vitest';
 import { createGameClock, createManualClock } from '../core/clock';
 import { createRng } from '../core/rng';
 import { LOCATION_IDS, type Encounter, type WorldState } from '../core/world';
+import { spawnConfig } from '../data/spawn-config';
 import { createGameStore, type GameState } from './game-store';
 import { SAVE_KEY } from './save-storage';
 import type { KeyValueStorage } from './storage';
 import { countUnseenEncounters } from './unseen';
 
-const MIN = 60_000;
 const WED_0930 = new Date(2026, 10, 25, 9, 30).getTime();
 
 function memoryStorage(): KeyValueStorage & { data: Map<string, string> } {
@@ -65,8 +65,10 @@ describe('未看遭遇计数', () => {
     store.getState().markEncountersViewed();
     const viewedIds = [...store.getState().viewedEncounterIds];
 
-    // 旧遭遇 60 分钟到期离开，同一轮 tick 里刷新出新的
-    store.getState().debug.advance(70 * MIN);
+    // 旧遭遇到期离开，快进到最长刷新间隔之后，同一轮 tick 里刷新出新的
+    store.getState().debug.advance(
+      spawnConfig.encounterLifetimeMs + spawnConfig.refreshIntervalMs.max,
+    );
 
     const current = encounters(store.getState().save.world);
     expect(current.length).toBeGreaterThan(0);

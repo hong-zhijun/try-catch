@@ -249,7 +249,8 @@ describe('applyDelivery：协作捕捉（C6，S34）', () => {
     const { save: next } = applyDelivery(save, coop({ encounterId }), NOW, rng());
     const state = next.world.locations['server-room'];
     expect(state.encounter).toBeNull();
-    expect(state.nextRefreshAt).toBe(NOW + spawnConfig.refreshIntervalMs);
+    expect(state.nextRefreshAt).toBeGreaterThanOrEqual(NOW + spawnConfig.refreshIntervalMs.min);
+    expect(state.nextRefreshAt).toBeLessThanOrEqual(NOW + spawnConfig.refreshIntervalMs.max);
     expect(state.empty).toBe(false);
   });
 
