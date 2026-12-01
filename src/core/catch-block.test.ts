@@ -4,6 +4,7 @@ import { catchBlocks, type CatchBlockDef, type CatchBlockId } from '../data/catc
 import type { RarityId } from '../data/types';
 import {
   blockBlockedReason,
+  blockZoneScale,
   canUseBlock,
   captureZoneFactor,
   coversRarity,
@@ -20,6 +21,9 @@ const block = (id: CatchBlockId): CatchBlockDef => {
   if (found === undefined) throw new Error(`没有捕获块 ${id}`);
   return found;
 };
+
+/** 不能越级的捕获块（配置里现在没有这种块，用来测 reachUp 为 false 的规则）。 */
+const noReach: CatchBlockDef = { ...block('typo'), reachUp: false };
 
 /** 不允许被调用的随机数：判定区没中或接不住时，不应该掷按住的骰子。 */
 const noRoll: Rng = {
@@ -52,11 +56,12 @@ describe('coversRarity / canUseBlock / defaultBlock（E20、E21、09 R37、R38�
     expect(coversRarity(block('catch-all'), 'fatal')).toBe(true);
   });
 
-  it('拼写块不能越级，其余四种都能越级硬接', () => {
+  it('五种都能越级硬接（拼写块 2026-12-01 起也能）；reachUp 为 false 的块不能', () => {
     expect(canUseBlock(block('typo'), 'debug')).toBe(true);
-    expect(canUseBlock(block('typo'), 'info')).toBe(false);
+    expect(canUseBlock(block('typo'), 'fatal')).toBe(true);
     expect(canUseBlock(block('runtime'), 'fatal')).toBe(true);
     expect(canUseBlock(block('throwable'), 'fatal')).toBe(true);
+    expect(canUseBlock(noReach, 'info')).toBe(false);
   });
 
   it('默认选中刚好够用的那一级', () => {
@@ -81,9 +86,23 @@ describe('blockBlockedReason', () => {
   });
 
   it('接不住时写出需要的最低一级', () => {
-    expect(blockBlockedReason(block('typo'), 'error')).toBe(
+    expect(blockBlockedReason(block('typo'), 'error')).toBeNull();
+    expect(blockBlockedReason(noReach, 'error')).toBe(
       '接不住 ERROR 级，需要 catch (Throwable) 以上',
     );
+  });
+});
+
+describe('blockZoneScale（2026-12-01：拼写块越级断点变小）', () => {
+  it('拼写块每差一级 × 0.3，够用时为 1', () => {
+    expect(blockZoneScale(block('typo'), 'debug')).toBe(1);
+    expect(blockZoneScale(block('typo'), 'info')).toBeCloseTo(0.3);
+    expect(blockZoneScale(block('typo'), 'fatal')).toBeCloseTo(0.3 ** 4);
+  });
+
+  it('其余捕获块越级也不缩（代价在按住概率上）', () => {
+    expect(blockZoneScale(block('runtime'), 'fatal')).toBe(1);
+    expect(blockZoneScale(block('catch-all'), 'debug')).toBe(1);
   });
 });
 
@@ -105,9 +124,11 @@ describe('holdChance（E25）', () => {
   const chance = (rarity: RarityId, id: CatchBlockId, hpRatio: number, hasStatus = false): number =>
     holdChance({ rarity, hpRatio, hasStatus, block: block(id) });
 
-  it('拼写块越级为 0', () => {
-    expect(chance('error', 'typo', 1)).toBe(0);
-    expect(chance('info', 'typo', 0, true)).toBe(0);
+  it('拼写块越级：按住概率每差一级 × 0.3（断点也变小）；不能越级的块为 0', () => {
+    expect(chance('error', 'typo', 1)).toBeCloseTo(0.3 * 0.3 ** 3);
+    // (0.5 + 0.5 + 0.1) × 0.3 = 0.33
+    expect(chance('info', 'typo', 0, true)).toBeCloseTo(0.33);
+    expect(holdChance({ rarity: 'info', hpRatio: 1, hasStatus: false, block: noReach })).toBe(0);
   });
 
   it('越级硬接每差一级 × 0.2（09 R37）', () => {
@@ -185,13 +206,18 @@ describe('judgeCatch（E23 两步判定）', () => {
     );
   });
 
-  it('接不住（拼写块等级不够）：不掷骰，按住直接失败', () => {
+  it('接不住（不能越级的块等级不够）：不掷骰，按住直接失败', () => {
     expect(
       judgeCatch(
-        { zoneHit: true, rarity: 'error', hpRatio: 1, hasStatus: false, block: block('typo') },
+        { zoneHit: true, rarity: 'error', hpRatio: 1, hasStatus: false, block: noReach },
         noRoll,
       ),
     ).toBe('too-small');
+  });
+
+  it('拼写块越级：照常掷按住', () => {
+    const input = { zoneHit: true, rarity: 'error' as RarityId, hpRatio: 1, hasStatus: false };
+    expect(judgeCatch({ ...input, block: block('typo') }, fixedChance(true))).toBe('caught');
   });
 
   it('接住且按住：抓到；没按住：挣脱了', () => {
@@ -214,12 +240,26 @@ describe('judgeCatch（E23 两步判定）', () => {
           rarity: 'error',
           hpRatio: 1,
           hasStatus: false,
-          block: block('typo'),
+          block: noReach,
           forced: true,
         },
         noRoll,
       ),
     ).toBe('too-small');
+  });
+});
+
+describe('拼写块越级比运行时捕获块难抓（2026-12-01）', () => {
+  it('INFO 到 FATAL，满血直接捕捉时每次打断点的成功率（命中率按 判定区 × 3 粗算）都低于运行时', () => {
+    const perTry = (rarity: RarityId, id: CatchBlockId): number => {
+      const b = block(id);
+      const zone = captureConfig[rarity].zoneWidth * captureZoneFactor(1) * blockZoneScale(b, rarity);
+      const hold = holdChance({ rarity, hpRatio: 1, hasStatus: false, block: b });
+      return Math.min(1, zone * 3) * hold;
+    };
+    for (const rarity of ['info', 'warn', 'error', 'fatal'] as const) {
+      expect(perTry(rarity, 'typo')).toBeLessThan(perTry(rarity, 'runtime'));
+    }
   });
 });
 

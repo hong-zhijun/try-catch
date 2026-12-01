@@ -38,8 +38,12 @@ describe('overTierTag', () => {
     expect(overTierTag(block('runtime'), 'error')).toBe('范围不够，差 2 级 −96%');
   });
 
-  it('拼写块越级或稀有度不知道时没有标签', () => {
-    expect(overTierTag(block('typo'), 'error')).toBeNull();
+  it('拼写块越级：断点和按住都写出扣了多少', () => {
+    expect(overTierTag(block('typo'), 'info')).toBe('范围不够，差 1 级 断点−70% 按住−70%');
+    expect(overTierTag(block('typo'), 'error')).toBe('范围不够，差 3 级 断点−97% 按住−97%');
+  });
+
+  it('稀有度不知道时没有标签', () => {
     expect(overTierTag(block('catch-all'), null)).toBeNull();
     expect(overTierTag(block('runtime'), null)).toBeNull();
   });
@@ -74,7 +78,7 @@ describe('overTierShort', () => {
 
   it('没有标签时为 null', () => {
     expect(overTierShort(block('typo'), 'debug')).toBeNull();
-    expect(overTierShort(block('typo'), 'error')).toBeNull();
+    expect(overTierShort(block('typo'), 'error')).toBe('断点−97% 按住−97%');
     expect(overTierShort(block('catch-all'), null)).toBeNull();
   });
 });
@@ -102,9 +106,10 @@ describe('pickBlock（09 R20、R21）', () => {
     expect(pickBlock('error', stock({ runtime: 3, exception: 1 }), null)).toBe('exception');
   });
 
-  it('连能越级的也没货：选刚好够用的那一级，不选拼写块', () => {
-    expect(pickBlock('error', stock({}), null)).toBe('throwable');
-    expect(pickBlock('info', stock({}), null)).toBe('runtime');
+  it('够用的、比拼写块好的越级块都没货：用拼写块硬接（它不限量）', () => {
+    expect(pickBlock('error', stock({}), null)).toBe('typo');
+    expect(pickBlock('info', stock({}), null)).toBe('typo');
+    expect(pickBlock('error', stock({ runtime: 1 }), null)).toBe('runtime');
   });
 
   it('hasCoveringStock：够用的里有没有货', () => {

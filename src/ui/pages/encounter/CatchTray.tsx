@@ -126,9 +126,13 @@ export function CatchTray({
       {reaching && (
         <div className={styles.emptyRow}>
           <p className={styles.empty} role="status">
-            {coveringStocked
-              ? '等级不够，很难按住，换个够用的更稳'
-              : '够用的捕获块没货了，硬接很难按住'}
+            {selected.underTierZoneMult < 1
+              ? coveringStocked
+                ? '等级不够，断点变小、也难按住，换个够用的更稳'
+                : '够用的捕获块没货了，硬接断点很小、很难按住'
+              : coveringStocked
+                ? '等级不够，很难按住，换个够用的更稳'
+                : '够用的捕获块没货了，硬接很难按住'}
           </p>
           {!coveringStocked && onOpenSupply !== undefined && (
             <Button size="sm" disabled={disabled} onClick={onOpenSupply}>

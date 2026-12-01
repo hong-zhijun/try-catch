@@ -188,7 +188,7 @@ export function GuideDialog({ open, onClose, onOpenChangelog }: GuideDialogProps
       <section className={styles.block}>
         <h4 className={styles.sub}>稀有度和捕获块</h4>
         <p className={styles.text}>
-          稀有度按日志级别分五级，越往下越少见、越难抓（判定区更窄、指针更快）。抓的时候最好用够级别的捕获块；级别不够也能硬接，只是每差一级都很难按住（拼写捕获块不行，级别不够直接接不住）。用得太高级反而更容易挣脱，默认会选刚好够用的那一级。
+          稀有度按日志级别分五级，越往下越少见、越难抓（判定区更窄、指针更快）。抓的时候最好用够级别的捕获块；级别不够也能硬接，只是每差一级都很难按住；拼写捕获块也能硬接，但每差一级断点和按住概率都只剩 3 成。用得太高级反而更容易挣脱，默认会选刚好够用的那一级。
         </p>
         <div className={styles.table}>
           <div className={styles.head}>

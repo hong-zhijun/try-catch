@@ -13,33 +13,49 @@ import type { RarityId } from '../../../data/types';
 import { rarityColor } from '../../theme';
 
 /**
- * 和刚好够用差了级别的捕获块的小标签：
- * - 高 n 级（E21）：「范围太宽 −X%」，X 按 1 − overTierHoldMult^n 算；
- * - 越级硬接差 n 级（09 R41）：「范围不够，差 n 级 −X%」，X 按 1 − underTierHoldMult^n 算。
- * 四舍五入到整数。刚好够用、不能用（拼写块越级）、或稀有度不知道（null）时没有标签。
+ * 和刚好够用差了级别的捕获块的扣减，分成前缀和扣减两段：
+ * - 高 n 级（E21）：前缀「范围太宽」，扣减「−X%」，X 按 1 − overTierHoldMult^n 算；
+ * - 越级硬接差 n 级（09 R41）：前缀「范围不够，差 n 级」，扣减「−X%」，X 按 1 − 捕获块的 underTierHoldMult^n 算；
+ *   断点也会缩小的块（拼写捕获块）扣减写「断点−Y% 按住−X%」，Y 按 1 − underTierZoneMult^n 算。
+ * 四舍五入到整数。刚好够用、不能用、或稀有度不知道（null）时为 null。
  */
-export function overTierTag(block: CatchBlockDef, rarity: RarityId | null): string | null {
+function tierCut(
+  block: CatchBlockDef,
+  rarity: RarityId | null,
+): { prefix: string; cut: string } | null {
   if (rarity === null || !canUseBlock(block, rarity)) {
     return null;
   }
   const diff = block.tier - rarities[rarity].order;
   if (diff > 0) {
-    return `范围太宽 −${cutPercent(captureBalance.overTierHoldMult, diff)}%`;
+    return { prefix: '范围太宽', cut: `−${cutPercent(captureBalance.overTierHoldMult, diff)}%` };
   }
-  if (diff < 0) {
-    return `范围不够，差 ${-diff} 级 −${cutPercent(captureBalance.underTierHoldMult, -diff)}%`;
+  if (diff === 0) {
+    return null;
   }
-  return null;
+  const levels = -diff;
+  const zone = block.underTierZoneMult < 1 ? cutPercent(block.underTierZoneMult, levels) : null;
+  const hold = block.underTierHoldMult < 1 ? cutPercent(block.underTierHoldMult, levels) : null;
+  const parts =
+    zone === null
+      ? [`−${hold ?? 0}%`]
+      : [`断点−${zone}%`, ...(hold === null ? [] : [`按住−${hold}%`])];
+  return { prefix: `范围不够，差 ${levels} 级`, cut: parts.join(' ') };
+}
+
+/** 捕获块的小标签（完整文字），例如「范围不够，差 3 级 断点−97% 按住−97%」；没有扣减时为 null。 */
+export function overTierTag(block: CatchBlockDef, rarity: RarityId | null): string | null {
+  const found = tierCut(block, rarity);
+  return found === null ? null : `${found.prefix} ${found.cut}`;
 }
 
 function cutPercent(mult: number, levels: number): number {
   return Math.round((1 - mult ** levels) * 100);
 }
 
-/** 托盘格子角上的短标签（U3）：只留「−X%」；没有标签时为 null。完整文字见 overTierTag。 */
+/** 托盘格子角上的短标签（U3）：只留扣减（「−X%」或「断点−Y% 按住−X%」）；没有时为 null。完整文字见 overTierTag。 */
 export function overTierShort(block: CatchBlockDef, rarity: RarityId | null): string | null {
-  const tag = overTierTag(block, rarity);
-  return tag === null ? null : tag.slice(tag.lastIndexOf(' ') + 1);
+  return tierCut(block, rarity)?.cut ?? null;
 }
 
 /** 按住概率的文字（E26）：整数百分比；稀有度不知道时写 ??。 */
@@ -64,8 +80,8 @@ export type BlockCounter = (id: CatchBlockId) => number;
  * - 选过的还有货，就用选过的；
  * - 稀有度不知道（空指针没抓到过）：有货的最高一级；
  * - 否则：够用、而且有货的最低一级；
- * - 够用的都没货：有货、能越级硬接的最高一级；
- * - 连这也没有：刚好够用的那一级（界面置灰，不能捕捉）。
+ * - 够用的都没货：有货、能越级硬接的最高一级（拼写捕获块不限量，最后总能选到它）；
+ * - 连这也没有：刚好够用的那一级（界面置灰，不能捕捉；现在的配置里走不到这里）。
  */
 export function pickBlock(
   rarity: RarityId | null,

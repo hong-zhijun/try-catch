@@ -15,6 +15,7 @@ import {
 } from '../../core/battle';
 import { type Zone } from '../../core/capture';
 import {
+  blockZoneScale,
   captureZoneFactor,
   defaultBlock,
   judgeCatch,
@@ -122,6 +123,8 @@ type Mode = 'encounter' | 'battle';
 interface AimState {
   params: CaptureParams;
   zone: Zone;
+  /** 生成 zone 时乘过的捕获块缩放（blockZoneScale）；就绪时换了捕获块，显示按新旧之比换算。 */
+  zoneScale: number;
 }
 
 interface ResultLine {
@@ -140,9 +143,16 @@ interface StrikeNote {
   missNote?: MissNote;
 }
 
-/** 直接捕捉（不进战斗）按满血算判定区（E24）：基础宽度 × 满血时的体力系数；报错段的起点按 rollAimZone。 */
-function directAim(encounter: Encounter, params: CaptureParams): AimState {
-  return { params, zone: rollAimZone(encounter, params.zoneWidth * captureZoneFactor(1), rng) };
+/**
+ * 直接捕捉（不进战斗）按满血算判定区（E24）：基础宽度 × 满血时的体力系数 × 捕获块越级的缩放（zoneScale，
+ * 见 blockZoneScale；就绪时的预览按 1 生成）；报错段的起点按 rollAimZone。
+ */
+function directAim(encounter: Encounter, params: CaptureParams, zoneScale = 1): AimState {
+  return {
+    params,
+    zone: rollAimZone(encounter, params.zoneWidth * captureZoneFactor(1) * zoneScale, rng),
+    zoneScale,
+  };
 }
 
 /** 特殊说法的结果行（12 文档 2.2）：回滚鼹鼠「rollback: 这次不算」，Vim 隐士「它也退不出去」。 */
@@ -150,7 +160,7 @@ function missNoteText(note: MissNote): string {
   return note === 'rollback' ? 'rollback: 这次不算' : '它也退不出去';
 }
 
-/** 没抓到的结果文字：特殊说法优先；否则断错行（U3）、挣脱了、接不住（拼写块等级不够，按住直接失败，09 R38）。 */
+/** 没抓到的结果文字：特殊说法优先；否则断错行（U3）、挣脱了、接不住（不能越级的块等级不够，按住直接失败；现在的配置里没有这种块）。 */
 function missText(note: StrikeNote, name: string, attemptsLeft: number): string {
   // TODO(规则待定): Vim 隐士剩 1 次时，挣脱 / 接不住也统一写「它也退不出去」；文档只写了「没打中」时这样写。
   if (note.missNote !== undefined) {
@@ -640,12 +650,22 @@ export function EncounterPage({ location }: EncounterPageProps) {
     // 战斗按野生方当前体力算，直接捕捉按满血算（directAim）
     const params = captureParams(encounter, gameStore.getState().now);
     const current = battleRef.current;
+    // 捕获块越级时断点变小（拼写捕获块每差一级只剩 3 成）：按真身的稀有度算，和按住判定一致
+    const zoneScale = blockZoneScale(
+      findCatchBlock(chosenBlock),
+      findCreature(encounter.creatureId).rarity,
+    );
     setAim(
       current === null
-        ? directAim(encounter, params)
+        ? directAim(encounter, params, zoneScale)
         : {
             params,
-            zone: rollAimZone(encounter, captureZoneWidth(params.zoneWidth, current), rng),
+            zone: rollAimZone(
+              encounter,
+              captureZoneWidth(params.zoneWidth, current) * zoneScale,
+              rng,
+            ),
+            zoneScale,
           },
     );
     setMark(null);
@@ -1219,11 +1239,26 @@ export function EncounterPage({ location }: EncounterPageProps) {
           selectable: index !== view.hp.active && view.hp.player[index] > 0,
         }));
 
+  /**
+   * 就绪时显示的判定区：按现在选的捕获块换算（越级的拼写捕获块断点变小）；打断点时 beginAim 会按选中的块重新生成。
+   * 缩小时起点不变，不会超出尺子。
+   */
+  const readyScale = blockZoneScale(
+    findCatchBlock(chosenBlock),
+    findCreature(encounter.creatureId).rarity,
+  );
+  const shownZone: Zone =
+    phase === 'ready' && readyScale !== aim.zoneScale
+      ? {
+          ...aim.zone,
+          width: Math.min(aim.zone.width * (readyScale / aim.zoneScale), 1 - aim.zone.start),
+        }
+      : aim.zone;
   /** 打断点条（U3）：直接捕捉和战斗共用；判定区按 aim（战斗里按野生方当前体力算过）。 */
   const bar = (
     <BreakpointBar
       ref={barRef}
-      zone={aim.zone}
+      zone={shownZone}
       family={shownCreatureOf(encounter).family}
       oneWayMs={aim.params.oneWayMs}
       running={phase === 'aiming'}
