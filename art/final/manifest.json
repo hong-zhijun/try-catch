@@ -1087,6 +1087,694 @@
   "art/final/skills/editor-notepad.png": {
    "source": "art/raw/skills/skill-editor-notepad-v1-20261130-002743-1.png",
    "prompt": "art/prompts/skill-editor-notepad.txt"
+  },
+  "art/final/creatures/035-rc.png": {
+   "source": "art/raw/035/035-rc-v1-20261201-160654-1.png",
+   "prompt": "art/prompts/035-rc.txt"
+  },
+  "art/final/creatures/037-rc.png": {
+   "source": "art/raw/037/037-rc-v1-20261201-160744-1.png",
+   "prompt": "art/prompts/037-rc.txt"
+  },
+  "art/final/creatures/038-rc.png": {
+   "source": "art/raw/038/038-rc-v1-20261201-160756-1.png",
+   "prompt": "art/prompts/038-rc.txt"
+  },
+  "art/final/creatures/039-rc.png": {
+   "source": "art/raw/039/039-rc-v1-20261201-160756-1.png",
+   "prompt": "art/prompts/039-rc.txt"
+  },
+  "art/final/creatures/040-rc.png": {
+   "source": "art/raw/040/040-rc-v1-20261201-160838-1.png",
+   "prompt": "art/prompts/040-rc.txt"
+  },
+  "art/final/creatures/041-rc.png": {
+   "source": "art/raw/041/041-rc-v1-20261201-160844-1.png",
+   "prompt": "art/prompts/041-rc.txt"
+  },
+  "art/final/creatures/042-rc.png": {
+   "source": "art/raw/042/042-rc-v1-20261201-160855-1.png",
+   "prompt": "art/prompts/042-rc.txt"
+  },
+  "art/final/creatures/043-rc.png": {
+   "source": "art/raw/043/043-rc-v1-20261201-160850-1.png",
+   "prompt": "art/prompts/043-rc.txt"
+  },
+  "art/final/creatures/044-rc.png": {
+   "source": "art/raw/044/044-rc-v1-20261201-160929-1.png",
+   "prompt": "art/prompts/044-rc.txt"
+  },
+  "art/final/creatures/045-rc.png": {
+   "source": "art/raw/045/045-rc-v1-20261201-160932-1.png",
+   "prompt": "art/prompts/045-rc.txt"
+  },
+  "art/final/creatures/046-rc.png": {
+   "source": "art/raw/046/046-rc-v1-20261201-160935-1.png",
+   "prompt": "art/prompts/046-rc.txt"
+  },
+  "art/final/creatures/047-rc.png": {
+   "source": "art/raw/047/047-rc-v1-20261201-160939-1.png",
+   "prompt": "art/prompts/047-rc.txt"
+  },
+  "art/final/creatures/048-rc.png": {
+   "source": "art/raw/048/048-rc-v1-20261201-161018-1.png",
+   "prompt": "art/prompts/048-rc.txt"
+  },
+  "art/final/creatures/049-rc.png": {
+   "source": "art/raw/049/049-rc-v1-20261201-161017-1.png",
+   "prompt": "art/prompts/049-rc.txt"
+  },
+  "art/final/creatures/050-rc.png": {
+   "source": "art/raw/050/050-rc-v1-20261201-161032-1.png",
+   "prompt": "art/prompts/050-rc.txt"
+  },
+  "art/final/creatures/051-rc.png": {
+   "source": "art/raw/051/051-rc-v1-20261201-161028-1.png",
+   "prompt": "art/prompts/051-rc.txt"
+  },
+  "art/final/creatures/052-rc.png": {
+   "source": "art/raw/052/052-rc-v1-20261201-161102-1.png",
+   "prompt": "art/prompts/052-rc.txt"
+  },
+  "art/final/creatures/053-rc.png": {
+   "source": "art/raw/053/053-rc-v1-20261201-161130-1.png",
+   "prompt": "art/prompts/053-rc.txt"
+  },
+  "art/final/creatures/054-rc.png": {
+   "source": "art/raw/054/054-rc-v1-20261201-161125-1.png",
+   "prompt": "art/prompts/054-rc.txt"
+  },
+  "art/final/creatures/055-rc.png": {
+   "source": "art/raw/055/055-rc-v1-20261201-161125-1.png",
+   "prompt": "art/prompts/055-rc.txt"
+  },
+  "art/final/creatures/056-rc.png": {
+   "source": "art/raw/056/056-rc-v1-20261201-161154-1.png",
+   "prompt": "art/prompts/056-rc.txt"
+  },
+  "art/final/creatures/057-rc.png": {
+   "source": "art/raw/057/057-rc-v1-20261201-161210-1.png",
+   "prompt": "art/prompts/057-rc.txt"
+  },
+  "art/final/creatures/058-rc.png": {
+   "source": "art/raw/058/058-rc-v1-20261201-161208-1.png",
+   "prompt": "art/prompts/058-rc.txt"
+  },
+  "art/final/creatures/059-rc.png": {
+   "source": "art/raw/059/059-rc-v1-20261201-161217-1.png",
+   "prompt": "art/prompts/059-rc.txt"
+  },
+  "art/final/creatures/060-rc.png": {
+   "source": "art/raw/060/060-rc-v1-20261201-161307-1.png",
+   "prompt": "art/prompts/060-rc.txt"
+  },
+  "art/final/creatures/061-rc.png": {
+   "source": "art/raw/061/061-rc-v1-20261201-161257-1.png",
+   "prompt": "art/prompts/061-rc.txt"
+  },
+  "art/final/creatures/062-rc.png": {
+   "source": "art/raw/062/062-rc-v1-20261201-161251-1.png",
+   "prompt": "art/prompts/062-rc.txt"
+  },
+  "art/final/creatures/063-rc.png": {
+   "source": "art/raw/063/063-rc-v1-20261201-161310-1.png",
+   "prompt": "art/prompts/063-rc.txt"
+  },
+  "art/final/creatures/064-rc.png": {
+   "source": "art/raw/064/064-rc-v1-20261201-161343-1.png",
+   "prompt": "art/prompts/064-rc.txt"
+  },
+  "art/final/creatures/065-rc.png": {
+   "source": "art/raw/065/065-rc-v1-20261201-161338-1.png",
+   "prompt": "art/prompts/065-rc.txt"
+  },
+  "art/final/creatures/066-rc.png": {
+   "source": "art/raw/066/066-rc-v1-20261201-161357-1.png",
+   "prompt": "art/prompts/066-rc.txt"
+  },
+  "art/final/creatures/067-rc.png": {
+   "source": "art/raw/067/067-rc-v1-20261201-161358-1.png",
+   "prompt": "art/prompts/067-rc.txt"
+  },
+  "art/final/creatures/068-rc.png": {
+   "source": "art/raw/068/068-rc-v1-20261201-161427-1.png",
+   "prompt": "art/prompts/068-rc.txt"
+  },
+  "art/final/creatures/069-rc.png": {
+   "source": "art/raw/069/069-rc-v1-20261201-161434-1.png",
+   "prompt": "art/prompts/069-rc.txt"
+  },
+  "art/final/creatures/071-rc.png": {
+   "source": "art/raw/071/071-rc-v1-20261201-161447-1.png",
+   "prompt": "art/prompts/071-rc.txt"
+  },
+  "art/final/creatures/072-rc.png": {
+   "source": "art/raw/072/072-rc-v1-20261201-161518-1.png",
+   "prompt": "art/prompts/072-rc.txt"
+  },
+  "art/final/creatures/073-rc.png": {
+   "source": "art/raw/073/073-rc-v1-20261201-161529-1.png",
+   "prompt": "art/prompts/073-rc.txt"
+  },
+  "art/final/creatures/074-rc.png": {
+   "source": "art/raw/074/074-rc-v1-20261201-161527-1.png",
+   "prompt": "art/prompts/074-rc.txt"
+  },
+  "art/final/creatures/075-rc.png": {
+   "source": "art/raw/075/075-rc-v1-20261201-161532-1.png",
+   "prompt": "art/prompts/075-rc.txt"
+  },
+  "art/final/creatures/076-rc.png": {
+   "source": "art/raw/076/076-rc-v1-20261201-161559-1.png",
+   "prompt": "art/prompts/076-rc.txt"
+  },
+  "art/final/creatures/077-rc.png": {
+   "source": "art/raw/077/077-rc-v1-20261201-161618-1.png",
+   "prompt": "art/prompts/077-rc.txt"
+  },
+  "art/final/creatures/078-rc.png": {
+   "source": "art/raw/078/078-rc-v1-20261201-161624-1.png",
+   "prompt": "art/prompts/078-rc.txt"
+  },
+  "art/final/creatures/079-rc.png": {
+   "source": "art/raw/079/079-rc-v1-20261201-161625-1.png",
+   "prompt": "art/prompts/079-rc.txt"
+  },
+  "art/final/creatures/080-rc.png": {
+   "source": "art/raw/080/080-rc-v1-20261201-161639-1.png",
+   "prompt": "art/prompts/080-rc.txt"
+  },
+  "art/final/creatures/081-rc.png": {
+   "source": "art/raw/081/081-rc-v1-20261201-161705-1.png",
+   "prompt": "art/prompts/081-rc.txt"
+  },
+  "art/final/creatures/082-rc.png": {
+   "source": "art/raw/082/082-rc-v1-20261201-161709-1.png",
+   "prompt": "art/prompts/082-rc.txt"
+  },
+  "art/final/creatures/083-rc.png": {
+   "source": "art/raw/083/083-rc-v1-20261201-161724-1.png",
+   "prompt": "art/prompts/083-rc.txt"
+  },
+  "art/final/creatures/084-rc.png": {
+   "source": "art/raw/084/084-rc-v1-20261201-161731-1.png",
+   "prompt": "art/prompts/084-rc.txt"
+  },
+  "art/final/creatures/085-rc.png": {
+   "source": "art/raw/085/085-rc-v1-20261201-161800-1.png",
+   "prompt": "art/prompts/085-rc.txt"
+  },
+  "art/final/creatures/086-rc.png": {
+   "source": "art/raw/086/086-rc-v1-20261201-161752-1.png",
+   "prompt": "art/prompts/086-rc.txt"
+  },
+  "art/final/creatures/087-rc.png": {
+   "source": "art/raw/087/087-rc-v1-20261201-161812-1.png",
+   "prompt": "art/prompts/087-rc.txt"
+  },
+  "art/final/creatures/088-rc.png": {
+   "source": "art/raw/088/088-rc-v1-20261201-161817-1.png",
+   "prompt": "art/prompts/088-rc.txt"
+  },
+  "art/final/creatures/089-rc.png": {
+   "source": "art/raw/089/089-rc-v1-20261201-161834-1.png",
+   "prompt": "art/prompts/089-rc.txt"
+  },
+  "art/final/creatures/090-rc.png": {
+   "source": "art/raw/090/090-rc-v1-20261201-161852-1.png",
+   "prompt": "art/prompts/090-rc.txt"
+  },
+  "art/final/creatures/091-rc.png": {
+   "source": "art/raw/091/091-rc-v1-20261201-161904-1.png",
+   "prompt": "art/prompts/091-rc.txt"
+  },
+  "art/final/creatures/092-rc.png": {
+   "source": "art/raw/092/092-rc-v1-20261201-161901-1.png",
+   "prompt": "art/prompts/092-rc.txt"
+  },
+  "art/final/creatures/093-rc.png": {
+   "source": "art/raw/093/093-rc-v1-20261201-161920-1.png",
+   "prompt": "art/prompts/093-rc.txt"
+  },
+  "art/final/creatures/094-rc.png": {
+   "source": "art/raw/094/094-rc-v1-20261201-161935-1.png",
+   "prompt": "art/prompts/094-rc.txt"
+  },
+  "art/final/creatures/095-rc.png": {
+   "source": "art/raw/095/095-rc-v1-20261201-161946-1.png",
+   "prompt": "art/prompts/095-rc.txt"
+  },
+  "art/final/creatures/096-rc.png": {
+   "source": "art/raw/096/096-rc-v1-20261201-161950-1.png",
+   "prompt": "art/prompts/096-rc.txt"
+  },
+  "art/final/creatures/097-rc.png": {
+   "source": "art/raw/097/097-rc-v1-20261201-162005-1.png",
+   "prompt": "art/prompts/097-rc.txt"
+  },
+  "art/final/creatures/098-rc.png": {
+   "source": "art/raw/098/098-rc-v1-20261201-162025-1.png",
+   "prompt": "art/prompts/098-rc.txt"
+  },
+  "art/final/creatures/099-rc.png": {
+   "source": "art/raw/099/099-rc-v1-20261201-162031-1.png",
+   "prompt": "art/prompts/099-rc.txt"
+  },
+  "art/final/creatures/100-rc.png": {
+   "source": "art/raw/100/100-rc-v1-20261201-162025-1.png",
+   "prompt": "art/prompts/100-rc.txt"
+  },
+  "art/final/creatures/101-rc.png": {
+   "source": "art/raw/101/101-rc-v1-20261201-162051-1.png",
+   "prompt": "art/prompts/101-rc.txt"
+  },
+  "art/final/creatures/102-rc.png": {
+   "source": "art/raw/102/102-rc-v1-20261201-162108-1.png",
+   "prompt": "art/prompts/102-rc.txt"
+  },
+  "art/final/creatures/103-rc.png": {
+   "source": "art/raw/103/103-rc-v1-20261201-162112-1.png",
+   "prompt": "art/prompts/103-rc.txt"
+  },
+  "art/final/creatures/104-rc.png": {
+   "source": "art/raw/104/104-rc-v1-20261201-162113-1.png",
+   "prompt": "art/prompts/104-rc.txt"
+  },
+  "art/final/creatures/105-rc.png": {
+   "source": "art/raw/105/105-rc-v1-20261201-162138-1.png",
+   "prompt": "art/prompts/105-rc.txt"
+  },
+  "art/final/creatures/106-rc.png": {
+   "source": "art/raw/106/106-rc-v1-20261201-162154-1.png",
+   "prompt": "art/prompts/106-rc.txt"
+  },
+  "art/final/creatures/107-rc.png": {
+   "source": "art/raw/107/107-rc-v1-20261201-162157-1.png",
+   "prompt": "art/prompts/107-rc.txt"
+  },
+  "art/final/creatures/108-rc.png": {
+   "source": "art/raw/108/108-rc-v1-20261201-162158-1.png",
+   "prompt": "art/prompts/108-rc.txt"
+  },
+  "art/final/creatures/109-rc.png": {
+   "source": "art/raw/109/109-rc-v1-20261201-162230-1.png",
+   "prompt": "art/prompts/109-rc.txt"
+  },
+  "art/final/creatures/110-rc.png": {
+   "source": "art/raw/110/110-rc-v1-20261201-162240-1.png",
+   "prompt": "art/prompts/110-rc.txt"
+  },
+  "art/final/creatures/111-rc.png": {
+   "source": "art/raw/111/111-rc-v1-20261201-162256-1.png",
+   "prompt": "art/prompts/111-rc.txt"
+  },
+  "art/final/creatures/112-rc.png": {
+   "source": "art/raw/112/112-rc-v1-20261201-162248-1.png",
+   "prompt": "art/prompts/112-rc.txt"
+  },
+  "art/final/creatures/113-rc.png": {
+   "source": "art/raw/113/113-rc-v1-20261201-162325-1.png",
+   "prompt": "art/prompts/113-rc.txt"
+  },
+  "art/final/creatures/114-rc.png": {
+   "source": "art/raw/114/114-rc-v1-20261201-162325-1.png",
+   "prompt": "art/prompts/114-rc.txt"
+  },
+  "art/final/creatures/115-rc.png": {
+   "source": "art/raw/115/115-rc-v1-20261201-162332-1.png",
+   "prompt": "art/prompts/115-rc.txt"
+  },
+  "art/final/creatures/116-rc.png": {
+   "source": "art/raw/116/116-rc-v1-20261201-162349-1.png",
+   "prompt": "art/prompts/116-rc.txt"
+  },
+  "art/final/creatures/117-rc.png": {
+   "source": "art/raw/117/117-rc-v1-20261201-162406-1.png",
+   "prompt": "art/prompts/117-rc.txt"
+  },
+  "art/final/creatures/118-rc.png": {
+   "source": "art/raw/118/118-rc-v1-20261201-162422-1.png",
+   "prompt": "art/prompts/118-rc.txt"
+  },
+  "art/final/creatures/119-rc.png": {
+   "source": "art/raw/119/119-rc-v1-20261201-162418-1.png",
+   "prompt": "art/prompts/119-rc.txt"
+  },
+  "art/final/creatures/120-rc.png": {
+   "source": "art/raw/120/120-rc-v1-20261201-162428-1.png",
+   "prompt": "art/prompts/120-rc.txt"
+  },
+  "art/final/creatures/036-rc.png": {
+   "source": "art/raw/036/036-rc-v2-20261201-162908-1.png",
+   "prompt": "art/prompts/036-rc-v2.txt"
+  },
+  "art/final/creatures/070-rc.png": {
+   "source": "art/raw/070/070-rc-v3-20261201-163031-1.png",
+   "prompt": "art/prompts/070-rc-v3.txt"
+  },
+  "art/final/creatures/035-lts.png": {
+   "source": "art/raw/035/035-lts-v1-20261201-163146-1.png",
+   "prompt": "art/prompts/035-lts.txt"
+  },
+  "art/final/creatures/036-lts.png": {
+   "source": "art/raw/036/036-lts-v1-20261201-163147-1.png",
+   "prompt": "art/prompts/036-lts.txt"
+  },
+  "art/final/creatures/037-lts.png": {
+   "source": "art/raw/037/037-lts-v1-20261201-163145-1.png",
+   "prompt": "art/prompts/037-lts.txt"
+  },
+  "art/final/creatures/038-lts.png": {
+   "source": "art/raw/038/038-lts-v1-20261201-163146-1.png",
+   "prompt": "art/prompts/038-lts.txt"
+  },
+  "art/final/creatures/039-lts.png": {
+   "source": "art/raw/039/039-lts-v1-20261201-163240-1.png",
+   "prompt": "art/prompts/039-lts.txt"
+  },
+  "art/final/creatures/040-lts.png": {
+   "source": "art/raw/040/040-lts-v1-20261201-163228-1.png",
+   "prompt": "art/prompts/040-lts.txt"
+  },
+  "art/final/creatures/041-lts.png": {
+   "source": "art/raw/041/041-lts-v1-20261201-163234-1.png",
+   "prompt": "art/prompts/041-lts.txt"
+  },
+  "art/final/creatures/042-lts.png": {
+   "source": "art/raw/042/042-lts-v1-20261201-163246-1.png",
+   "prompt": "art/prompts/042-lts.txt"
+  },
+  "art/final/creatures/043-lts.png": {
+   "source": "art/raw/043/043-lts-v1-20261201-163321-1.png",
+   "prompt": "art/prompts/043-lts.txt"
+  },
+  "art/final/creatures/044-lts.png": {
+   "source": "art/raw/044/044-lts-v1-20261201-163310-1.png",
+   "prompt": "art/prompts/044-lts.txt"
+  },
+  "art/final/creatures/045-lts.png": {
+   "source": "art/raw/045/045-lts-v1-20261201-163324-1.png",
+   "prompt": "art/prompts/045-lts.txt"
+  },
+  "art/final/creatures/046-lts.png": {
+   "source": "art/raw/046/046-lts-v1-20261201-163329-1.png",
+   "prompt": "art/prompts/046-lts.txt"
+  },
+  "art/final/creatures/047-lts.png": {
+   "source": "art/raw/047/047-lts-v1-20261201-163356-1.png",
+   "prompt": "art/prompts/047-lts.txt"
+  },
+  "art/final/creatures/048-lts.png": {
+   "source": "art/raw/048/048-lts-v1-20261201-163402-1.png",
+   "prompt": "art/prompts/048-lts.txt"
+  },
+  "art/final/creatures/049-lts.png": {
+   "source": "art/raw/049/049-lts-v1-20261201-163418-1.png",
+   "prompt": "art/prompts/049-lts.txt"
+  },
+  "art/final/creatures/050-lts.png": {
+   "source": "art/raw/050/050-lts-v1-20261201-163425-1.png",
+   "prompt": "art/prompts/050-lts.txt"
+  },
+  "art/final/creatures/051-lts.png": {
+   "source": "art/raw/051/051-lts-v1-20261201-163448-1.png",
+   "prompt": "art/prompts/051-lts.txt"
+  },
+  "art/final/creatures/052-lts.png": {
+   "source": "art/raw/052/052-lts-v1-20261201-163446-1.png",
+   "prompt": "art/prompts/052-lts.txt"
+  },
+  "art/final/creatures/053-lts.png": {
+   "source": "art/raw/053/053-lts-v1-20261201-163509-1.png",
+   "prompt": "art/prompts/053-lts.txt"
+  },
+  "art/final/creatures/054-lts.png": {
+   "source": "art/raw/054/054-lts-v1-20261201-163514-1.png",
+   "prompt": "art/prompts/054-lts.txt"
+  },
+  "art/final/creatures/055-lts.png": {
+   "source": "art/raw/055/055-lts-v1-20261201-163538-1.png",
+   "prompt": "art/prompts/055-lts.txt"
+  },
+  "art/final/creatures/056-lts.png": {
+   "source": "art/raw/056/056-lts-v1-20261201-163538-1.png",
+   "prompt": "art/prompts/056-lts.txt"
+  },
+  "art/final/creatures/057-lts.png": {
+   "source": "art/raw/057/057-lts-v1-20261201-163549-1.png",
+   "prompt": "art/prompts/057-lts.txt"
+  },
+  "art/final/creatures/058-lts.png": {
+   "source": "art/raw/058/058-lts-v1-20261201-163603-1.png",
+   "prompt": "art/prompts/058-lts.txt"
+  },
+  "art/final/creatures/059-lts.png": {
+   "source": "art/raw/059/059-lts-v1-20261201-163633-1.png",
+   "prompt": "art/prompts/059-lts.txt"
+  },
+  "art/final/creatures/060-lts.png": {
+   "source": "art/raw/060/060-lts-v1-20261201-163621-1.png",
+   "prompt": "art/prompts/060-lts.txt"
+  },
+  "art/final/creatures/061-lts.png": {
+   "source": "art/raw/061/061-lts-v1-20261201-163639-1.png",
+   "prompt": "art/prompts/061-lts.txt"
+  },
+  "art/final/creatures/062-lts.png": {
+   "source": "art/raw/062/062-lts-v1-20261201-163646-1.png",
+   "prompt": "art/prompts/062-lts.txt"
+  },
+  "art/final/creatures/063-lts.png": {
+   "source": "art/raw/063/063-lts-v1-20261201-163723-1.png",
+   "prompt": "art/prompts/063-lts.txt"
+  },
+  "art/final/creatures/064-lts.png": {
+   "source": "art/raw/064/064-lts-v1-20261201-163716-1.png",
+   "prompt": "art/prompts/064-lts.txt"
+  },
+  "art/final/creatures/065-lts.png": {
+   "source": "art/raw/065/065-lts-v1-20261201-163732-1.png",
+   "prompt": "art/prompts/065-lts.txt"
+  },
+  "art/final/creatures/066-lts.png": {
+   "source": "art/raw/066/066-lts-v1-20261201-163743-1.png",
+   "prompt": "art/prompts/066-lts.txt"
+  },
+  "art/final/creatures/067-lts.png": {
+   "source": "art/raw/067/067-lts-v2-20261201-165539-1.png",
+   "prompt": "art/prompts/067-lts-v2.txt"
+  },
+  "art/final/creatures/068-lts.png": {
+   "source": "art/raw/068/068-lts-v1-20261201-163815-1.png",
+   "prompt": "art/prompts/068-lts.txt"
+  },
+  "art/final/creatures/069-lts.png": {
+   "source": "art/raw/069/069-lts-v1-20261201-163819-1.png",
+   "prompt": "art/prompts/069-lts.txt"
+  },
+  "art/final/creatures/070-lts.png": {
+   "source": "art/raw/070/070-lts-v1-20261201-163831-1.png",
+   "prompt": "art/prompts/070-lts.txt"
+  },
+  "art/final/creatures/071-lts.png": {
+   "source": "art/raw/071/071-lts-v1-20261201-163906-1.png",
+   "prompt": "art/prompts/071-lts.txt"
+  },
+  "art/final/creatures/072-lts.png": {
+   "source": "art/raw/072/072-lts-v1-20261201-163911-1.png",
+   "prompt": "art/prompts/072-lts.txt"
+  },
+  "art/final/creatures/073-lts.png": {
+   "source": "art/raw/073/073-lts-v1-20261201-163908-1.png",
+   "prompt": "art/prompts/073-lts.txt"
+  },
+  "art/final/creatures/074-lts.png": {
+   "source": "art/raw/074/074-lts-v1-20261201-163914-1.png",
+   "prompt": "art/prompts/074-lts.txt"
+  },
+  "art/final/creatures/075-lts.png": {
+   "source": "art/raw/075/075-lts-v1-20261201-164000-1.png",
+   "prompt": "art/prompts/075-lts.txt"
+  },
+  "art/final/creatures/076-lts.png": {
+   "source": "art/raw/076/076-lts-v1-20261201-164000-1.png",
+   "prompt": "art/prompts/076-lts.txt"
+  },
+  "art/final/creatures/077-lts.png": {
+   "source": "art/raw/077/077-lts-v1-20261201-163952-1.png",
+   "prompt": "art/prompts/077-lts.txt"
+  },
+  "art/final/creatures/078-lts.png": {
+   "source": "art/raw/078/078-lts-v2-20261201-165457-1.png",
+   "prompt": "art/prompts/078-lts-v2.txt"
+  },
+  "art/final/creatures/079-lts.png": {
+   "source": "art/raw/079/079-lts-v1-20261201-164057-1.png",
+   "prompt": "art/prompts/079-lts.txt"
+  },
+  "art/final/creatures/080-lts.png": {
+   "source": "art/raw/080/080-lts-v1-20261201-164050-1.png",
+   "prompt": "art/prompts/080-lts.txt"
+  },
+  "art/final/creatures/081-lts.png": {
+   "source": "art/raw/081/081-lts-v1-20261201-164052-1.png",
+   "prompt": "art/prompts/081-lts.txt"
+  },
+  "art/final/creatures/082-lts.png": {
+   "source": "art/raw/082/082-lts-v1-20261201-164106-1.png",
+   "prompt": "art/prompts/082-lts.txt"
+  },
+  "art/final/creatures/083-lts.png": {
+   "source": "art/raw/083/083-lts-v2-20261201-165504-1.png",
+   "prompt": "art/prompts/083-lts-v2.txt"
+  },
+  "art/final/creatures/084-lts.png": {
+   "source": "art/raw/084/084-lts-v1-20261201-164146-1.png",
+   "prompt": "art/prompts/084-lts.txt"
+  },
+  "art/final/creatures/085-lts.png": {
+   "source": "art/raw/085/085-lts-v1-20261201-164153-1.png",
+   "prompt": "art/prompts/085-lts.txt"
+  },
+  "art/final/creatures/086-lts.png": {
+   "source": "art/raw/086/086-lts-v1-20261201-164159-1.png",
+   "prompt": "art/prompts/086-lts.txt"
+  },
+  "art/final/creatures/087-lts.png": {
+   "source": "art/raw/087/087-lts-v1-20261201-164236-1.png",
+   "prompt": "art/prompts/087-lts.txt"
+  },
+  "art/final/creatures/088-lts.png": {
+   "source": "art/raw/088/088-lts-v1-20261201-164237-1.png",
+   "prompt": "art/prompts/088-lts.txt"
+  },
+  "art/final/creatures/089-lts.png": {
+   "source": "art/raw/089/089-lts-v1-20261201-164243-1.png",
+   "prompt": "art/prompts/089-lts.txt"
+  },
+  "art/final/creatures/090-lts.png": {
+   "source": "art/raw/090/090-lts-v1-20261201-164242-1.png",
+   "prompt": "art/prompts/090-lts.txt"
+  },
+  "art/final/creatures/091-lts.png": {
+   "source": "art/raw/091/091-lts-v1-20261201-164328-1.png",
+   "prompt": "art/prompts/091-lts.txt"
+  },
+  "art/final/creatures/092-lts.png": {
+   "source": "art/raw/092/092-lts-v1-20261201-164325-1.png",
+   "prompt": "art/prompts/092-lts.txt"
+  },
+  "art/final/creatures/093-lts.png": {
+   "source": "art/raw/093/093-lts-v1-20261201-164339-1.png",
+   "prompt": "art/prompts/093-lts.txt"
+  },
+  "art/final/creatures/094-lts.png": {
+   "source": "art/raw/094/094-lts-v1-20261201-164336-1.png",
+   "prompt": "art/prompts/094-lts.txt"
+  },
+  "art/final/creatures/095-lts.png": {
+   "source": "art/raw/095/095-lts-v1-20261201-164413-1.png",
+   "prompt": "art/prompts/095-lts.txt"
+  },
+  "art/final/creatures/096-lts.png": {
+   "source": "art/raw/096/096-lts-v1-20261201-164417-1.png",
+   "prompt": "art/prompts/096-lts.txt"
+  },
+  "art/final/creatures/097-lts.png": {
+   "source": "art/raw/097/097-lts-v1-20261201-164424-1.png",
+   "prompt": "art/prompts/097-lts.txt"
+  },
+  "art/final/creatures/098-lts.png": {
+   "source": "art/raw/098/098-lts-v2-20261201-165504-1.png",
+   "prompt": "art/prompts/098-lts-v2.txt"
+  },
+  "art/final/creatures/099-lts.png": {
+   "source": "art/raw/099/099-lts-v1-20261201-164502-1.png",
+   "prompt": "art/prompts/099-lts.txt"
+  },
+  "art/final/creatures/100-lts.png": {
+   "source": "art/raw/100/100-lts-v1-20261201-164505-1.png",
+   "prompt": "art/prompts/100-lts.txt"
+  },
+  "art/final/creatures/101-lts.png": {
+   "source": "art/raw/101/101-lts-v1-20261201-164507-1.png",
+   "prompt": "art/prompts/101-lts.txt"
+  },
+  "art/final/creatures/102-lts.png": {
+   "source": "art/raw/102/102-lts-v1-20261201-164528-1.png",
+   "prompt": "art/prompts/102-lts.txt"
+  },
+  "art/final/creatures/103-lts.png": {
+   "source": "art/raw/103/103-lts-v1-20261201-164545-1.png",
+   "prompt": "art/prompts/103-lts.txt"
+  },
+  "art/final/creatures/104-lts.png": {
+   "source": "art/raw/104/104-lts-v2-20261201-165530-1.png",
+   "prompt": "art/prompts/104-lts-v2.txt"
+  },
+  "art/final/creatures/105-lts.png": {
+   "source": "art/raw/105/105-lts-v1-20261201-164555-1.png",
+   "prompt": "art/prompts/105-lts.txt"
+  },
+  "art/final/creatures/106-lts.png": {
+   "source": "art/raw/106/106-lts-v1-20261201-164617-1.png",
+   "prompt": "art/prompts/106-lts.txt"
+  },
+  "art/final/creatures/107-lts.png": {
+   "source": "art/raw/107/107-lts-v1-20261201-164636-1.png",
+   "prompt": "art/prompts/107-lts.txt"
+  },
+  "art/final/creatures/108-lts.png": {
+   "source": "art/raw/108/108-lts-v1-20261201-164655-1.png",
+   "prompt": "art/prompts/108-lts.txt"
+  },
+  "art/final/creatures/109-lts.png": {
+   "source": "art/raw/109/109-lts-v1-20261201-164651-1.png",
+   "prompt": "art/prompts/109-lts.txt"
+  },
+  "art/final/creatures/110-lts.png": {
+   "source": "art/raw/110/110-lts-v1-20261201-164657-1.png",
+   "prompt": "art/prompts/110-lts.txt"
+  },
+  "art/final/creatures/111-lts.png": {
+   "source": "art/raw/111/111-lts-v1-20261201-164718-1.png",
+   "prompt": "art/prompts/111-lts.txt"
+  },
+  "art/final/creatures/112-lts.png": {
+   "source": "art/raw/112/112-lts-v1-20261201-164749-1.png",
+   "prompt": "art/prompts/112-lts.txt"
+  },
+  "art/final/creatures/113-lts.png": {
+   "source": "art/raw/113/113-lts-v1-20261201-164755-1.png",
+   "prompt": "art/prompts/113-lts.txt"
+  },
+  "art/final/creatures/114-lts.png": {
+   "source": "art/raw/114/114-lts-v1-20261201-164742-1.png",
+   "prompt": "art/prompts/114-lts.txt"
+  },
+  "art/final/creatures/115-lts.png": {
+   "source": "art/raw/115/115-lts-v1-20261201-164809-1.png",
+   "prompt": "art/prompts/115-lts.txt"
+  },
+  "art/final/creatures/116-lts.png": {
+   "source": "art/raw/116/116-lts-v1-20261201-164908-1.png",
+   "prompt": "art/prompts/116-lts.txt"
+  },
+  "art/final/creatures/117-lts.png": {
+   "source": "art/raw/117/117-lts-v1-20261201-164838-1.png",
+   "prompt": "art/prompts/117-lts.txt"
+  },
+  "art/final/creatures/118-lts.png": {
+   "source": "art/raw/118/118-lts-v2-20261201-165556-1.png",
+   "prompt": "art/prompts/118-lts-v2.txt"
+  },
+  "art/final/creatures/119-lts.png": {
+   "source": "art/raw/119/119-lts-v1-20261201-164901-1.png",
+   "prompt": "art/prompts/119-lts.txt"
+  },
+  "art/final/creatures/120-lts.png": {
+   "source": "art/raw/120/120-lts-v2-20261201-165603-1.png",
+   "prompt": "art/prompts/120-lts-v2.txt"
   }
  },
  "note": "Base finals for 004/026/030 are the -ref versions (user confirmed); 013 base = art/refs/013.png (md5 identical to 013-v2-20261126-222301-1.png); 021 base = 021-ref. rc/lts for 004/026/030 are v4 (redrawn from the -ref bases)."
