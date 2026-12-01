@@ -2,10 +2,12 @@ import { useState, type ReactNode } from 'react';
 import { currentSlot, formatClock } from '../../core/time';
 import { account } from '../../net/services';
 import { useGame } from '../../state/game-store';
+import { hasNewChangelog, markChangelogSeen } from '../../state/changelog-seen';
 import { hasSeenGuide, markGuideSeen } from '../../state/guide-seen';
 import { useSession, type SyncStatus } from '../../state/session-store';
 import { localStorageAdapter } from '../../state/storage';
 import { Button } from '../components/Button';
+import { NewDot } from '../components/NewDot';
 import { ChangelogDialog } from '../pages/changelog/ChangelogDialog';
 import { GuideDialog } from '../pages/guide/GuideDialog';
 import styles from './AppShell.module.css';
@@ -29,6 +31,7 @@ export interface AppShellProps {
  * 页面导航和手机底部导航都已去掉，各功能是工作台上的区块。时间和时段从游戏状态的 now 计算。
  * 玩法说明：每个账号第一次进游戏时自动弹一次，关掉后记下来；之后点顶栏的「玩法」再看。
  * 更新日志：电脑端在「玩法」旁边；手机端顶栏放不下第二个按钮（360px 宽会溢出），从玩法说明底部进。
+ * 有没看过的更新（changelog-seen）时亮红点：电脑端在「更新日志」上，手机端在「?」上，玩法说明底部的「更新日志」上也有；打开更新日志后消失。
  */
 export function AppShell({ children }: AppShellProps) {
   const now = useGame((s) => s.now);
@@ -41,6 +44,17 @@ export function AppShell({ children }: AppShellProps) {
   );
 
   const [changelogOpen, setChangelogOpen] = useState(false);
+  const [changelogNew, setChangelogNew] = useState(
+    () => user !== null && hasNewChangelog(localStorageAdapter, user.id),
+  );
+
+  const openChangelog = () => {
+    setChangelogOpen(true);
+    setChangelogNew(false);
+    if (user !== null) {
+      markChangelogSeen(localStorageAdapter, user.id);
+    }
+  };
 
   const closeGuide = () => {
     setGuideOpen(false);
@@ -83,9 +97,16 @@ export function AppShell({ children }: AppShellProps) {
                 <span className={styles.guideMark} aria-hidden="true">
                   ?
                 </span>
+                {/* 手机端更新日志在玩法说明里，红点挂在「?」上 */}
+                {changelogNew && (
+                  <span className={styles.guideDot}>
+                    <NewDot label="有新的更新" />
+                  </span>
+                )}
               </Button>
-              <Button size="sm" className={styles.changelog} onClick={() => setChangelogOpen(true)}>
+              <Button size="sm" className={styles.changelog} onClick={openChangelog}>
                 更新日志
+                {changelogNew && <NewDot label="有新的更新" />}
               </Button>
               <span className={styles.sync} data-status={status} title={SYNC_LABEL[status]}>
                 <i className={styles.dot} aria-hidden="true" />
@@ -112,8 +133,9 @@ export function AppShell({ children }: AppShellProps) {
         onClose={closeGuide}
         onOpenChangelog={() => {
           closeGuide();
-          setChangelogOpen(true);
+          openChangelog();
         }}
+        changelogNew={changelogNew}
       />
       <ChangelogDialog open={changelogOpen} onClose={() => setChangelogOpen(false)} />
     </>

@@ -1,0 +1,12 @@
+/* 「有新的」小红点：压在外层（要是 position: relative）右上角，边上一圈纸色描边，叠在按钮的墨线上也看得清。颜色、尺寸只用样式变量。 */
+.dot {
+  position: absolute;
+  top: calc(var(--sz-new-dot) / -2);
+  right: calc(var(--sz-new-dot) / -2);
+  width: var(--sz-new-dot);
+  height: var(--sz-new-dot);
+  border-radius: 50%;
+  background: var(--c-seal);
+  box-shadow: 0 0 0 2px var(--c-paper);
+  pointer-events: none;
+}

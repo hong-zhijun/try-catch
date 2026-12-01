@@ -100,12 +100,18 @@
 }
 /* 玩法说明：电脑端写「玩法」，手机端只留一个问号（点击区域 44px） */
 .guide {
+  position: relative;
   font-size: var(--fs-sm);
 }
 .guideMark {
   display: none;
 }
+/* 「?」上的红点只在手机端显示（电脑端红点在「更新日志」上） */
+.guideDot {
+  display: none;
+}
 .changelog {
+  position: relative;
   font-size: var(--fs-sm);
 }
 /* 电脑端只显示「退出登录」，手机端只显示用户名（按钮本身就是用户名） */
@@ -153,6 +159,9 @@
   .guide {
     min-width: var(--touch);
     padding: 0;
+  }
+  .guideDot {
+    display: inline;
   }
   .guideMark {
     display: inline;

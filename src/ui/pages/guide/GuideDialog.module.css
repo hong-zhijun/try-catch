@@ -198,3 +198,8 @@
     gap: var(--sp-4);
   }
 }
+
+/* 底部「更新日志」：有没看过的更新时右上角压一个红点 */
+.changelogButton {
+  position: relative;
+}

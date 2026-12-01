@@ -26,6 +26,7 @@ import { FamilyLabel } from '../../components/FamilyLabel';
 import { FileCard, type FileStatus } from '../../components/FileCard';
 import { GymBadge } from '../../components/GymBadge';
 import { Modal } from '../../components/Modal';
+import { NewDot } from '../../components/NewDot';
 import { RarityStamp } from '../../components/RarityStamp';
 import { StageStamp } from '../../components/StageStamp';
 import styles from './GuideDialog.module.css';
@@ -35,6 +36,8 @@ export interface GuideDialogProps {
   onClose: () => void;
   /** 底部「更新日志」：手机顶栏放不下更新日志按钮，从这里进。不给就不显示。 */
   onOpenChangelog?: () => void;
+  /** 有没看过的更新：底部「更新日志」按钮上亮红点。 */
+  changelogNew?: boolean;
 }
 
 /** 克制链：从续命系开始，顺着「克制谁」走一圈回到起点（01 文档 3.3）。 */
@@ -119,7 +122,7 @@ const SAMPLE_GYM = gyms[0];
  * 玩法说明：顶栏「玩法」按钮打开，每个账号第一次进游戏时自动弹一次。
  * 说明里的数字都从配置里读，族群、稀有度、阶段、徽章用游戏里一样的标签和章。
  */
-export function GuideDialog({ open, onClose, onOpenChangelog }: GuideDialogProps) {
+export function GuideDialog({ open, onClose, onOpenChangelog, changelogNew }: GuideDialogProps) {
   const chain = counterChain();
   return (
     <Modal
@@ -129,7 +132,12 @@ export function GuideDialog({ open, onClose, onOpenChangelog }: GuideDialogProps
       title="玩法说明"
       footer={
         <>
-          {onOpenChangelog !== undefined && <Button onClick={onOpenChangelog}>更新日志</Button>}
+          {onOpenChangelog !== undefined && (
+            <Button className={styles.changelogButton} onClick={onOpenChangelog}>
+              更新日志
+              {changelogNew === true && <NewDot label="有新的更新" />}
+            </Button>
+          )}
           <Button variant="primary" onClick={onClose}>
             知道了
           </Button>
@@ -161,7 +169,9 @@ export function GuideDialog({ open, onClose, onOpenChangelog }: GuideDialogProps
           </li>
           <li>
             <b>工作台上的其他事。</b>
-            领用处每天领捕获块；道馆挑战馆主拿徽章；派遣每天 6:00 刷几张工单，派闲着的精灵去打工拿复用点和经验，有些精灵一起派会触发隐藏组合；线上事故是全楼一起打的 Boss；同事那里可以挑战别人的防守队，也能交换精灵。
+            领用处每天领捕获块；道馆挑战馆主拿徽章；派遣每天 6:00
+            刷几张工单，派闲着的精灵去打工拿复用点和经验，有些精灵一起派会触发隐藏组合；线上事故是全楼一起打的
+            Boss；同事那里可以挑战别人的防守队，也能交换精灵。
           </li>
         </ol>
       </section>
@@ -189,7 +199,8 @@ export function GuideDialog({ open, onClose, onOpenChangelog }: GuideDialogProps
       <section className={styles.block}>
         <h4 className={styles.sub}>稀有度和捕获块</h4>
         <p className={styles.text}>
-          稀有度按日志级别分五级，越往下越少见、越难抓（判定区更窄、指针更快）。抓的时候最好用够级别的捕获块；级别不够也能硬接，只是每差一级都很难按住；拼写捕获块也能硬接，但每差一级断点和按住概率都只剩 3 成。用得太高级反而更容易挣脱，默认会选刚好够用的那一级。
+          稀有度按日志级别分五级，越往下越少见、越难抓（判定区更窄、指针更快）。抓的时候最好用够级别的捕获块；级别不够也能硬接，只是每差一级都很难按住；拼写捕获块也能硬接，但每差一级断点和按住概率都只剩
+          3 成。用得太高级反而更容易挣脱，默认会选刚好够用的那一级。
         </p>
         <div className={styles.table}>
           <div className={styles.head}>
