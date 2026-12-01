@@ -27,14 +27,16 @@ export interface IncidentReward {
  * Boss 名单，按出场顺序轮流（第 n 次事故用第 n % 长度 只）。
  * TODO(规则待定): 名单、等级是 2026-12-01 先定的。按对战模拟：40 级、三条命时，35 级的队伍一场大约打掉 0.7–1 条命，
  * 45 级的能打掉 2 条多；冗长会议魔偏弱，提到 45 级。
+ * 2026-12-01 负责人定：名单别老是 Bug 系，内存饕餮换成 OKR 鹰、洪流蝗群换成超级用户狮（模拟强度和事故龙差不多）。
+ * 换下来的两只还没出过场（线上只开过第一次「生产环境起火」），所以直接换掉编号。
  */
 export const incidentBosses: readonly IncidentBossDef[] = [
   { id: 'prod-fire', title: 'P0 生产环境起火', creatureId: '003', level: 40, stage: 'stable' },
-  { id: 'memory-leak', title: 'P1 内存泄漏', creatureId: '059', level: 40, stage: 'stable' },
+  { id: 'okr-drift', title: 'P1 季度目标对不齐', creatureId: '107', level: 40, stage: 'stable' },
   { id: 'god-class', title: 'P2 上帝类失控', creatureId: '119', level: 40, stage: 'stable' },
   { id: 'all-hands', title: 'P2 全员复盘会', creatureId: '024', level: 45, stage: 'stable' },
   { id: 'legacy', title: 'P1 祖传代码炸了', creatureId: '032', level: 40, stage: 'stable' },
-  { id: 'traffic-flood', title: 'P0 流量洪峰', creatureId: '088', level: 40, stage: 'stable' },
+  { id: 'rm-rf', title: 'P0 有人在生产库上 rm -rf', creatureId: '043', level: 40, stage: 'stable' },
 ];
 
 export const incidentConfig = {
