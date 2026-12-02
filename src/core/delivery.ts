@@ -6,6 +6,8 @@ import { locations } from '../data/locations';
 import type { LocationId } from '../data/types';
 import { appendEvolution, evolutionTarget, evolve } from './growth';
 import { applyIncidentDelivery, type IncidentDelivery } from './incident';
+import { applyDutyDelivery, type DutyDelivery } from './duty';
+import { applyIterationDelivery, type IterationDelivery } from './iteration';
 import { makeId, rollTraits, type Traits } from './individual';
 import type { Rng } from './rng';
 import {
@@ -57,8 +59,13 @@ export interface CoopDelivery {
   partner: string;
 }
 
-/** 收件箱里的任意一张交付单。线上事故的那种定义在 incident.ts。 */
-export type Delivery = TradeDelivery | CoopDelivery | IncidentDelivery;
+/** 收件箱里的任意一张交付单。线上事故的那种定义在 incident.ts，迭代奖励的在 iteration.ts，值班的在 duty.ts。 */
+export type Delivery =
+  | TradeDelivery
+  | CoopDelivery
+  | IncidentDelivery
+  | IterationDelivery
+  | DutyDelivery;
 
 export interface DeliveryOutcome {
   save: SaveV10;
@@ -90,6 +97,26 @@ export function applyDelivery(
     // 线上事故的奖励：只加捕获块和复用点，不涉及精灵
     return {
       save: applyIncidentDelivery(save, delivery, now),
+      delivery,
+      evolved: null,
+      received: null,
+      applied: true,
+    };
+  }
+  if (delivery.kind === 'iteration') {
+    // 迭代发版奖励：同样只加捕获块和复用点
+    return {
+      save: applyIterationDelivery(save, delivery, now),
+      delivery,
+      evolved: null,
+      received: null,
+      applied: true,
+    };
+  }
+  if (delivery.kind === 'duty') {
+    // 值班结算奖励：同样只加捕获块和复用点
+    return {
+      save: applyDutyDelivery(save, delivery, now),
       delivery,
       evolved: null,
       received: null,

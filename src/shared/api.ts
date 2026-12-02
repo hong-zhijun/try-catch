@@ -3,7 +3,9 @@
  * 规则见 docs/06-v0.3-decisions.md 的 S10、S11、S15、S16、S20–S22。
  */
 import type { CoopDelivery, Delivery, TradeDelivery } from '../core/delivery';
+import type { DutyDelivery, DutyStatus } from '../core/duty';
 import type { IncidentDelivery, IncidentStatus } from '../core/incident';
+import type { IterationDelivery } from '../core/iteration';
 import type { Traits } from '../core/individual';
 import type { PvpFighterView, PvpRecord, PvpResult } from '../core/pvp';
 import { isIndividual, isStageId } from '../core/save';
@@ -76,6 +78,10 @@ export interface SyncResponse {
   latestHorn?: number;
   /** 进行中的线上事故（全楼 Boss）的摘要：工作台区块和「来事故了」的提示用。没有进行中的就不带。 */
   incident?: IncidentSummary;
+  /** 本周迭代的摘要（v0.4）：工作台横条用。没有周期数据时不带。 */
+  iteration?: IterationSummary;
+  /** 值班室的摘要（v0.5）：工作台区块用。没有数据时不带。 */
+  duty?: DutySummary;
 }
 
 /** 同步时带的进行中线上事故摘要。damage 是全楼一共打掉的（不超过 maxHp）。 */
@@ -138,6 +144,162 @@ export interface IncidentAttackResponse extends IncidentResponse {
 
 /** 协作求助的状态（C6，S33–S35）。 */
 export type CoopStatus = 'open' | 'done' | 'expired';
+
+/** 迭代周期的状态（v0.4）：进行中 / 已发版。 */
+export type IterationStatus = 'open' | 'settled';
+
+/** 一次迭代的摘要（同步响应里带，工作台横条用）。 */
+export interface IterationSummary {
+  id: number;
+  /** 周期标签，例如 v2026.W49。 */
+  label: string;
+  startsAt: number;
+  endsAt: number;
+  /** 全楼目标（提交次数）。 */
+  target: number;
+  /** 全楼一共提交了几次。 */
+  commits: number;
+  /** 参与人数（至少贡献过 1 次）。 */
+  participants: number;
+  status: IterationStatus;
+  /** 达成没有；进行中为 null，结算后才有。 */
+  achieved: boolean | null;
+  /** 进行中：距结算还有多少毫秒；已结算为 0。 */
+  endsInMs: number;
+  /** 已结算：距下个周期开始还有多少毫秒；进行中为 0。 */
+  nextInMs: number;
+}
+
+/** 贡献榜的一行。 */
+export interface IterationRankEntry {
+  rank: number;
+  userId: number;
+  name: string;
+  commits: number;
+}
+
+/** 我的贡献明细：四个来源各自的次数，加上折算后的总提交和名次。 */
+export interface IterationMine {
+  commits: number;
+  rank: number | null;
+  catch: number;
+  pvpWin: number;
+  incident: number;
+  /** 值班通过的关数（v0.5）。 */
+  duty: number;
+}
+
+/** GET /api/iteration。 */
+export interface IterationView extends IterationSummary {
+  /** 贡献榜前几名。 */
+  board: IterationRankEntry[];
+  mine: IterationMine;
+  /** 结算后：奖励单已经投给我了。 */
+  rewarded: boolean;
+  /** 结算后我的奖励；进行中、或者我没参与时为 null。 */
+  reward: { blocks: BlockBundle; points: number } | null;
+}
+
+/** GET /api/iteration。 */
+export interface IterationResponse {
+  /** 本周的迭代，或者最近一次已经结算的；没有为 null。 */
+  iteration: IterationView | null;
+}
+
+/** 值班室的一张处理方案（v0.5）。 */
+export interface DutyCardView {
+  id: string;
+  name: string;
+  text: string;
+}
+
+/** 下一场的属性加成。 */
+export interface DutyBuffView {
+  atk?: number;
+  def?: number;
+  spd?: number;
+}
+
+/** 值班名单里的一只：当前体力和上限。 */
+export interface DutyMemberView {
+  uid: string;
+  creatureId: string;
+  level: number;
+  stage: StageId;
+  shiny: boolean;
+  hp: number;
+  maxHp: number;
+  fallen: boolean;
+}
+
+/** 当前这一局。 */
+export interface DutyRunView {
+  id: number;
+  status: DutyStatus;
+  /** 当前打第几关（0 开始）。 */
+  alertIndex: number;
+  cleared: number;
+  rounds: number;
+  pendingChoice: boolean;
+  /** 三选一；不在选卡阶段时为空。 */
+  offer: DutyCardView[];
+  buff: DutyBuffView | null;
+  members: DutyMemberView[];
+}
+
+/** 我本周最好的一局。 */
+export interface DutyBestView {
+  cleared: number;
+  hpPercent: number;
+  rounds: number;
+  at: number;
+}
+
+/** 周榜的一行。 */
+export interface DutyRankEntry {
+  rank: number;
+  userId: number;
+  name: string;
+  cleared: number;
+  hpPercent: number;
+  rounds: number;
+}
+
+/** GET /api/duty。 */
+export interface DutyResponse {
+  /** 有没有金徽章（解锁条件）。 */
+  unlocked: boolean;
+  /** 本周还剩几次。 */
+  attemptsLeft: number;
+  /** 正在打的那一局；没有为 null。 */
+  run: DutyRunView | null;
+  /** 我本周最好的一局；没打完过为 null。 */
+  best: DutyBestView | null;
+  /** 周榜前几名。 */
+  board: DutyRankEntry[];
+}
+
+/** 打完一关的战果。 */
+export interface DutyFightResponse extends DutyResponse {
+  fight: {
+    won: boolean;
+    rounds: number;
+    /** 打完以后的通过关数。 */
+    cleared: number;
+    /** 这一场倒下的个体 uid。 */
+    fainted: string[];
+  };
+}
+
+/** 值班室的摘要（同步响应里带，工作台区块用）。 */
+export interface DutySummary {
+  /** 本周还剩几次。 */
+  attemptsLeft: number;
+  /** 正在打的那一局：打到第几关、过了几关；没在打为 null。 */
+  run: { alertIndex: number; cleared: number } | null;
+  /** 本周最好成绩的通过关数；没打完过为 null。 */
+  bestCleared: number | null;
+}
 
 /**
  * 一次协作求助（C6，S33）。owner 是发起人，helper 是帮忙的人（没人帮时为 null）。
@@ -522,9 +684,48 @@ export function isIncidentStatus(value: unknown): value is IncidentStatus {
   return typeof value === 'string' && INCIDENT_STATUSES.includes(value);
 }
 
+/** 迭代奖励的交付单（v0.4）的结构检查。 */
+export function isIterationDelivery(value: unknown): value is IterationDelivery {
+  return (
+    isRecord(value) &&
+    typeof value.id === 'string' &&
+    value.kind === 'iteration' &&
+    typeof value.at === 'number' &&
+    typeof value.iterationId === 'number' &&
+    typeof value.label === 'string' &&
+    typeof value.achieved === 'boolean' &&
+    typeof value.rank === 'number' &&
+    typeof value.commits === 'number' &&
+    isBlockBundle(value.blocks) &&
+    typeof value.points === 'number'
+  );
+}
+
+/** 值班结算的交付单（v0.5）的结构检查。 */
+export function isDutyDelivery(value: unknown): value is DutyDelivery {
+  return (
+    isRecord(value) &&
+    typeof value.id === 'string' &&
+    value.kind === 'duty' &&
+    typeof value.at === 'number' &&
+    typeof value.runId === 'number' &&
+    typeof value.cleared === 'number' &&
+    Array.isArray(value.firstClear) &&
+    value.firstClear.every((tier) => typeof tier === 'number') &&
+    isBlockBundle(value.blocks) &&
+    typeof value.points === 'number'
+  );
+}
+
 /** 收件箱里的任意一张交付单。 */
 export function isDelivery(value: unknown): value is Delivery {
-  return isTradeDelivery(value) || isCoopDelivery(value) || isIncidentDelivery(value);
+  return (
+    isTradeDelivery(value) ||
+    isCoopDelivery(value) ||
+    isIncidentDelivery(value) ||
+    isIterationDelivery(value) ||
+    isDutyDelivery(value)
+  );
 }
 
 /** 个体差异（缩进、作息、编辑器）的结构检查。 */
@@ -579,7 +780,7 @@ export const BROADCAST_LIST = 10;
  * 前端的版本号，和服务端 server/config.ts 的 APP_VERSION 保持一致（server/saves.test.ts 会核对）。
  * 轮询时服务端版本不一样 → 前端提示刷新。
  */
-export const CLIENT_VERSION = '0.3.0';
+export const CLIENT_VERSION = '0.5.0';
 
 /**
  * S10：去掉首尾空白后 1–8 个字符（按 Unicode 码点计），不能含空白和控制字符。

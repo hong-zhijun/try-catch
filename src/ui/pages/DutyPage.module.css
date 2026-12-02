@@ -1,0 +1,370 @@
+/*
+ * 值班室（v0.5）：整页。上面是本周次数和最好成绩，中间是当前局（进度、名单体力、三选一）或选名单，下面是周榜。
+ * 颜色、字号、间距只用样式变量；手机端 360px 不溢出，可点行不低于 --touch。
+ */
+.page {
+  display: flex;
+  flex-direction: column;
+  gap: var(--sp-5);
+  min-width: 0;
+}
+
+.notice {
+  margin: 0;
+  font-family: var(--font-hand);
+  font-size: var(--fs-md);
+  color: var(--c-ink-3);
+}
+.failed {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--sp-3);
+}
+
+.card {
+  position: relative;
+  display: grid;
+  gap: var(--sp-4);
+  padding: var(--sp-6) var(--sp-5) var(--sp-5);
+  background: var(--c-sheet);
+  box-shadow: var(--shadow-file);
+}
+.clip {
+  position: absolute;
+  top: -6px;
+  left: 50%;
+  transform: translateX(-50%);
+}
+
+.locked {
+  margin: 0;
+  font-family: var(--font-hand);
+  font-size: var(--fs-lg);
+  color: var(--c-seal);
+}
+.link {
+  justify-self: start;
+  font-size: var(--fs-sm);
+  color: var(--c-pen);
+}
+.result {
+  gap: var(--sp-1);
+  border-left: 4px solid var(--c-seal);
+}
+.resultTitle {
+  margin: 0;
+  font-family: var(--font-title);
+  font-weight: 900;
+  font-size: var(--fs-lg);
+  letter-spacing: 0.05em;
+}
+.resultNote {
+  margin: 0;
+  font-family: var(--font-hand);
+  font-size: var(--fs-sm);
+  color: var(--c-ink-3);
+}
+
+.strip {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: var(--sp-2);
+  padding: 0 var(--sp-1);
+  font-size: var(--fs-sm);
+  color: var(--c-ink-2);
+}
+.strip b {
+  font-family: var(--font-title);
+  font-size: var(--fs-lg);
+  color: var(--c-seal);
+}
+.best {
+  color: var(--c-ink-3);
+}
+
+.head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: var(--sp-3);
+}
+.title {
+  margin: 0;
+  font-family: var(--font-title);
+  font-weight: 900;
+  font-size: var(--fs-xl);
+  letter-spacing: 0.05em;
+  color: var(--c-pen);
+  overflow-wrap: anywhere;
+}
+.sub {
+  margin: var(--sp-1) 0 0;
+  font-size: var(--fs-sm);
+  color: var(--c-ink-3);
+}
+.buff {
+  flex: none;
+  padding: 2px var(--sp-2);
+  border: 1px dashed var(--c-seal);
+  font-family: var(--font-hand);
+  font-size: var(--fs-sm);
+  color: var(--c-seal);
+  white-space: nowrap;
+}
+
+.track {
+  display: grid;
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+  gap: var(--sp-2);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.step {
+  padding: var(--sp-1) 0;
+  border: 1px solid var(--c-line);
+  border-radius: var(--radius-sm);
+  text-align: center;
+  font-family: var(--font-num);
+  font-size: var(--fs-sm);
+  color: var(--c-ink-3);
+}
+.done {
+  border-color: var(--c-pen);
+  background: var(--c-pen);
+  color: var(--c-paper);
+}
+.current {
+  border-color: var(--c-seal);
+  color: var(--c-seal);
+  box-shadow: inset 0 0 0 1px var(--c-seal);
+}
+
+.members {
+  display: grid;
+  gap: var(--sp-2);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.member {
+  display: flex;
+  align-items: center;
+  gap: var(--sp-3);
+  padding: var(--sp-2);
+  border: 1px solid var(--c-line);
+  border-radius: var(--radius-sm);
+}
+.fallen {
+  opacity: 0.5;
+  filter: grayscale(1);
+}
+.art {
+  flex: none;
+  width: var(--sz-thumb);
+}
+.memberInfo {
+  display: grid;
+  gap: 2px;
+  flex: 1;
+  min-width: 0;
+}
+.memberName {
+  font-size: var(--fs-sm);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.memberMeta {
+  font-family: var(--font-num);
+  font-size: var(--fs-xs);
+  color: var(--c-ink-3);
+}
+.hp {
+  width: 100%;
+}
+
+.cards {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: var(--sp-3);
+}
+.cardButton {
+  display: grid;
+  gap: var(--sp-1);
+  min-height: var(--touch);
+  padding: var(--sp-3);
+  border: 1px solid var(--c-ink);
+  border-radius: var(--radius);
+  background: var(--c-sheet);
+  box-shadow: var(--shadow-btn);
+  text-align: left;
+  cursor: pointer;
+}
+.cardButton:hover:enabled {
+  background: var(--c-sheet-hover);
+  transform: translateY(-1px);
+}
+.cardButton:disabled {
+  opacity: 0.6;
+  cursor: default;
+}
+.cardName {
+  font-family: var(--font-title);
+  font-weight: 900;
+  font-size: var(--fs-md);
+  letter-spacing: 0.05em;
+}
+.cardText {
+  font-size: var(--fs-sm);
+  color: var(--c-ink-2);
+}
+
+.actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--sp-3);
+}
+
+.count {
+  flex: none;
+  font-family: var(--font-num);
+  font-size: var(--fs-sm);
+  color: var(--c-ink-3);
+}
+
+.picker {
+  display: grid;
+  gap: 0;
+  max-height: 340px;
+  margin: 0;
+  padding: 0;
+  overflow-y: auto;
+  border-top: 1px solid var(--c-line);
+  list-style: none;
+}
+.pickRow {
+  display: flex;
+  align-items: center;
+  gap: var(--sp-3);
+  width: 100%;
+  min-height: var(--touch);
+  padding: var(--sp-2);
+  border: 0;
+  border-bottom: 1px dashed var(--c-line);
+  background: transparent;
+  font-size: var(--fs-sm);
+  text-align: left;
+  cursor: pointer;
+}
+.pickRow:hover:enabled {
+  background: var(--c-sheet-hover);
+}
+.pickRow:disabled {
+  color: var(--c-ink-3);
+  cursor: default;
+}
+.picked {
+  box-shadow: inset 3px 0 0 var(--c-pen);
+  background: var(--c-sheet-hover);
+}
+.pickName {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.pickMeta {
+  font-family: var(--font-num);
+  font-size: var(--fs-xs);
+  color: var(--c-ink-3);
+}
+.pickHp {
+  font-family: var(--font-num);
+  font-size: var(--fs-xs);
+  color: var(--c-ink-3);
+}
+
+.boardBlock {
+  padding: var(--sp-5);
+  background: var(--c-sheet);
+  box-shadow: var(--shadow-paper);
+}
+.boardTitle {
+  margin: 0 0 var(--sp-3);
+  padding-bottom: var(--sp-2);
+  border-bottom: 1px solid var(--c-line);
+  font-family: var(--font-title);
+  font-weight: 900;
+  font-size: var(--fs-md);
+  letter-spacing: 0.1em;
+}
+.board {
+  display: grid;
+  gap: var(--sp-1);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.boardRow {
+  display: grid;
+  grid-template-columns: var(--sp-6) minmax(0, 1fr) auto;
+  gap: var(--sp-2);
+  align-items: center;
+  padding: var(--sp-2);
+  border-bottom: 1px dashed var(--c-line);
+  font-size: var(--fs-sm);
+}
+.boardRow:last-child {
+  border-bottom: none;
+}
+.mine {
+  box-shadow: inset 3px 0 0 var(--c-seal);
+}
+.rank {
+  font-family: var(--font-title);
+  font-weight: 900;
+  color: var(--c-ink-3);
+  text-align: center;
+}
+.boardName {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.boardScore {
+  font-family: var(--font-num);
+  font-size: var(--fs-xs);
+  color: var(--c-ink-2);
+}
+.quiet {
+  margin: 0;
+  font-family: var(--font-hand);
+  font-size: var(--fs-md);
+  color: var(--c-ink-3);
+}
+
+@media (max-width: 768px) {
+  .card {
+    padding: var(--sp-5) var(--sp-4) var(--sp-4);
+  }
+  .title {
+    font-size: var(--fs-lg);
+  }
+  .cards {
+    grid-template-columns: 1fr;
+  }
+  .track {
+    gap: var(--sp-1);
+  }
+  .step {
+    font-size: var(--fs-xs);
+  }
+  .boardBlock {
+    padding: var(--sp-4);
+  }
+}
