@@ -1,6 +1,13 @@
 import { useStore } from 'zustand';
 import { createStore, type StoreApi } from 'zustand/vanilla';
-import type { BroadcastItem, CoopView, IncidentSummary, UserInfo } from '../shared/api';
+import type {
+  BroadcastItem,
+  CoopView,
+  DutySummary,
+  IncidentSummary,
+  IterationSummary,
+  UserInfo,
+} from '../shared/api';
 
 /** 某种精灵的首抓（C5，S31）：谁、什么时候。 */
 export interface FirstCatchInfo {
@@ -52,6 +59,10 @@ export interface SessionState {
   coopMine: CoopView | null;
   /** 进行中的线上事故（全楼 Boss）的摘要：轮询时更新，没有进行中的为 null。工作台区块用它。 */
   incident: IncidentSummary | null;
+  /** 本周迭代（v0.4）的摘要：轮询时更新，没有周期数据时为 null。工作台横条用它。 */
+  iteration: IterationSummary | null;
+  /** 值班室（v0.5）的摘要：轮询时更新。工作台区块用它。 */
+  duty: DutySummary | null;
 }
 
 export function createSessionStore(): StoreApi<SessionState> {
@@ -68,6 +79,8 @@ export function createSessionStore(): StoreApi<SessionState> {
     coopOpen: [],
     coopMine: null,
     incident: null,
+    iteration: null,
+    duty: null,
   }));
 }
 

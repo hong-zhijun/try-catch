@@ -103,6 +103,12 @@ function fakeApi() {
     horns,
     incident: vi.fn<ApiClient['incident']>(),
     attackIncident: vi.fn<ApiClient['attackIncident']>(),
+    iteration: vi.fn<ApiClient['iteration']>(async () => ({ iteration: null })),
+    duty: vi.fn<ApiClient['duty']>(),
+    startDuty: vi.fn<ApiClient['startDuty']>(),
+    fightDuty: vi.fn<ApiClient['fightDuty']>(),
+    chooseDuty: vi.fn<ApiClient['chooseDuty']>(),
+    leaveDuty: vi.fn<ApiClient['leaveDuty']>(),
   };
   return {
     api,

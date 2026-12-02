@@ -3,7 +3,9 @@ import { battleConfig } from '../../../data/battle-config';
 import { catchBlocks } from '../../../data/catch-blocks';
 import { creatures } from '../../../data/creatures';
 import { families } from '../../../data/families';
+import { dutyConfig } from '../../../data/duty-config';
 import { incidentConfig } from '../../../data/incident-config';
+import { iterationConfig } from '../../../data/iteration-config';
 import {
   gymConfig,
   gyms,
@@ -117,6 +119,8 @@ const INDENT_EXP_TEXT = (() => {
 const STAGES = stageConfig.order;
 const GYM_TIERS: GymTier[] = [1, 2, 3];
 const SAMPLE_GYM = gyms[0];
+/** 迭代周期用到的星期名（配置里 0 = 周日）。 */
+const WEEKDAYS = ['周日', '周一', '周二', '周三', '周四', '周五', '周六'];
 
 /**
  * 玩法说明：顶栏「玩法」按钮打开，每个账号第一次进游戏时自动弹一次。
@@ -382,6 +386,29 @@ export function GuideDialog({ open, onClose, onOpenChangelog, changelogNew }: Gu
           次，自动开打，打掉多少血就记多少贡献。{incidentConfig.durationMs / (24 * 60 * 60_000)}{' '}
           天内把血条打空就算解决了，出过战的人都有捕获块和复用点，贡献前{' '}
           {incidentConfig.rewards.top.length} 名多拿一份；没打空就什么也没有。
+        </p>
+      </section>
+
+      <section className={styles.block}>
+        <h4 className={styles.sub}>版本迭代</h4>
+        <p className={styles.text}>
+          每周{WEEKDAYS[iterationConfig.startWeekday]} {iterationConfig.startHour}:00 开一次迭代：
+          全楼一个目标，抓精灵、赢 PvP、出事故都折算成提交，{WEEKDAYS[iterationConfig.endWeekday]}{' '}
+          {iterationConfig.endHour}:00 结算。抓一只算 {iterationConfig.sources.catch} 次，PvP
+          赢一场算 {iterationConfig.sources.pvpWin} 次，事故出战一次算{' '}
+          {iterationConfig.sources.incident} 次。打满目标全楼都有奖励，贡献前三多拿一份；
+          没打满只发参与奖，不扣东西。
+        </p>
+      </section>
+
+      <section className={styles.block}>
+        <h4 className={styles.sub}>值班室</h4>
+        <p className={styles.text}>
+          拿到任意一座道馆的金徽章后开放。每周 {dutyConfig.weeklyRuns} 次，从收藏里挑{' '}
+          {dutyConfig.lineupMin}–{dutyConfig.lineupMax} 只当值班名单，一口气处理{' '}
+          {dutyConfig.alerts.length} 个告警：体力打完不恢复，倒下的换下一只顶上。每赢一关抽三张处理方案选一张
+          （热修复回血、回滚复活、加急/扩容/咖啡下一场加成），全灭或提前下班就结算。按过了几关发复用点和首通捕获块，
+          本周最好的一局上周榜。
         </p>
       </section>
 

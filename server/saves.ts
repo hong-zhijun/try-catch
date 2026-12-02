@@ -21,7 +21,9 @@ import { coopOpenCount, expireCoops } from './coop';
 import { HttpError, type ApiResponse, type Router } from './http';
 import { latestHornId } from './horns';
 import { incidentSummary } from './incidents';
+import { iterationSummary } from './iterations';
 import { unreadBattleCount } from './pvp';
+import { dutySummary } from './duty';
 import { readSaveRow } from './save-store';
 import {
   expireTrades,
@@ -125,6 +127,10 @@ export function registerSaveRoutes(router: Router, deps: SaveDeps): void {
     const latestHorn = latestHornId(db, user.id, now);
     // 进行中的线上事故（到点了先开下一次）：没有就不带这个字段
     const incident = incidentSummary(db, now, rng);
+    // 本周迭代（v0.4）：到点了先结算；没有周期数据就不带这个字段
+    const iteration = iterationSummary(db, now);
+    // 值班室（v0.5）：工作台区块的次数和进度
+    const duty = dutySummary(db, user.id, now);
     const body: SyncResponse = {
       rev: readSaveRow(db, user.id)?.rev ?? 0,
       appVersion: APP_VERSION,
@@ -137,6 +143,8 @@ export function registerSaveRoutes(router: Router, deps: SaveDeps): void {
       coopOpen: coopOpenCount(db, user.id),
       ...(latestHorn > 0 ? { latestHorn } : {}),
       ...(incident !== null ? { incident } : {}),
+      ...(iteration !== null ? { iteration } : {}),
+      duty,
     };
     return { status: 200, body };
   });

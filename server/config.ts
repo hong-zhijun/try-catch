@@ -3,7 +3,7 @@
  * 规则见 docs/06-v0.3-decisions.md 的 S7、S8、S15。
  */
 
-export const APP_VERSION = '0.3.0';
+export const APP_VERSION = '0.5.0';
 
 export const serverConfig = {
   /** 服务器时区相对 UTC 的分钟数（S7），「每天」「每周」都按它算。默认 UTC+8。 */

@@ -1,8 +1,8 @@
 /*
  * 工作台的布局（U1 3.1）。
- * 电脑端（>768px）：两列网格 2fr / 1fr。协作横条占满一行；楼层巡查跨六行；线上事故、图鉴、出战名单、花名册、道馆、派遣在右边；
+ * 电脑端（>768px）：两列网格 2fr / 1fr。协作横条和迭代横条各占满一行；楼层巡查跨七行；线上事故、图鉴、出战名单、花名册、道馆、派遣、值班在右边；
  *   领用处、背包、同事、收件箱在最下面一行，各占四分之一（.pair 是一个四列的子网格）。
- * 手机端：单列，顺序是协作横条、线上事故、楼层巡查、领用处、背包、道馆、派遣、收件箱、图鉴、出战名单、花名册、同事。.pair 在手机端「透明」，它的子元素直接排在外层。
+ * 手机端：单列，顺序是协作横条、迭代横条、线上事故、楼层巡查、领用处、背包、道馆、派遣、值班、收件箱、图鉴、出战名单、花名册、同事。.pair 在手机端「透明」，它的子元素直接排在外层。
  */
 .home {
   display: flex;
@@ -16,6 +16,13 @@
 /* 没有协作求助时整条不占位置（CoopBanner 没有内容） */
 .coop {
   order: 0;
+}
+/* 迭代横条（v0.4）：紧跟在协作求助下面，占满一行；没有周期数据时也不占位置 */
+.iteration {
+  order: 0;
+}
+.iteration:empty {
+  display: none;
 }
 .incident {
   order: 0;
@@ -38,20 +45,23 @@
 .dispatch {
   order: 5;
 }
-.inbox {
+.duty {
   order: 6;
 }
-.dex {
+.inbox {
   order: 7;
 }
-.team {
+.dex {
   order: 8;
 }
-.roster {
+.team {
   order: 9;
 }
-.colleagues {
+.roster {
   order: 10;
+}
+.colleagues {
+  order: 11;
 }
 
 .note {
@@ -72,12 +82,14 @@
    * 不写死行号：没有协作求助时第一行不存在，其余区块自动往上排（否则会空出一行的间距）。
    */
   .coop,
+  .iteration,
   .incident,
   .floor,
   .supply,
   .bag,
   .gym,
   .dispatch,
+  .duty,
   .inbox,
   .dex,
   .team,
@@ -88,10 +100,13 @@
   .coop {
     grid-column: 1 / -1;
   }
-  /* 右边六块（线上事故、图鉴、出战名单、花名册、道馆、派遣）各占一行，楼层巡查跨这六行 */
+  .iteration {
+    grid-column: 1 / -1;
+  }
+  /* 右边七块（线上事故、图鉴、出战名单、花名册、道馆、派遣、值班）各占一行，楼层巡查跨这七行 */
   .floor {
     grid-column: 1;
-    grid-row: span 6;
+    grid-row: span 7;
   }
   .incident {
     grid-column: 2;
@@ -109,6 +124,9 @@
     grid-column: 2;
   }
   .dispatch {
+    grid-column: 2;
+  }
+  .duty {
     grid-column: 2;
   }
   .pair {

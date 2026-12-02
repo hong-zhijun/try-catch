@@ -76,12 +76,14 @@ export function simulatePvp(
 /**
  * 和 simulatePvp 一样打完一场，另外返回引擎的最终状态（线上事故要按它算打掉了 Boss 多少体力）。
  * 随机数的取用顺序和 simulatePvp 完全一样。
+ * prepare（可选）在开战之后、上场效果之前调整双方的状态：值班室用它把上一关剩下的体力和处理方案带进这一场。
  */
 export function runPvp(
   attacker: PvpEntrant[],
   defender: PvpEntrant[],
   now: number,
   rng: Rng,
+  prepare?: (state: BattleState) => BattleState,
 ): { record: PvpRecord; final: BattleState } {
   checkSide(attacker, '挑战方');
   checkSide(defender, '防守方');
@@ -101,8 +103,9 @@ export function runPvp(
     now,
     rng,
   );
+  const prepared = prepare === undefined ? started : prepare(started);
 
-  const opened = openBattle(started, rng);
+  const opened = openBattle(prepared, rng);
   const steps: PvpStep[] = [{ kind: 'open', events: opened.events }];
   let state = opened.state;
   while (state.result === null) {

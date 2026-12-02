@@ -1,9 +1,10 @@
 import type { Delivery } from '../core/delivery';
-import { isGymClear } from '../core/save';
+import { isGymClear, isStageId } from '../core/save';
 import { isRecord } from '../core/world';
 import { GYM_IDS, type GymClear, type GymId } from '../data/gyms';
 import { syncConfig } from '../data/sync-config';
 import {
+  isBlockBundle,
   isCoopDelivery,
   isCoopView,
   isDelivery,
@@ -32,6 +33,14 @@ import {
   type CreateHornRequest,
   type CreateHornResponse,
   type CreateTradeRequest,
+  type DutyBestView,
+  type DutyCardView,
+  type DutyFightResponse,
+  type DutyMemberView,
+  type DutyRankEntry,
+  type DutyResponse,
+  type DutyRunView,
+  type DutySummary,
   type FirstCatchEntry,
   type FirstCatchesResponse,
   type HornItem,
@@ -42,6 +51,10 @@ import {
   type IncidentSummary,
   type IncidentView,
   type InboxResponse,
+  type IterationRankEntry,
+  type IterationResponse,
+  type IterationSummary,
+  type IterationView,
   type JoinCoopResponse,
   type LeaderboardEntry,
   type LeaderboardResponse,
@@ -151,6 +164,18 @@ export interface ApiClient {
   incident(): Promise<IncidentResponse>;
   /** 线上事故出战一次：服务器用云端存档的出战队伍打完一场，返回回放和打完以后的事故。 */
   attackIncident(): Promise<IncidentAttackResponse>;
+  /** 本周迭代（v0.4）：全楼目标、我的贡献、贡献榜；到点了会先结算。 */
+  iteration(): Promise<IterationResponse>;
+  /** 值班室（v0.5）：解锁状态、本周次数、当前局、最好成绩、周榜。 */
+  duty(): Promise<DutyResponse>;
+  /** 开一局值班：名单 3–6 只，服务器校验并扣一次机会。 */
+  startDuty(lineup: string[]): Promise<DutyResponse>;
+  /** 打当前这一关：服务器模拟，返回战果和新的局状态。 */
+  fightDuty(): Promise<DutyFightResponse>;
+  /** 选一张处理方案（必须是这次三选一里的）。 */
+  chooseDuty(card: string): Promise<DutyResponse>;
+  /** 提前下班，按已通过关数结算。 */
+  leaveDuty(): Promise<DutyResponse>;
 }
 
 /** 和 fetch 同形的函数，测试里传假的。 */
@@ -341,6 +366,30 @@ export function createApiClient(deps: ApiClientDeps): ApiClient {
       const { status, data } = await call('POST', '/api/incident/attack');
       return required(status, data, asIncidentAttackResponse(data));
     },
+    async iteration() {
+      const { status, data } = await call('GET', '/api/iteration');
+      return required(status, data, asIterationResponse(data));
+    },
+    async duty() {
+      const { status, data } = await call('GET', '/api/duty');
+      return required(status, data, asDutyResponse(data));
+    },
+    async startDuty(lineup) {
+      const { status, data } = await call('POST', '/api/duty/start', { lineup });
+      return required(status, data, asDutyResponse(data));
+    },
+    async fightDuty() {
+      const { status, data } = await call('POST', '/api/duty/fight');
+      return required(status, data, asDutyFightResponse(data));
+    },
+    async chooseDuty(card) {
+      const { status, data } = await call('POST', '/api/duty/choice', { card });
+      return required(status, data, asDutyResponse(data));
+    },
+    async leaveDuty() {
+      const { status, data } = await call('POST', '/api/duty/leave');
+      return required(status, data, asDutyResponse(data));
+    },
   };
 }
 
@@ -424,7 +473,31 @@ function asSyncResponse(value: unknown): SyncResponse | null {
     coopOpen: optionalNumber(value.coopOpen),
     latestHorn: optionalNumber(value.latestHorn),
     incident: asIncidentSummary(value.incident) ?? undefined,
+    iteration: asIterationSummary(value.iteration) ?? undefined,
+    duty: asDutySummary(value.duty) ?? undefined,
   };
+}
+
+/** 同步里的值班摘要；没有或结构不对都当没有。 */
+function asDutySummary(value: unknown): DutySummary | null {
+  if (!isRecord(value) || typeof value.attemptsLeft !== 'number') {
+    return null;
+  }
+  const rawBest = value.bestCleared;
+  let bestCleared: number | null = null;
+  if (rawBest !== null) {
+    if (typeof rawBest !== 'number') return null;
+    bestCleared = rawBest;
+  }
+  let run: DutySummary['run'] = null;
+  if (value.run !== null) {
+    const raw = value.run;
+    if (!isRecord(raw) || typeof raw.alertIndex !== 'number' || typeof raw.cleared !== 'number') {
+      return null;
+    }
+    run = { alertIndex: raw.alertIndex, cleared: raw.cleared };
+  }
+  return { attemptsLeft: value.attemptsLeft, run, bestCleared };
 }
 
 /** 同步里的进行中事故摘要；没有或结构不对都当没有。 */
@@ -439,6 +512,310 @@ function asIncidentSummary(value: unknown): IncidentSummary | null {
     return null;
   }
   return { id: value.id, bossId: value.bossId, maxHp: value.maxHp, damage: value.damage };
+}
+
+/** 迭代摘要；结构不对当没有。 */
+function asIterationSummary(value: unknown): IterationSummary | null {
+  if (!isRecord(value)) {
+    return null;
+  }
+  const { id, label, startsAt, endsAt, target, commits, participants, status, achieved } = value;
+  if (
+    typeof id !== 'number' ||
+    typeof label !== 'string' ||
+    typeof startsAt !== 'number' ||
+    typeof endsAt !== 'number' ||
+    typeof target !== 'number' ||
+    typeof commits !== 'number' ||
+    typeof participants !== 'number' ||
+    (status !== 'open' && status !== 'settled') ||
+    (achieved !== null && typeof achieved !== 'boolean') ||
+    typeof value.endsInMs !== 'number' ||
+    typeof value.nextInMs !== 'number'
+  ) {
+    return null;
+  }
+  return {
+    id,
+    label,
+    startsAt,
+    endsAt,
+    target,
+    commits,
+    participants,
+    status,
+    achieved,
+    endsInMs: value.endsInMs,
+    nextInMs: value.nextInMs,
+  };
+}
+
+function asIterationRankEntry(value: unknown): IterationRankEntry | null {
+  if (
+    !isRecord(value) ||
+    typeof value.rank !== 'number' ||
+    typeof value.userId !== 'number' ||
+    typeof value.name !== 'string' ||
+    typeof value.commits !== 'number'
+  ) {
+    return null;
+  }
+  return {
+    rank: value.rank,
+    userId: value.userId,
+    name: value.name,
+    commits: value.commits,
+  };
+}
+
+/** GET /api/iteration 的内容；结构不对返回 null。 */
+export function asIterationResponse(value: unknown): IterationResponse | null {
+  if (!isRecord(value)) {
+    return null;
+  }
+  if (value.iteration === null) {
+    return { iteration: null };
+  }
+  const base = asIterationSummary(value.iteration);
+  if (base === null || !isRecord(value.iteration)) {
+    return null;
+  }
+  const source = value.iteration;
+  if (!Array.isArray(source.board) || !isRecord(source.mine) || typeof source.rewarded !== 'boolean') {
+    return null;
+  }
+  const board: IterationRankEntry[] = [];
+  for (const entry of source.board) {
+    const parsed = asIterationRankEntry(entry);
+    if (parsed === null) {
+      return null;
+    }
+    board.push(parsed);
+  }
+  const mine = source.mine;
+  const rank = mine.rank;
+  if (
+    typeof mine.commits !== 'number' ||
+    (typeof rank !== 'number' && rank !== null) ||
+    typeof mine.catch !== 'number' ||
+    typeof mine.pvpWin !== 'number' ||
+    typeof mine.incident !== 'number' ||
+    typeof mine.duty !== 'number'
+  ) {
+    return null;
+  }
+  const rawReward = source.reward;
+  let reward: IterationView['reward'] = null;
+  if (rawReward !== null) {
+    if (!isRecord(rawReward) || !isBlockBundle(rawReward.blocks) || typeof rawReward.points !== 'number') {
+      return null;
+    }
+    reward = { blocks: rawReward.blocks, points: rawReward.points };
+  }
+  const view: IterationView = {
+    ...base,
+    board,
+    mine: {
+      commits: mine.commits,
+      rank,
+      catch: mine.catch,
+      pvpWin: mine.pvpWin,
+      incident: mine.incident,
+      duty: mine.duty,
+    },
+    rewarded: source.rewarded,
+    reward,
+  };
+  return { iteration: view };
+}
+
+/** 值班室的三选一。 */
+function asDutyCard(value: unknown): DutyCardView | null {
+  if (
+    !isRecord(value) ||
+    typeof value.id !== 'string' ||
+    typeof value.name !== 'string' ||
+    typeof value.text !== 'string'
+  ) {
+    return null;
+  }
+  return { id: value.id, name: value.name, text: value.text };
+}
+
+function asDutyMember(value: unknown): DutyMemberView | null {
+  if (
+    !isRecord(value) ||
+    typeof value.uid !== 'string' ||
+    typeof value.creatureId !== 'string' ||
+    typeof value.level !== 'number' ||
+    !isStageId(value.stage) ||
+    typeof value.shiny !== 'boolean' ||
+    typeof value.hp !== 'number' ||
+    typeof value.maxHp !== 'number' ||
+    typeof value.fallen !== 'boolean'
+  ) {
+    return null;
+  }
+  return {
+    uid: value.uid,
+    creatureId: value.creatureId,
+    level: value.level,
+    stage: value.stage,
+    shiny: value.shiny,
+    hp: value.hp,
+    maxHp: value.maxHp,
+    fallen: value.fallen,
+  };
+}
+
+function isDutyStatus(value: unknown): value is DutyRunView['status'] {
+  return value === 'open' || value === 'cleared' || value === 'wiped' || value === 'left';
+}
+
+function asDutyRun(value: unknown): DutyRunView | null {
+  if (
+    !isRecord(value) ||
+    typeof value.id !== 'number' ||
+    !isDutyStatus(value.status) ||
+    typeof value.alertIndex !== 'number' ||
+    typeof value.cleared !== 'number' ||
+    typeof value.rounds !== 'number' ||
+    typeof value.pendingChoice !== 'boolean' ||
+    !Array.isArray(value.offer) ||
+    !Array.isArray(value.members)
+  ) {
+    return null;
+  }
+  const offer: DutyCardView[] = [];
+  for (const entry of value.offer) {
+    const card = asDutyCard(entry);
+    if (card === null) return null;
+    offer.push(card);
+  }
+  const members: DutyMemberView[] = [];
+  for (const entry of value.members) {
+    const member = asDutyMember(entry);
+    if (member === null) return null;
+    members.push(member);
+  }
+  const buff = value.buff;
+  if (
+    buff !== null &&
+    (!isRecord(buff) ||
+      (buff.atk !== undefined && typeof buff.atk !== 'number') ||
+      (buff.def !== undefined && typeof buff.def !== 'number') ||
+      (buff.spd !== undefined && typeof buff.spd !== 'number'))
+  ) {
+    return null;
+  }
+  const parsedBuff =
+    buff === null
+      ? null
+      : {
+          ...(typeof buff.atk === 'number' ? { atk: buff.atk } : {}),
+          ...(typeof buff.def === 'number' ? { def: buff.def } : {}),
+          ...(typeof buff.spd === 'number' ? { spd: buff.spd } : {}),
+        };
+  return {
+    id: value.id,
+    status: value.status,
+    alertIndex: value.alertIndex,
+    cleared: value.cleared,
+    rounds: value.rounds,
+    pendingChoice: value.pendingChoice,
+    offer,
+    buff: parsedBuff,
+    members,
+  };
+}
+
+function asDutyBest(value: unknown): DutyBestView | null {
+  if (
+    !isRecord(value) ||
+    typeof value.cleared !== 'number' ||
+    typeof value.hpPercent !== 'number' ||
+    typeof value.rounds !== 'number' ||
+    typeof value.at !== 'number'
+  ) {
+    return null;
+  }
+  return { cleared: value.cleared, hpPercent: value.hpPercent, rounds: value.rounds, at: value.at };
+}
+
+function asDutyRank(value: unknown): DutyRankEntry | null {
+  if (
+    !isRecord(value) ||
+    typeof value.rank !== 'number' ||
+    typeof value.userId !== 'number' ||
+    typeof value.name !== 'string' ||
+    typeof value.cleared !== 'number' ||
+    typeof value.hpPercent !== 'number' ||
+    typeof value.rounds !== 'number'
+  ) {
+    return null;
+  }
+  return {
+    rank: value.rank,
+    userId: value.userId,
+    name: value.name,
+    cleared: value.cleared,
+    hpPercent: value.hpPercent,
+    rounds: value.rounds,
+  };
+}
+
+/** GET /api/duty 和几个 POST 的内容。 */
+export function asDutyResponse(value: unknown): DutyResponse | null {
+  if (
+    !isRecord(value) ||
+    typeof value.unlocked !== 'boolean' ||
+    typeof value.attemptsLeft !== 'number' ||
+    !Array.isArray(value.board)
+  ) {
+    return null;
+  }
+  const run = value.run === null ? null : asDutyRun(value.run);
+  if (value.run !== null && run === null) {
+    return null;
+  }
+  const best = value.best === null ? null : asDutyBest(value.best);
+  if (value.best !== null && best === null) {
+    return null;
+  }
+  const board: DutyRankEntry[] = [];
+  for (const entry of value.board) {
+    const rank = asDutyRank(entry);
+    if (rank === null) return null;
+    board.push(rank);
+  }
+  return { unlocked: value.unlocked, attemptsLeft: value.attemptsLeft, run, best, board };
+}
+
+/** POST /api/duty/fight：在普通响应上多一段战果。 */
+export function asDutyFightResponse(value: unknown): DutyFightResponse | null {
+  const base = asDutyResponse(value);
+  if (base === null || !isRecord(value) || !isRecord(value.fight)) {
+    return null;
+  }
+  const fight = value.fight;
+  if (
+    typeof fight.won !== 'boolean' ||
+    typeof fight.rounds !== 'number' ||
+    typeof fight.cleared !== 'number' ||
+    !Array.isArray(fight.fainted) ||
+    !fight.fainted.every((uid) => typeof uid === 'string')
+  ) {
+    return null;
+  }
+  return {
+    ...base,
+    fight: {
+      won: fight.won,
+      rounds: fight.rounds,
+      cleared: fight.cleared,
+      fainted: fight.fainted as string[],
+    },
+  };
 }
 
 function asIncidentRankEntry(value: unknown): IncidentRankEntry | null {
