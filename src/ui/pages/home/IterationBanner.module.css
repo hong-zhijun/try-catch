@@ -1,0 +1,85 @@
+/*
+ * 工作台上的迭代横条（v0.4）：一张白纸，左边一条笔蓝竖线，和下面的区块区分开。
+ * 电脑端一行（标签、进度条、数字、剩余时间）；手机端两行（标签+剩余时间 / 进度条+数字）。
+ */
+.banner {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto auto;
+  gap: var(--sp-3);
+  align-items: center;
+  min-height: var(--touch);
+  padding: var(--sp-3) var(--sp-4);
+  border-left: 4px solid var(--c-pen);
+  background: var(--c-sheet);
+  box-shadow: var(--shadow-paper);
+  color: var(--c-ink);
+  text-decoration: none;
+  transition: transform 0.12s;
+}
+.banner:hover {
+  transform: translateY(-2px);
+}
+.ended {
+  border-left-color: var(--c-line);
+}
+
+.label {
+  font-family: var(--font-title);
+  font-weight: 900;
+  font-size: var(--fs-sm);
+  letter-spacing: 0.05em;
+  color: var(--c-pen);
+  white-space: nowrap;
+}
+.ended .label {
+  color: var(--c-ink-2);
+}
+.bar {
+  width: 100%;
+}
+.count {
+  font-family: var(--font-title);
+  font-weight: 900;
+  font-size: var(--fs-sm);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+.count small {
+  font-family: var(--font-sans);
+  font-weight: 400;
+  color: var(--c-ink-3);
+}
+.meta {
+  font-family: var(--font-hand);
+  font-size: var(--fs-sm);
+  color: var(--c-ink-3);
+  white-space: nowrap;
+}
+.live {
+  color: var(--c-seal);
+}
+
+@media (max-width: 768px) {
+  .banner {
+    grid-template-columns: minmax(0, 1fr) auto;
+    gap: var(--sp-2) var(--sp-3);
+  }
+  .label {
+    grid-column: 1;
+    grid-row: 1;
+  }
+  .meta {
+    grid-column: 2;
+    grid-row: 1;
+    text-align: right;
+  }
+  .bar {
+    grid-column: 1;
+    grid-row: 2;
+  }
+  .count {
+    grid-column: 2;
+    grid-row: 2;
+    text-align: right;
+  }
+}

@@ -3,8 +3,10 @@ import type { Clock } from '../src/core/clock';
 import type { Rng } from '../src/core/rng';
 import { registerAccountRoutes } from './accounts';
 import { registerCoopRoutes } from './coop';
+import { registerDutyRoutes } from './duty';
 import { registerHornRoutes } from './horns';
 import { registerIncidentRoutes } from './incidents';
+import { registerIterationRoutes } from './iterations';
 import { registerPlayerRoutes } from './players';
 import { registerPvpRoutes } from './pvp';
 import { registerHealthRoutes } from './health';
@@ -39,6 +41,8 @@ export function createApp(deps: AppDeps): App {
   registerCoopRoutes(router, deps);
   registerHornRoutes(router, deps);
   registerIncidentRoutes(router, deps);
+  registerIterationRoutes(router, deps);
+  registerDutyRoutes(router, deps);
   return {
     handle: (req) => router.handle(req),
   };

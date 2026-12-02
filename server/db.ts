@@ -166,6 +166,66 @@ export const schemaMigrations: readonly Migration[] = [
   CREATE INDEX incident_attacks_incident ON incident_attacks(incident_id, user_id);
   CREATE INDEX incident_attacks_user ON incident_attacks(user_id, created_at);
   `,
+  // 版本 8 → 9（v0.4）：迭代周期（全楼周目标）和贡献流水。
+  // iterations.week_start 是周期起点（服务器时区周一 10:00）；settled_at 为空表示还没结算，achieved 结算后才有。
+  // iteration_commits 的 ref 是来源记录的编号（catches.id / battles.id / incident_attacks.id）：
+  // 同一个人、同一个来源、同一条记录只入账一次（UNIQUE）。created_at 是来源记录发生的时间，不是入账的时间。
+  `
+  CREATE TABLE iterations (
+    id INTEGER PRIMARY KEY,
+    week_start INTEGER NOT NULL UNIQUE,
+    ends_at INTEGER NOT NULL,
+    target INTEGER NOT NULL,
+    settled_at INTEGER,
+    achieved INTEGER
+  );
+  CREATE TABLE iteration_commits (
+    id INTEGER PRIMARY KEY,
+    iteration_id INTEGER NOT NULL REFERENCES iterations(id) ON DELETE CASCADE,
+    user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+    source TEXT NOT NULL,
+    amount INTEGER NOT NULL,
+    ref INTEGER NOT NULL,
+    created_at INTEGER NOT NULL,
+    UNIQUE (user_id, source, ref)
+  );
+  CREATE INDEX iteration_commits_iteration ON iteration_commits(iteration_id, user_id);
+  CREATE INDEX battles_created ON battles(created_at);
+  CREATE INDEX incident_attacks_created ON incident_attacks(created_at);
+  `,
+  // 版本 9 → 10（v0.5）：值班室（PvE 副本）。一局一行；hp / fallen / buff / offer / choices / lineup 都是 JSON。
+  // week_key 是 gameWeek 的周编号；hp_percent 是结算时的剩余体力百分比（周榜用）；finished_at 为空表示还在打。
+  // duty_clears 记每个账号首次通过的是第几关（下标），首通奖励只发一次。
+  `
+  CREATE TABLE duty_runs (
+    id INTEGER PRIMARY KEY,
+    user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+    week_key INTEGER NOT NULL,
+    seed INTEGER NOT NULL,
+    lineup TEXT NOT NULL,
+    hp TEXT NOT NULL,
+    fallen TEXT NOT NULL,
+    alert_index INTEGER NOT NULL DEFAULT 0,
+    pending_choice INTEGER NOT NULL DEFAULT 0,
+    buff TEXT,
+    offer TEXT NOT NULL,
+    choices TEXT NOT NULL,
+    status TEXT NOT NULL,
+    cleared INTEGER NOT NULL DEFAULT 0,
+    rounds INTEGER NOT NULL DEFAULT 0,
+    hp_percent INTEGER NOT NULL DEFAULT 0,
+    created_at INTEGER NOT NULL,
+    finished_at INTEGER
+  );
+  CREATE INDEX duty_runs_user ON duty_runs(user_id, week_key);
+  CREATE INDEX duty_runs_week ON duty_runs(week_key, finished_at);
+  CREATE TABLE duty_clears (
+    user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+    tier INTEGER NOT NULL,
+    at INTEGER NOT NULL,
+    PRIMARY KEY (user_id, tier)
+  );
+  `,
 ];
 
 /**

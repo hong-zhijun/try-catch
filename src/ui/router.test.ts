@@ -42,6 +42,18 @@ describe('matchRoute（U1 路由表，docs/tasks/U1.md 第 1.1 节）', () => {
     expect(matchRoute('/incident/1')).toBeNull();
   });
 
+  it('版本迭代：/iteration 是整页，和道馆同级', () => {
+    expect(matchRoute('/iteration')).toEqual({ name: 'iteration' });
+    expect(matchRoute('/iteration/')).toEqual({ name: 'iteration' });
+    expect(matchRoute('/iteration/1')).toBeNull();
+  });
+
+  it('值班室：/duty 是整页，和道馆同级', () => {
+    expect(matchRoute('/duty')).toEqual({ name: 'duty' });
+    expect(matchRoute('/duty/')).toEqual({ name: 'duty' });
+    expect(matchRoute('/duty/1')).toBeNull();
+  });
+
   it('道馆：/gym 是整页，和花名册同级', () => {
     expect(matchRoute('/gym')).toEqual({ name: 'gym' });
     expect(matchRoute('/gym/')).toEqual({ name: 'gym' });

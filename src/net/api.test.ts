@@ -481,3 +481,62 @@ describe('createApiClient：J3 的广播喇叭花接口', () => {
     expect((await api.sync()).latestHorn).toBe(4);
   });
 });
+
+describe('createApiClient：v0.4 的迭代接口', () => {
+  const view = {
+    id: 1,
+    label: 'v2026.W49',
+    startsAt: 100,
+    endsAt: 200,
+    target: 45,
+    commits: 7,
+    participants: 1,
+    status: 'open',
+    achieved: null,
+    endsInMs: 1000,
+    nextInMs: 0,
+    board: [{ rank: 1, userId: 1, name: '甲', commits: 7 }],
+    mine: { commits: 7, rank: 1, catch: 2, pvpWin: 1, incident: 1, duty: 0 },
+    rewarded: false,
+    reward: null,
+  };
+
+  it('iteration() 解析周期、贡献榜和我的明细', async () => {
+    const fetch = vi.fn<FetchLike>(async () => jsonResponse(200, { iteration: view }));
+    const api = createApiClient({ getToken: () => 't', fetch });
+
+    expect(await api.iteration()).toEqual({ iteration: view });
+    expect(fetch.mock.calls[0][0]).toBe('/api/iteration');
+  });
+
+  it('结构不对抛 bad_response；没有周期时返回 null', async () => {
+    const broken = vi.fn<FetchLike>(async () =>
+      jsonResponse(200, { iteration: { ...view, mine: { commits: 7 } } }),
+    );
+    const error: unknown = await createApiClient({ getToken: () => null, fetch: broken })
+      .iteration()
+      .catch((e) => e);
+    expect(error).toBeInstanceOf(ApiError);
+    if (error instanceof ApiError) {
+      expect(error.code).toBe('bad_response');
+    }
+
+    const empty = vi.fn<FetchLike>(async () => jsonResponse(200, { iteration: null }));
+    expect(await createApiClient({ getToken: () => null, fetch: empty }).iteration()).toEqual({
+      iteration: null,
+    });
+  });
+
+  it('sync() 带上迭代摘要', async () => {
+    const fetch = vi.fn<FetchLike>(async () =>
+      jsonResponse(200, {
+        rev: 1,
+        appVersion: '0.4.0',
+        saveVersion: 10,
+        iteration: { ...view, board: undefined, mine: undefined, rewarded: undefined, reward: undefined },
+      }),
+    );
+    const body = await createApiClient({ getToken: () => null, fetch }).sync();
+    expect(body.iteration).toMatchObject({ label: 'v2026.W49', target: 45, commits: 7 });
+  });
+});

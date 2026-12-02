@@ -25,6 +25,10 @@ export type Route =
   | { name: 'dispatch' }
   /** 线上事故（全楼一起打的 Boss）：整页，和道馆同级。 */
   | { name: 'incident' }
+  /** 迭代周期（v0.4）：整页，和道馆同级。 */
+  | { name: 'iteration' }
+  /** 值班室（v0.5）：整页，和道馆同级。 */
+  | { name: 'duty' }
   /** 从花名册打开的精灵履历表：盖在花名册上，关掉回到花名册。 */
   | { name: 'roster-detail'; id: string }
   | { name: 'battle'; id: number }
@@ -79,6 +83,12 @@ export function matchRoute(path: string): Route | null {
   }
   if (clean === '/incident') {
     return { name: 'incident' };
+  }
+  if (clean === '/iteration') {
+    return { name: 'iteration' };
+  }
+  if (clean === '/duty') {
+    return { name: 'duty' };
   }
   if (clean === ASSETS_ROUTE) {
     return { name: 'assets' };

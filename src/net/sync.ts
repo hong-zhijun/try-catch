@@ -369,6 +369,8 @@ export function createSyncEngine(deps: SyncEngineDeps): SyncEngine {
       coopOpen: [],
       coopMine: null,
       incident: null,
+      iteration: null,
+      duty: null,
     });
     notify?.({ type: 'warn', title: '登录已失效', text: '请重新登录。' });
   };
@@ -741,6 +743,8 @@ export function createSyncEngine(deps: SyncEngineDeps): SyncEngine {
       pendingTrades: info.pendingTrades ?? 0,
       locked: info.locked ?? [],
       incident: info.incident ?? null,
+      iteration: info.iteration ?? null,
+      duty: info.duty ?? null,
     });
     announceIncident(info, user);
     onSynced?.(info);
@@ -855,6 +859,8 @@ export function createSyncEngine(deps: SyncEngineDeps): SyncEngine {
       coopOpen: [],
       coopMine: null,
       incident: null,
+      iteration: null,
+      duty: null,
     });
     // 自己的协作求助挂上或撤下（遭遇页改了 coopMine）：马上按新的间隔排下一次轮询（C6，4.1）。
     // 登录后第一次轮询之前不管，那时还是 initialize 在跑。
@@ -878,6 +884,8 @@ export function createSyncEngine(deps: SyncEngineDeps): SyncEngine {
       coopOpen: [],
       coopMine: null,
       incident: null,
+      iteration: null,
+      duty: null,
     });
   };
 
