@@ -1,0 +1,25 @@
+/* 工作台的悬赏令区块：颜色、字号、间距只用 src/ui/theme.ts 的样式变量。 */
+.line,
+.ready {
+  margin: 0;
+  font-size: var(--fs-md);
+}
+
+.free {
+  font-family: var(--font-hand);
+  color: var(--c-pen);
+}
+
+.meta {
+  color: var(--c-ink-2);
+}
+
+.quiet {
+  font-family: var(--font-hand);
+  color: var(--c-ink-3);
+}
+
+.ready {
+  margin-top: var(--sp-1);
+  color: var(--c-seal);
+}

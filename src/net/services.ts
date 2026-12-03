@@ -9,7 +9,11 @@ import { createBattleNotice } from './battle-notice';
 import { createCoopNotice } from './coop-notice';
 import { incidentRewardNoticesOf } from './incident-notice';
 import { iterationRewardNoticesOf } from './iteration-notice';
-import { dutyRewardNoticesOf } from './duty-notice';
+import {
+  dutyRewardNoticesOf,
+  reviewRewardNoticesOf,
+  stressRewardNoticesOf,
+} from './duty-notice';
 import { readAuth } from './auth-storage';
 import { createHornSender } from './horn-notice';
 import { createSyncEngine } from './sync';
@@ -66,6 +70,8 @@ export const syncEngine = createSyncEngine({
     for (const notice of incidentRewardNoticesOf(outcomes)) toast(notice);
     for (const notice of iterationRewardNoticesOf(outcomes)) toast(notice);
     for (const notice of dutyRewardNoticesOf(outcomes)) toast(notice);
+    for (const notice of reviewRewardNoticesOf(outcomes)) toast(notice);
+    for (const notice of stressRewardNoticesOf(outcomes)) toast(notice);
   },
   // 老板键模式下广播不弹 Toast（C5，S30）
   isQuiet: isBossMode,

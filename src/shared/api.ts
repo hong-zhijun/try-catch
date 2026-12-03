@@ -2,7 +2,13 @@
  * 前后端共用的接口类型和纯函数（C2、C3）。只放类型和纯函数，不碰 DOM、不碰 node:*。
  * 规则见 docs/06-v0.3-decisions.md 的 S10、S11、S15、S16、S20–S22。
  */
-import type { CoopDelivery, Delivery, TradeDelivery } from '../core/delivery';
+import type {
+  CoopDelivery,
+  Delivery,
+  ReviewDelivery,
+  StressDelivery,
+  TradeDelivery,
+} from '../core/delivery';
 import type { DutyDelivery, DutyStatus } from '../core/duty';
 import type { IncidentDelivery, IncidentStatus } from '../core/incident';
 import type { IterationDelivery } from '../core/iteration';
@@ -82,6 +88,10 @@ export interface SyncResponse {
   iteration?: IterationSummary;
   /** 值班室的摘要（v0.5）：工作台区块用。没有数据时不带。 */
   duty?: DutySummary;
+  /** 评审台的摘要（v0.6）：工作台区块用。 */
+  review?: ReviewSummary;
+  /** 压测演练场的摘要（v0.6）：工作台区块用。 */
+  stress?: StressSummary;
 }
 
 /** 同步时带的进行中线上事故摘要。damage 是全楼一共打掉的（不超过 maxHp）。 */
@@ -299,6 +309,135 @@ export interface DutySummary {
   run: { alertIndex: number; cleared: number } | null;
   /** 本周最好成绩的通过关数；没打完过为 null。 */
   bestCleared: number | null;
+}
+
+/** 评审台（Code Review，v0.6）里一张 PR 的状态。 */
+export type ReviewPrStatus = 'pending' | 'passed' | 'failed';
+
+/** 一张待审或已审的 PR。未审完时 bugLine 和 verdictNote 都为 null（防剧透）。 */
+export interface ReviewPrView {
+  id: string;
+  title: string;
+  branch: string;
+  authorCreatureId: string;
+  lines: string[];
+  status: ReviewPrStatus;
+  triesLeft: number;
+  maxTries: number;
+  bugLine: number | null;
+  verdictNote: string | null;
+}
+
+/** 评审台周榜的一行。 */
+export interface ReviewRankEntry {
+  rank: number;
+  userId: number;
+  name: string;
+  passed: number;
+  perfect: number;
+}
+
+/** 同步响应里的评审台摘要。 */
+export interface ReviewSummary {
+  pending: number;
+  passedToday: number;
+}
+
+/** GET /api/review。 */
+export interface ReviewResponse {
+  prs: ReviewPrView[];
+  passedToday: number;
+  allPassedBonusClaimed: boolean;
+  board: ReviewRankEntry[];
+}
+
+/** POST /api/review/submit 请求体：line 为 0 起的行号（打回），或 null（LGTM 合入）。 */
+export interface ReviewSubmitRequest {
+  prId: string;
+  line: number | null;
+}
+
+/** POST /api/review/submit 响应体。 */
+export interface ReviewSubmitResponse extends ReviewResponse {
+  verdict: {
+    correct: boolean;
+    status: ReviewPrStatus;
+    hint: string | null;
+    delivery: ReviewDelivery | null;
+  };
+}
+
+/** 压测演练场（Stress Test，v0.6）一局的状态。 */
+export type StressStatus = 'open' | 'wiped' | 'left' | 'completed';
+
+export interface StressEnemyView {
+  creatureId: string;
+  level: number;
+  stage: StageId;
+}
+
+export interface StressMemberView {
+  uid: string;
+  creatureId: string;
+  level: number;
+  stage: StageId;
+  shiny: boolean;
+  hp: number;
+  maxHp: number;
+  fallen: boolean;
+}
+
+export interface StressRunView {
+  id: number;
+  status: StressStatus;
+  waves: number;
+  qps: number;
+  nextWave: number;
+  nextQps: number;
+  nextSpike: boolean;
+  nextEnemies: StressEnemyView[];
+  rounds: number;
+  members: StressMemberView[];
+}
+
+export interface StressRankEntry {
+  rank: number;
+  userId: number;
+  name: string;
+  waves: number;
+  qps: number;
+  rounds: number;
+}
+
+export interface StressSummary {
+  attemptsLeft: number;
+  run: { waves: number; nextQps: number } | null;
+  bestQps: number | null;
+}
+
+export interface StressResponse {
+  attemptsLeft: number;
+  run: StressRunView | null;
+  bestWaves: number | null;
+  bestQps: number | null;
+  claimedMilestones: number[];
+  board: StressRankEntry[];
+}
+
+export interface StressFightResponse extends StressResponse {
+  fight: {
+    won: boolean;
+    wave: number;
+    qps: number;
+    rounds: number;
+    fainted: string[];
+    healed: number;
+    delivery: StressDelivery | null;
+  };
+}
+
+export interface StressLeaveResponse extends StressResponse {
+  delivery: StressDelivery | null;
 }
 
 /**
@@ -717,6 +856,37 @@ export function isDutyDelivery(value: unknown): value is DutyDelivery {
   );
 }
 
+/** 评审台的交付单（v0.6）的结构检查。 */
+export function isReviewDelivery(value: unknown): value is ReviewDelivery {
+  return (
+    isRecord(value) &&
+    typeof value.id === 'string' &&
+    value.kind === 'review' &&
+    typeof value.at === 'number' &&
+    typeof value.prTitle === 'string' &&
+    typeof value.allPassedBonus === 'boolean' &&
+    isBlockBundle(value.blocks) &&
+    typeof value.points === 'number'
+  );
+}
+
+/** 压测演练场的交付单（v0.6）的结构检查。 */
+export function isStressDelivery(value: unknown): value is StressDelivery {
+  return (
+    isRecord(value) &&
+    typeof value.id === 'string' &&
+    value.kind === 'stress' &&
+    typeof value.at === 'number' &&
+    typeof value.runId === 'number' &&
+    typeof value.waves === 'number' &&
+    typeof value.qps === 'number' &&
+    Array.isArray(value.milestones) &&
+    value.milestones.every((wave) => typeof wave === 'number') &&
+    isBlockBundle(value.blocks) &&
+    typeof value.points === 'number'
+  );
+}
+
 /** 收件箱里的任意一张交付单。 */
 export function isDelivery(value: unknown): value is Delivery {
   return (
@@ -724,7 +894,9 @@ export function isDelivery(value: unknown): value is Delivery {
     isCoopDelivery(value) ||
     isIncidentDelivery(value) ||
     isIterationDelivery(value) ||
-    isDutyDelivery(value)
+    isDutyDelivery(value) ||
+    isReviewDelivery(value) ||
+    isStressDelivery(value)
   );
 }
 
@@ -780,7 +952,7 @@ export const BROADCAST_LIST = 10;
  * 前端的版本号，和服务端 server/config.ts 的 APP_VERSION 保持一致（server/saves.test.ts 会核对）。
  * 轮询时服务端版本不一样 → 前端提示刷新。
  */
-export const CLIENT_VERSION = '0.5.0';
+export const CLIENT_VERSION = '0.6.0';
 
 /**
  * S10：去掉首尾空白后 1–8 个字符（按 Unicode 码点计），不能含空白和控制字符。

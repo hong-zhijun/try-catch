@@ -3,6 +3,7 @@
  * 纯函数：时间和随机数由调用方传入；服务器从不改存档，所有存档变化都在这里完成。
  */
 import { locations } from '../data/locations';
+import type { BlockBundle } from '../data/supply-config';
 import type { LocationId } from '../data/types';
 import { appendEvolution, evolutionTarget, evolve } from './growth';
 import { applyIncidentDelivery, type IncidentDelivery } from './incident';
@@ -11,6 +12,7 @@ import { applyIterationDelivery, type IterationDelivery } from './iteration';
 import { makeId, rollTraits, type Traits } from './individual';
 import type { Rng } from './rng';
 import {
+  addBundle,
   addCaught,
   APPLIED_DELIVERY_LIMIT,
   appendEvent,
@@ -59,13 +61,39 @@ export interface CoopDelivery {
   partner: string;
 }
 
+/** 评审台（Code Review，v0.6）的奖励交付单。 */
+export interface ReviewDelivery {
+  id: string;
+  kind: 'review';
+  at: number;
+  prTitle: string;
+  allPassedBonus: boolean;
+  blocks: BlockBundle;
+  points: number;
+}
+
+/** 压测演练场（Stress Test，v0.6）的结算交付单。 */
+export interface StressDelivery {
+  id: string;
+  kind: 'stress';
+  at: number;
+  runId: number;
+  waves: number;
+  qps: number;
+  milestones: number[];
+  blocks: BlockBundle;
+  points: number;
+}
+
 /** 收件箱里的任意一张交付单。线上事故的那种定义在 incident.ts，迭代奖励的在 iteration.ts，值班的在 duty.ts。 */
 export type Delivery =
   | TradeDelivery
   | CoopDelivery
   | IncidentDelivery
   | IterationDelivery
-  | DutyDelivery;
+  | DutyDelivery
+  | ReviewDelivery
+  | StressDelivery;
 
 export interface DeliveryOutcome {
   save: SaveV10;
@@ -123,9 +151,69 @@ export function applyDelivery(
       applied: true,
     };
   }
+  if (delivery.kind === 'review') {
+    return {
+      save: applyReviewDelivery(save, delivery, now),
+      delivery,
+      evolved: null,
+      received: null,
+      applied: true,
+    };
+  }
+  if (delivery.kind === 'stress') {
+    return {
+      save: applyStressDelivery(save, delivery, now),
+      delivery,
+      evolved: null,
+      received: null,
+      applied: true,
+    };
+  }
   return delivery.kind === 'coop'
     ? applyCoop(save, delivery, now, rng)
     : applyTrade(save, delivery, now, rng);
+}
+
+function applyReviewDelivery(save: SaveV10, delivery: ReviewDelivery, now: number): SaveV10 {
+  if (save.appliedDeliveries.includes(delivery.id)) {
+    return save;
+  }
+  const entry: LogEntry = {
+    at: now,
+    text: `review: 审过「${delivery.prTitle}」 +${delivery.points} 复用点`,
+    tone: 'ok',
+  };
+  return {
+    ...save,
+    supplies: {
+      ...save.supplies,
+      blocks: addBundle(save.supplies.blocks, delivery.blocks),
+      points: save.supplies.points + delivery.points,
+    },
+    log: [entry, ...save.log].slice(0, LOG_LIMIT),
+    appliedDeliveries: [...save.appliedDeliveries, delivery.id].slice(-APPLIED_DELIVERY_LIMIT),
+  };
+}
+
+function applyStressDelivery(save: SaveV10, delivery: StressDelivery, now: number): SaveV10 {
+  if (save.appliedDeliveries.includes(delivery.id)) {
+    return save;
+  }
+  const entry: LogEntry = {
+    at: now,
+    text: `stress: 压测扛住 ${delivery.qps} QPS（${delivery.waves} 波）`,
+    tone: 'ok',
+  };
+  return {
+    ...save,
+    supplies: {
+      ...save.supplies,
+      blocks: addBundle(save.supplies.blocks, delivery.blocks),
+      points: save.supplies.points + delivery.points,
+    },
+    log: [entry, ...save.log].slice(0, LOG_LIMIT),
+    appliedDeliveries: [...save.appliedDeliveries, delivery.id].slice(-APPLIED_DELIVERY_LIMIT),
+  };
 }
 
 /**

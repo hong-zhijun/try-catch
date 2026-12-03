@@ -1,0 +1,22 @@
+/* 工作台的「祖传考古」区块（v0.6）。颜色、字号、间距只用样式变量。 */
+.active,
+.cleared,
+.quiet {
+  margin: 0;
+  font-size: var(--fs-md);
+}
+
+.cleared {
+  color: var(--c-pen);
+}
+
+.quiet {
+  font-family: var(--font-hand);
+  color: var(--c-ink-3);
+}
+
+.meta {
+  margin: var(--sp-1) 0 0;
+  font-size: var(--fs-sm);
+  color: var(--c-ink-2);
+}

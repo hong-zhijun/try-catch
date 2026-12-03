@@ -1,0 +1,599 @@
+/*
+ * 压测演练场（v0.6）：压测仪表盘、编队选择、永久首通里程碑与本周峰值 QPS 榜。
+ * 颜色、字号、间距、圆角、阴影只引用 theme.ts 的 CSS 变量；适配电脑与 360px 手机端。
+ */
+.page {
+  display: flex;
+  flex-direction: column;
+  gap: var(--sp-5);
+  min-width: 0;
+}
+
+.notice {
+  margin: 0;
+  font-family: var(--font-hand);
+  font-size: var(--fs-md);
+  color: var(--c-ink-3);
+}
+
+.failed {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--sp-3);
+}
+
+.strip {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: var(--sp-2);
+  padding: 0 var(--sp-1);
+  font-size: var(--fs-sm);
+  color: var(--c-ink-2);
+}
+
+.strip b {
+  font-family: var(--font-num);
+  font-size: var(--fs-lg);
+  color: var(--c-seal);
+}
+
+.best {
+  font-family: var(--font-num);
+  font-size: var(--fs-xs);
+  color: var(--c-ink-3);
+}
+
+.card {
+  position: relative;
+  display: grid;
+  gap: var(--sp-4);
+  padding: var(--sp-6) var(--sp-5) var(--sp-5);
+  background: var(--c-sheet);
+  box-shadow: var(--shadow-file);
+  min-width: 0;
+}
+
+.clip {
+  position: absolute;
+  top: calc(-1 * var(--sp-1));
+  left: 50%;
+  transform: translateX(-50%);
+}
+
+.banner {
+  display: grid;
+  gap: var(--sp-1);
+  padding: var(--sp-4) var(--sp-5);
+  background: var(--c-sheet);
+  box-shadow: var(--shadow-paper);
+  border-left: var(--sp-1) solid var(--c-pen);
+}
+
+.bannerAlert {
+  border-left-color: var(--c-seal);
+  background: var(--c-toast-err);
+}
+
+.bannerOk {
+  border-left-color: var(--c-mystic);
+  background: var(--c-toast);
+}
+
+.bannerTitle {
+  margin: 0;
+  font-family: var(--font-title);
+  font-weight: 900;
+  font-size: var(--fs-lg);
+  letter-spacing: 0.04em;
+  color: var(--c-ink);
+}
+
+.bannerMeta {
+  margin: 0;
+  font-family: var(--font-num);
+  font-size: var(--fs-xs);
+  color: var(--c-ink-2);
+}
+
+.gauges {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: var(--sp-3);
+}
+
+.gauge {
+  display: grid;
+  gap: var(--sp-1);
+  padding: var(--sp-3);
+  border: 1px solid var(--c-line);
+  border-radius: var(--radius-sm);
+  background: var(--c-th-head);
+  min-width: 0;
+}
+
+.gaugeSpike {
+  border-color: var(--c-seal);
+  background: var(--c-error-band);
+}
+
+.gaugeHead {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--sp-1);
+}
+
+.gaugeLabel {
+  font-size: var(--fs-xs);
+  color: var(--c-ink-2);
+}
+
+.spikeBadge {
+  padding: 0 var(--sp-2);
+  border: 1px solid var(--c-seal);
+  border-radius: var(--radius-sm);
+  background: var(--c-seal);
+  color: var(--c-sheet);
+  font-family: var(--font-title);
+  font-weight: 900;
+  font-size: var(--fs-xs);
+  letter-spacing: 0.06em;
+  white-space: nowrap;
+}
+
+.qpsValue {
+  font-family: var(--font-num);
+  font-weight: 700;
+  font-size: var(--fs-24);
+  color: var(--c-pen);
+  overflow-wrap: anywhere;
+}
+
+.qpsTarget {
+  color: var(--c-seal);
+}
+
+.gaugeFoot {
+  font-family: var(--font-num);
+  font-size: var(--fs-xs);
+  color: var(--c-ink-3);
+}
+
+.waveBar {
+  width: 100%;
+}
+
+.subSection {
+  display: grid;
+  gap: var(--sp-2);
+  min-width: 0;
+}
+
+.subHead {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--sp-2);
+}
+
+.subTitle {
+  margin: 0;
+  font-family: var(--font-title);
+  font-weight: 900;
+  font-size: var(--fs-sm);
+  color: var(--c-ink-2);
+  letter-spacing: 0.06em;
+}
+
+.enemies {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: var(--sp-2);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.enemy {
+  display: grid;
+  justify-items: center;
+  gap: var(--sp-1);
+  padding: var(--sp-2);
+  border: 1px dashed var(--c-line);
+  border-radius: var(--radius-sm);
+  background: var(--c-sheet);
+  text-align: center;
+  min-width: 0;
+}
+
+.enemySpike {
+  border-style: solid;
+  border-color: var(--c-seal);
+}
+
+.enemyArt {
+  width: var(--sz-thumb);
+}
+
+.enemyName {
+  max-width: 100%;
+  font-size: var(--fs-xs);
+  color: var(--c-ink);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.enemyMeta {
+  font-family: var(--font-num);
+  font-size: var(--fs-11);
+  color: var(--c-ink-3);
+}
+
+.members {
+  display: grid;
+  gap: var(--sp-2);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.member {
+  display: flex;
+  align-items: center;
+  gap: var(--sp-3);
+  padding: var(--sp-2);
+  border: 1px solid var(--c-line);
+  border-radius: var(--radius-sm);
+  min-width: 0;
+}
+
+.fallen {
+  opacity: 0.55;
+  filter: grayscale(1);
+}
+
+.memberArt {
+  flex: none;
+  width: var(--sz-thumb);
+}
+
+.memberInfo {
+  display: grid;
+  gap: var(--sp-1);
+  flex: 1;
+  min-width: 0;
+}
+
+.memberTop {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: var(--sp-2);
+}
+
+.memberName {
+  font-size: var(--fs-sm);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.memberMeta {
+  font-family: var(--font-num);
+  font-size: var(--fs-xs);
+  color: var(--c-ink-3);
+}
+
+.hp {
+  width: 100%;
+}
+
+.actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--sp-3);
+}
+
+.head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: var(--sp-3);
+}
+
+.title {
+  margin: 0;
+  font-family: var(--font-title);
+  font-weight: 900;
+  font-size: var(--fs-xl);
+  letter-spacing: 0.05em;
+  color: var(--c-pen);
+}
+
+.count {
+  font-family: var(--font-num);
+  font-size: var(--fs-sm);
+  color: var(--c-ink-3);
+}
+
+.emptyText {
+  margin: 0;
+  font-family: var(--font-hand);
+  font-size: var(--fs-lg);
+  color: var(--c-seal);
+}
+
+.picker {
+  display: grid;
+  gap: 0;
+  max-height: var(--sz-merge-list);
+  margin: 0;
+  padding: 0;
+  overflow-y: auto;
+  border-top: 1px solid var(--c-line);
+  list-style: none;
+}
+
+.pickRow {
+  display: flex;
+  align-items: center;
+  gap: var(--sp-3);
+  width: 100%;
+  min-height: var(--touch);
+  padding: var(--sp-2);
+  border: 0;
+  border-bottom: 1px dashed var(--c-line);
+  background: transparent;
+  font-size: var(--fs-sm);
+  text-align: left;
+  cursor: pointer;
+}
+
+.pickRow:hover:enabled {
+  background: var(--c-sheet-hover);
+}
+
+.pickRow:disabled {
+  color: var(--c-ink-3);
+  cursor: default;
+}
+
+.picked {
+  box-shadow: inset var(--sp-1) 0 0 var(--c-pen);
+  background: var(--c-breakpoint-row);
+}
+
+.pickThumb {
+  flex: none;
+  width: var(--sz-merge-thumb);
+}
+
+.pickName {
+  display: flex;
+  align-items: center;
+  gap: var(--sp-2);
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.teamTag {
+  flex: none;
+  padding: 0 var(--sp-1);
+  border: 1px solid var(--c-pen);
+  border-radius: var(--radius-sm);
+  font-size: var(--fs-11);
+  color: var(--c-pen);
+}
+
+.pickMeta {
+  font-family: var(--font-num);
+  font-size: var(--fs-xs);
+  color: var(--c-ink-3);
+}
+
+.pickHp {
+  font-family: var(--font-num);
+  font-size: var(--fs-xs);
+  color: var(--c-ink-2);
+  white-space: nowrap;
+}
+
+.sectionBlock {
+  display: grid;
+  gap: var(--sp-3);
+  padding: var(--sp-5);
+  background: var(--c-sheet);
+  box-shadow: var(--shadow-paper);
+  min-width: 0;
+}
+
+.sectionHead {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--sp-2);
+  padding-bottom: var(--sp-2);
+  border-bottom: 1px solid var(--c-line);
+}
+
+.sectionTitle {
+  margin: 0;
+  font-family: var(--font-title);
+  font-weight: 900;
+  font-size: var(--fs-md);
+  letter-spacing: 0.08em;
+}
+
+.milestoneGrid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: var(--sp-3);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.milestoneCard {
+  position: relative;
+  display: grid;
+  gap: var(--sp-1);
+  padding: var(--sp-3);
+  border: 1px solid var(--c-line);
+  border-radius: var(--radius-sm);
+  background: var(--c-th-head);
+  overflow: hidden;
+  min-width: 0;
+}
+
+.milestoneDone {
+  border-color: var(--c-manila-d);
+  background: var(--c-toast);
+}
+
+.milestoneWave {
+  font-family: var(--font-num);
+  font-weight: 700;
+  font-size: var(--fs-sm);
+  color: var(--c-pen);
+}
+
+.milestoneName {
+  font-family: var(--font-title);
+  font-weight: 900;
+  font-size: var(--fs-sm);
+  color: var(--c-ink);
+}
+
+.milestoneReward {
+  font-size: var(--fs-xs);
+  color: var(--c-ink-2);
+}
+
+.milestoneSeal {
+  position: absolute;
+  top: var(--sp-1);
+  right: var(--sp-2);
+  pointer-events: none;
+}
+
+.board {
+  display: grid;
+  gap: var(--sp-1);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.boardRow {
+  display: grid;
+  grid-template-columns: var(--sp-6) minmax(0, 1fr) auto;
+  gap: var(--sp-2);
+  align-items: center;
+  padding: var(--sp-2);
+  border-bottom: 1px dashed var(--c-line);
+  font-size: var(--fs-sm);
+}
+
+.boardRow:last-child {
+  border-bottom: none;
+}
+
+.mine {
+  box-shadow: inset var(--sp-1) 0 0 var(--c-seal);
+  background: var(--c-sheet-hover);
+}
+
+.rank {
+  font-family: var(--font-title);
+  font-weight: 900;
+  color: var(--c-ink-3);
+  text-align: center;
+}
+
+.boardName {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.boardScore {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  align-items: baseline;
+  gap: var(--sp-2);
+  font-family: var(--font-num);
+  font-size: var(--fs-xs);
+  color: var(--c-ink-3);
+}
+
+.boardQps {
+  font-size: var(--fs-sm);
+  color: var(--c-seal);
+}
+
+.confirmList {
+  display: grid;
+  gap: var(--sp-2);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  font-size: var(--fs-sm);
+  color: var(--c-ink);
+}
+
+.confirmNum {
+  font-family: var(--font-num);
+  font-weight: 700;
+  color: var(--c-seal);
+}
+
+@media (max-width: 768px) {
+  .card {
+    padding: var(--sp-5) var(--sp-4) var(--sp-4);
+  }
+
+  .banner {
+    padding: var(--sp-3) var(--sp-4);
+  }
+
+  .title {
+    font-size: var(--fs-lg);
+  }
+
+  .gauges {
+    grid-template-columns: 1fr;
+  }
+
+  .qpsValue {
+    font-size: var(--fs-lg);
+  }
+
+  .enemyArt {
+    width: var(--sz-merge-thumb);
+  }
+
+  .picker {
+    max-height: var(--sz-merge-list-sm);
+  }
+
+  .sectionBlock {
+    padding: var(--sp-4);
+  }
+
+  .milestoneGrid {
+    grid-template-columns: 1fr;
+  }
+}

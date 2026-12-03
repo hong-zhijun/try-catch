@@ -54,6 +54,14 @@ describe('matchRoute（U1 路由表，docs/tasks/U1.md 第 1.1 节）', () => {
     expect(matchRoute('/duty/1')).toBeNull();
   });
 
+  it('v0.6 五个新玩法都是整页路由', () => {
+    expect(matchRoute('/refactor')).toEqual({ name: 'refactor' });
+    expect(matchRoute('/review')).toEqual({ name: 'review' });
+    expect(matchRoute('/stress')).toEqual({ name: 'stress' });
+    expect(matchRoute('/bounty')).toEqual({ name: 'bounty' });
+    expect(matchRoute('/archeology')).toEqual({ name: 'archeology' });
+  });
+
   it('道馆：/gym 是整页，和花名册同级', () => {
     expect(matchRoute('/gym')).toEqual({ name: 'gym' });
     expect(matchRoute('/gym/')).toEqual({ name: 'gym' });

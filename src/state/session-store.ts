@@ -6,6 +6,8 @@ import type {
   DutySummary,
   IncidentSummary,
   IterationSummary,
+  ReviewSummary,
+  StressSummary,
   UserInfo,
 } from '../shared/api';
 
@@ -63,6 +65,10 @@ export interface SessionState {
   iteration: IterationSummary | null;
   /** 值班室（v0.5）的摘要：轮询时更新。工作台区块用它。 */
   duty: DutySummary | null;
+  /** 评审台（v0.6）的摘要：轮询时更新。工作台区块用它。 */
+  review: ReviewSummary | null;
+  /** 压测演练场（v0.6）的摘要：轮询时更新。工作台区块用它。 */
+  stress: StressSummary | null;
 }
 
 export function createSessionStore(): StoreApi<SessionState> {
@@ -81,6 +87,8 @@ export function createSessionStore(): StoreApi<SessionState> {
     incident: null,
     iteration: null,
     duty: null,
+    review: null,
+    stress: null,
   }));
 }
 

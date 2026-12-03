@@ -251,6 +251,8 @@ describe('GET /api/sync', () => {
           nextInMs: 0,
         },
         duty: { attemptsLeft: 3, run: null, bestCleared: null },
+        review: { pending: 3, passedToday: 0 },
+        stress: { attemptsLeft: 3, run: null, bestQps: null },
       },
     });
     await put(app, token, 0, freshSave());

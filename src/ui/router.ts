@@ -29,6 +29,16 @@ export type Route =
   | { name: 'iteration' }
   /** 值班室（v0.5）：整页，和道馆同级。 */
   | { name: 'duty' }
+  /** 重构工坊（v0.6）：整页，和道馆同级。 */
+  | { name: 'refactor' }
+  /** 评审台（v0.6）：整页，和道馆同级。 */
+  | { name: 'review' }
+  /** 压测演练场（v0.6）：整页，和道馆同级。 */
+  | { name: 'stress' }
+  /** 悬赏看板（v0.6）：整页，和道馆同级。 */
+  | { name: 'bounty' }
+  /** 祖传考古（v0.6）：整页，和道馆同级。 */
+  | { name: 'archeology' }
   /** 从花名册打开的精灵履历表：盖在花名册上，关掉回到花名册。 */
   | { name: 'roster-detail'; id: string }
   | { name: 'battle'; id: number }
@@ -89,6 +99,21 @@ export function matchRoute(path: string): Route | null {
   }
   if (clean === '/duty') {
     return { name: 'duty' };
+  }
+  if (clean === '/refactor') {
+    return { name: 'refactor' };
+  }
+  if (clean === '/review') {
+    return { name: 'review' };
+  }
+  if (clean === '/stress') {
+    return { name: 'stress' };
+  }
+  if (clean === '/bounty') {
+    return { name: 'bounty' };
+  }
+  if (clean === '/archeology') {
+    return { name: 'archeology' };
   }
   if (clean === ASSETS_ROUTE) {
     return { name: 'assets' };

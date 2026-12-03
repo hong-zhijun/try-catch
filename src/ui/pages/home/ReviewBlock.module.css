@@ -1,0 +1,16 @@
+/* 评审台工作台区块（v0.6）：一行待审/已审进度，颜色与字号全部取自样式变量。 */
+.line {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: var(--sp-2);
+  margin: 0;
+  font-size: var(--fs-sm);
+  color: var(--c-ink-2);
+}
+
+.meta {
+  font-family: var(--font-num);
+  font-size: var(--fs-xs);
+  color: var(--c-ink-3);
+}

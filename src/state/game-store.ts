@@ -270,6 +270,11 @@ export interface GameState {
   unlockedNotice: AreaId[];
   /** 把这几个区域从 unlockedNotice 里去掉（界面弹过提示之后调用）。 */
   dismissUnlockNotice(areaIds: AreaId[]): void;
+  /**
+   * 用纯函数更新存档：传入当前存档、游戏时间 now 与随机数源 rng，返回 { save, result }。
+   * 当返回的 save 引用变化时自动走 replaceSave（触发新区域解锁检测、updatedAt、本地持久化与云同步）。
+   */
+  mutateSave<R>(fn: (save: SaveV10, now: number, rng: Rng) => { save: SaveV10; result: R }): R;
   debug: {
     setTime(ms: number): void;
     advance(ms: number): void;
@@ -1032,6 +1037,15 @@ export function createGameStore(deps: GameStoreDeps): StoreApi<GameState> {
         set({
           unlockedNotice: get().unlockedNotice.filter((id) => !areaIds.includes(id)),
         });
+      },
+      mutateSave(fn) {
+        const now = clock.now();
+        const prev = get().save;
+        const { save, result } = fn(prev, now, rng);
+        if (save !== prev) {
+          replaceSave(save, now);
+        }
+        return result;
       },
       debug: {
         setTime(ms) {

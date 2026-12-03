@@ -13,6 +13,8 @@ import {
   isPvpFighterView,
   isPvpRecord,
   isPvpResult,
+  isReviewDelivery,
+  isStressDelivery,
   isTradeDelivery,
   isTradeView,
   type AcceptTradeResponse,
@@ -61,10 +63,25 @@ import {
   type PublicIndividual,
   type PlayerCard,
   type PlayersResponse,
+  type ReviewPrStatus,
+  type ReviewPrView,
+  type ReviewRankEntry,
+  type ReviewResponse,
+  type ReviewSubmitRequest,
+  type ReviewSubmitResponse,
+  type ReviewSummary,
   type SaveConflictBody,
   type SaveGetResponse,
   type SavePutRequest,
   type SavePutResponse,
+  type StressEnemyView,
+  type StressFightResponse,
+  type StressLeaveResponse,
+  type StressMemberView,
+  type StressRankEntry,
+  type StressResponse,
+  type StressRunView,
+  type StressSummary,
   type SyncResponse,
   type TradesResponse,
   type TradeView,
@@ -176,6 +193,18 @@ export interface ApiClient {
   chooseDuty(card: string): Promise<DutyResponse>;
   /** 提前下班，按已通过关数结算。 */
   leaveDuty(): Promise<DutyResponse>;
+  /** 评审台（v0.6）：今日 PR、周榜。 */
+  review(): Promise<ReviewResponse>;
+  /** 提交一次 PR 评审结论（行号或 null 表示 LGTM）。 */
+  submitReview(req: ReviewSubmitRequest): Promise<ReviewSubmitResponse>;
+  /** 压测演练场（v0.6）：今日次数、当前压测、里程碑、峰值榜。 */
+  stress(): Promise<StressResponse>;
+  /** 开一局压测（1–3 只）。 */
+  startStress(lineup: string[]): Promise<StressResponse>;
+  /** 冲击下一波 QPS。 */
+  fightStress(): Promise<StressFightResponse>;
+  /** 主动熔断收工结算。 */
+  leaveStress(): Promise<StressLeaveResponse>;
 }
 
 /** 和 fetch 同形的函数，测试里传假的。 */
@@ -390,6 +419,30 @@ export function createApiClient(deps: ApiClientDeps): ApiClient {
       const { status, data } = await call('POST', '/api/duty/leave');
       return required(status, data, asDutyResponse(data));
     },
+    async review() {
+      const { status, data } = await call('GET', '/api/review');
+      return required(status, data, asReviewResponse(data));
+    },
+    async submitReview(req) {
+      const { status, data } = await call('POST', '/api/review/submit', req);
+      return required(status, data, asReviewSubmitResponse(data));
+    },
+    async stress() {
+      const { status, data } = await call('GET', '/api/stress');
+      return required(status, data, asStressResponse(data));
+    },
+    async startStress(lineup) {
+      const { status, data } = await call('POST', '/api/stress/start', { lineup });
+      return required(status, data, asStressResponse(data));
+    },
+    async fightStress() {
+      const { status, data } = await call('POST', '/api/stress/fight');
+      return required(status, data, asStressFightResponse(data));
+    },
+    async leaveStress() {
+      const { status, data } = await call('POST', '/api/stress/leave');
+      return required(status, data, asStressLeaveResponse(data));
+    },
   };
 }
 
@@ -475,7 +528,39 @@ function asSyncResponse(value: unknown): SyncResponse | null {
     incident: asIncidentSummary(value.incident) ?? undefined,
     iteration: asIterationSummary(value.iteration) ?? undefined,
     duty: asDutySummary(value.duty) ?? undefined,
+    review: asReviewSummary(value.review) ?? undefined,
+    stress: asStressSummary(value.stress) ?? undefined,
   };
+}
+
+function asReviewSummary(value: unknown): ReviewSummary | null {
+  if (
+    !isRecord(value) ||
+    typeof value.pending !== 'number' ||
+    typeof value.passedToday !== 'number'
+  ) {
+    return null;
+  }
+  return { pending: value.pending, passedToday: value.passedToday };
+}
+
+function asStressSummary(value: unknown): StressSummary | null {
+  if (!isRecord(value) || typeof value.attemptsLeft !== 'number') {
+    return null;
+  }
+  const rawBest = value.bestQps;
+  if (rawBest !== null && typeof rawBest !== 'number') {
+    return null;
+  }
+  let run: StressSummary['run'] = null;
+  if (value.run !== null) {
+    const raw = value.run;
+    if (!isRecord(raw) || typeof raw.waves !== 'number' || typeof raw.nextQps !== 'number') {
+      return null;
+    }
+    run = { waves: raw.waves, nextQps: raw.nextQps };
+  }
+  return { attemptsLeft: value.attemptsLeft, run, bestQps: rawBest };
 }
 
 /** 同步里的值班摘要；没有或结构不对都当没有。 */
@@ -815,6 +900,259 @@ export function asDutyFightResponse(value: unknown): DutyFightResponse | null {
       cleared: fight.cleared,
       fainted: fight.fainted as string[],
     },
+  };
+}
+
+function isReviewPrStatus(value: unknown): value is ReviewPrStatus {
+  return value === 'pending' || value === 'passed' || value === 'failed';
+}
+
+function asReviewPr(value: unknown): ReviewPrView | null {
+  if (
+    !isRecord(value) ||
+    typeof value.id !== 'string' ||
+    typeof value.title !== 'string' ||
+    typeof value.branch !== 'string' ||
+    typeof value.authorCreatureId !== 'string' ||
+    !Array.isArray(value.lines) ||
+    !value.lines.every((line) => typeof line === 'string') ||
+    !isReviewPrStatus(value.status) ||
+    typeof value.triesLeft !== 'number' ||
+    typeof value.maxTries !== 'number' ||
+    (value.bugLine !== null && typeof value.bugLine !== 'number') ||
+    (value.verdictNote !== null && typeof value.verdictNote !== 'string')
+  ) {
+    return null;
+  }
+  return {
+    id: value.id,
+    title: value.title,
+    branch: value.branch,
+    authorCreatureId: value.authorCreatureId,
+    lines: value.lines as string[],
+    status: value.status,
+    triesLeft: value.triesLeft,
+    maxTries: value.maxTries,
+    bugLine: value.bugLine,
+    verdictNote: value.verdictNote,
+  };
+}
+
+function asReviewRank(value: unknown): ReviewRankEntry | null {
+  if (
+    !isRecord(value) ||
+    typeof value.rank !== 'number' ||
+    typeof value.userId !== 'number' ||
+    typeof value.name !== 'string' ||
+    typeof value.passed !== 'number' ||
+    typeof value.perfect !== 'number'
+  ) {
+    return null;
+  }
+  return {
+    rank: value.rank,
+    userId: value.userId,
+    name: value.name,
+    passed: value.passed,
+    perfect: value.perfect,
+  };
+}
+
+export function asReviewResponse(value: unknown): ReviewResponse | null {
+  if (
+    !isRecord(value) ||
+    typeof value.passedToday !== 'number' ||
+    typeof value.allPassedBonusClaimed !== 'boolean' ||
+    !Array.isArray(value.prs) ||
+    !Array.isArray(value.board)
+  ) {
+    return null;
+  }
+  const prs = allOf(value.prs, asReviewPr);
+  const board = allOf(value.board, asReviewRank);
+  if (prs === null || board === null) {
+    return null;
+  }
+  return {
+    prs,
+    passedToday: value.passedToday,
+    allPassedBonusClaimed: value.allPassedBonusClaimed,
+    board,
+  };
+}
+
+export function asReviewSubmitResponse(value: unknown): ReviewSubmitResponse | null {
+  const base = asReviewResponse(value);
+  if (base === null || !isRecord(value) || !isRecord(value.verdict)) {
+    return null;
+  }
+  const verdict = value.verdict;
+  if (
+    typeof verdict.correct !== 'boolean' ||
+    !isReviewPrStatus(verdict.status) ||
+    (verdict.hint !== null && typeof verdict.hint !== 'string') ||
+    (verdict.delivery !== null && !isReviewDelivery(verdict.delivery))
+  ) {
+    return null;
+  }
+  return {
+    ...base,
+    verdict: {
+      correct: verdict.correct,
+      status: verdict.status,
+      hint: verdict.hint,
+      delivery: verdict.delivery,
+    },
+  };
+}
+
+function isStressStatus(value: unknown): value is StressRunView['status'] {
+  return value === 'open' || value === 'wiped' || value === 'left' || value === 'completed';
+}
+
+function asStressEnemy(value: unknown): StressEnemyView | null {
+  if (
+    !isRecord(value) ||
+    typeof value.creatureId !== 'string' ||
+    typeof value.level !== 'number' ||
+    !isStageId(value.stage)
+  ) {
+    return null;
+  }
+  return { creatureId: value.creatureId, level: value.level, stage: value.stage };
+}
+
+function asStressMember(value: unknown): StressMemberView | null {
+  return asDutyMember(value);
+}
+
+function asStressRun(value: unknown): StressRunView | null {
+  if (
+    !isRecord(value) ||
+    typeof value.id !== 'number' ||
+    !isStressStatus(value.status) ||
+    typeof value.waves !== 'number' ||
+    typeof value.qps !== 'number' ||
+    typeof value.nextWave !== 'number' ||
+    typeof value.nextQps !== 'number' ||
+    typeof value.nextSpike !== 'boolean' ||
+    typeof value.rounds !== 'number'
+  ) {
+    return null;
+  }
+  const nextEnemies = allOf(value.nextEnemies, asStressEnemy);
+  const members = allOf(value.members, asStressMember);
+  if (nextEnemies === null || members === null) {
+    return null;
+  }
+  return {
+    id: value.id,
+    status: value.status,
+    waves: value.waves,
+    qps: value.qps,
+    nextWave: value.nextWave,
+    nextQps: value.nextQps,
+    nextSpike: value.nextSpike,
+    nextEnemies,
+    rounds: value.rounds,
+    members,
+  };
+}
+
+function asStressRank(value: unknown): StressRankEntry | null {
+  if (
+    !isRecord(value) ||
+    typeof value.rank !== 'number' ||
+    typeof value.userId !== 'number' ||
+    typeof value.name !== 'string' ||
+    typeof value.waves !== 'number' ||
+    typeof value.qps !== 'number' ||
+    typeof value.rounds !== 'number'
+  ) {
+    return null;
+  }
+  return {
+    rank: value.rank,
+    userId: value.userId,
+    name: value.name,
+    waves: value.waves,
+    qps: value.qps,
+    rounds: value.rounds,
+  };
+}
+
+export function asStressResponse(value: unknown): StressResponse | null {
+  if (
+    !isRecord(value) ||
+    typeof value.attemptsLeft !== 'number' ||
+    (value.bestWaves !== null && typeof value.bestWaves !== 'number') ||
+    (value.bestQps !== null && typeof value.bestQps !== 'number') ||
+    !Array.isArray(value.claimedMilestones) ||
+    !value.claimedMilestones.every((w) => typeof w === 'number')
+  ) {
+    return null;
+  }
+  const run = value.run === null ? null : asStressRun(value.run);
+  if (value.run !== null && run === null) {
+    return null;
+  }
+  const board = allOf(value.board, asStressRank);
+  if (board === null) {
+    return null;
+  }
+  return {
+    attemptsLeft: value.attemptsLeft,
+    run,
+    bestWaves: value.bestWaves,
+    bestQps: value.bestQps,
+    claimedMilestones: value.claimedMilestones as number[],
+    board,
+  };
+}
+
+export function asStressFightResponse(value: unknown): StressFightResponse | null {
+  const base = asStressResponse(value);
+  if (base === null || !isRecord(value) || !isRecord(value.fight)) {
+    return null;
+  }
+  const fight = value.fight;
+  if (
+    typeof fight.won !== 'boolean' ||
+    typeof fight.wave !== 'number' ||
+    typeof fight.qps !== 'number' ||
+    typeof fight.rounds !== 'number' ||
+    typeof fight.healed !== 'number' ||
+    !Array.isArray(fight.fainted) ||
+    !fight.fainted.every((uid) => typeof uid === 'string') ||
+    (fight.delivery !== null && !isStressDelivery(fight.delivery))
+  ) {
+    return null;
+  }
+  return {
+    ...base,
+    fight: {
+      won: fight.won,
+      wave: fight.wave,
+      qps: fight.qps,
+      rounds: fight.rounds,
+      fainted: fight.fainted as string[],
+      healed: fight.healed,
+      delivery: fight.delivery,
+    },
+  };
+}
+
+export function asStressLeaveResponse(value: unknown): StressLeaveResponse | null {
+  const base = asStressResponse(value);
+  if (base === null || !isRecord(value)) {
+    return null;
+  }
+  if (value.delivery !== null && !isStressDelivery(value.delivery)) {
+    return null;
+  }
+  return {
+    ...base,
+    delivery: value.delivery,
   };
 }
 

@@ -1,0 +1,542 @@
+/*
+ * 祖传考古（v0.6）：5×5 封存扇区扫雷探宝页。
+ * 颜色、字号、间距、圆角、阴影严格使用 theme.ts 注入的 CSS 变量；360px 手机端不溢出。
+ */
+.page {
+  display: flex;
+  flex-direction: column;
+  gap: var(--sp-4);
+  min-width: 0;
+}
+
+.pointsExtra {
+  font-size: var(--fs-sm);
+  color: var(--c-ink-2);
+  white-space: nowrap;
+}
+
+/* 顶部状态与操作栏 */
+.toolbar {
+  position: relative;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--sp-3);
+  padding: var(--sp-4);
+  background: var(--c-sheet);
+  box-shadow: var(--shadow-paper);
+}
+
+.clip {
+  top: calc(-1 * var(--sp-2));
+  left: var(--sp-4);
+}
+
+.stats {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--sp-2) var(--sp-4);
+  min-width: 0;
+}
+
+.statItem {
+  display: inline-flex;
+  align-items: baseline;
+  gap: var(--sp-1);
+  font-size: var(--fs-sm);
+  color: var(--c-ink-2);
+  white-space: nowrap;
+}
+
+.statValue {
+  font-family: var(--font-num);
+  font-weight: 700;
+  font-size: var(--fs-lg);
+  color: var(--c-ink);
+}
+
+.statLow {
+  color: var(--c-r-warn);
+}
+
+.statZero {
+  color: var(--c-seal);
+}
+
+.statCleared {
+  color: var(--c-pen);
+}
+
+.clearStamp {
+  font-size: var(--fs-md);
+}
+
+.actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--sp-2);
+}
+
+.modeGroup {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--sp-1);
+}
+
+.modeDigActive {
+  background: var(--c-pen);
+  color: var(--c-sheet);
+  border-color: var(--c-ink);
+  box-shadow: var(--shadow-btn);
+}
+
+.modeDigActive:hover {
+  background: var(--c-pen);
+}
+
+.modeFlagActive {
+  background: var(--c-seal);
+  color: var(--c-sheet);
+  border-color: var(--c-seal-d);
+  box-shadow: var(--shadow-btn);
+}
+
+.modeFlagActive:hover {
+  background: var(--c-seal);
+}
+
+/* 中央 5×5 牛皮纸封存扇区棋盘 */
+.boardWrap {
+  width: 100%;
+  max-width: calc(var(--sz-dbg) + var(--sz-photo-cell));
+  margin: 0 auto;
+  min-width: 0;
+}
+
+.folderTab {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--sp-2);
+  padding: var(--sp-1) var(--sp-3) 0;
+  margin-left: var(--sp-3);
+  background: var(--c-manila);
+  border-radius: var(--radius) var(--radius) 0 0;
+  font-family: var(--font-num);
+  font-weight: 700;
+  font-size: var(--fs-xs);
+  color: var(--c-ink);
+}
+
+.folderBody {
+  background: var(--c-manila);
+  border: 1.5px solid var(--c-manila-d);
+  border-radius: var(--radius);
+  padding: var(--sp-3);
+  box-shadow: var(--shadow-file);
+}
+
+.folderGold {
+  box-shadow: var(--shadow-gold);
+}
+
+.grid {
+  display: grid;
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+  gap: var(--sp-2);
+}
+
+/* 单个扇区格子 */
+.cell {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: space-between;
+  aspect-ratio: 1;
+  min-width: 0;
+  min-height: var(--sz-tray-cell);
+  padding: var(--sp-2) var(--sp-1);
+  border-radius: var(--radius-sm);
+  font-family: var(--font-body);
+  color: var(--c-ink);
+  cursor: pointer;
+  overflow: hidden;
+  transition: transform 0.08s, background-color 0.1s;
+}
+
+/* 未翻开：牛皮纸封存档案格 */
+.cellSealed {
+  background: var(--c-toast);
+  border: 1.5px solid var(--c-ink);
+  box-shadow: var(--shadow-btn);
+}
+
+.cellSealed:hover {
+  background: var(--c-sheet-hover);
+  transform: translateY(-1px);
+}
+
+.cellSealed:active {
+  transform: translateY(1px);
+  box-shadow: none;
+}
+
+.cellExhausted {
+  border-color: var(--c-line);
+  box-shadow: none;
+  opacity: 0.78;
+}
+
+/* 未翻开但已标勿动红旗 */
+.cellFlagged {
+  background: var(--c-toast-err);
+  border: 1.5px dashed var(--c-seal);
+  box-shadow: none;
+}
+
+/* 已翻开：普通空提交 */
+.cellEmpty {
+  background: var(--c-sheet);
+  border: 1px solid var(--c-line);
+}
+
+/* 已翻开：遗产（复用点 / 捕获块 / 胶囊） */
+.cellTreasure {
+  background: var(--c-medal-gold-bg);
+  border: 1.5px solid var(--c-medal-gold);
+}
+
+/* 已翻开：屎山陷阱 */
+.cellTrap {
+  background: var(--c-toast-err);
+  border: 1.5px solid var(--c-seal);
+}
+
+/* 当前正在底部查看提交详情的已翻开格 */
+.cellSelected {
+  outline: 2px solid var(--c-pen);
+  outline-offset: 1px;
+}
+
+.cellHash {
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-family: var(--font-num);
+  font-size: var(--fs-xs);
+  line-height: 1.1;
+  color: var(--c-ink-2);
+}
+
+.sealLabel {
+  font-family: var(--font-hand);
+  font-size: var(--fs-sm);
+  line-height: 1.1;
+  color: var(--c-ink-3);
+}
+
+.flagStamp {
+  display: inline-block;
+  padding: 0 var(--sp-1);
+  border: 1.5px solid var(--c-seal);
+  font-family: var(--font-title);
+  font-weight: 900;
+  font-size: var(--fs-xs);
+  line-height: 1.25;
+  color: var(--c-seal);
+  background: var(--c-sheet);
+  transform: rotate(-4deg);
+}
+
+.cellSpacer {
+  height: var(--fs-10);
+}
+
+.treasureTag {
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-family: var(--font-title);
+  font-weight: 900;
+  font-size: var(--fs-xs);
+  line-height: 1.2;
+  color: var(--c-ink);
+}
+
+.fossilTag {
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  padding: 0 var(--sp-1);
+  border: 1px solid var(--c-pen);
+  border-radius: var(--radius-sm);
+  font-family: var(--font-title);
+  font-weight: 900;
+  font-size: var(--fs-xs);
+  line-height: 1.2;
+  color: var(--c-pen);
+  background: var(--c-sheet);
+}
+
+.trapTag {
+  display: inline-block;
+  padding: 0 var(--sp-1);
+  border: 1px solid var(--c-seal);
+  font-family: var(--font-title);
+  font-weight: 900;
+  font-size: var(--fs-xs);
+  line-height: 1.2;
+  color: var(--c-seal);
+  transform: rotate(-3deg);
+}
+
+/* 雷达扫描数字：空提交居中放大，宝藏/陷阱格放在底部 */
+.radarMain {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: var(--sp-1);
+  font-family: var(--font-num);
+  font-size: var(--fs-13);
+  line-height: 1.1;
+  white-space: nowrap;
+}
+
+.radarSub {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: var(--sp-1);
+  font-family: var(--font-num);
+  font-size: var(--fs-11);
+  line-height: 1.1;
+  white-space: nowrap;
+}
+
+.radarTreasure {
+  font-weight: 700;
+  color: var(--c-pen);
+}
+
+.radarTrap {
+  font-weight: 700;
+  color: var(--c-seal);
+}
+
+.radarZero {
+  color: var(--c-ink-3);
+  opacity: 0.65;
+}
+
+/* 底部前辈提交记录与收获反馈条 */
+.commitCard {
+  width: 100%;
+  max-width: calc(var(--sz-dbg) + var(--sz-photo-cell));
+  margin: 0 auto;
+  display: flex;
+  flex-direction: column;
+  gap: var(--sp-2);
+  padding: var(--sp-3) var(--sp-4);
+  background: var(--c-sheet);
+  border-left: 4px solid var(--c-line);
+  box-shadow: var(--shadow-paper);
+  min-width: 0;
+}
+
+.commitCardEmpty {
+  border-left-color: var(--c-pen);
+}
+
+.commitCardTreasure {
+  border-left-color: var(--c-medal-gold);
+}
+
+.commitCardTrap {
+  border-left-color: var(--c-seal);
+}
+
+.commitHead {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--sp-1) var(--sp-3);
+  font-size: var(--fs-xs);
+  color: var(--c-ink-2);
+}
+
+.commitHash {
+  font-family: var(--font-num);
+  font-weight: 700;
+  color: var(--c-ink);
+}
+
+.commitKind {
+  padding: 0 var(--sp-1);
+  border: 1px solid var(--c-line);
+  border-radius: var(--radius-sm);
+  font-family: var(--font-title);
+  font-weight: 900;
+}
+
+.commitMsg {
+  margin: 0;
+  font-family: var(--font-hand);
+  font-size: var(--fs-md);
+  color: var(--c-ink);
+  overflow-wrap: anywhere;
+}
+
+.commitFeedback {
+  margin: 0;
+  padding-top: var(--sp-1);
+  border-top: 1px dashed var(--c-line);
+  font-size: var(--fs-sm);
+  color: var(--c-ink-2);
+}
+
+.feedbackTreasure {
+  color: var(--c-pen);
+  font-weight: 700;
+}
+
+.feedbackTrap {
+  color: var(--c-seal);
+  font-weight: 700;
+}
+
+.perfectBanner {
+  margin: 0;
+  padding: var(--sp-1) var(--sp-2);
+  background: var(--c-medal-gold-bg);
+  border: 1px solid var(--c-medal-gold);
+  border-radius: var(--radius-sm);
+  font-size: var(--fs-sm);
+  color: var(--c-ink);
+}
+
+.quietCommit {
+  margin: 0;
+  font-family: var(--font-hand);
+  font-size: var(--fs-md);
+  color: var(--c-ink-3);
+}
+
+/* 弹窗内部样式 */
+.modalList {
+  margin: 0;
+  padding-left: var(--sp-5);
+  display: flex;
+  flex-direction: column;
+  gap: var(--sp-2);
+  font-size: var(--fs-md);
+}
+
+.modalWarn {
+  color: var(--c-seal);
+}
+
+.fossilModal {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: var(--sp-3);
+  text-align: center;
+}
+
+.fossilArt {
+  width: var(--sz-evo-art);
+  aspect-ratio: 1;
+  display: grid;
+  place-items: center;
+}
+
+.fossilTitleRow {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: center;
+  gap: var(--sp-2);
+}
+
+.fossilName {
+  font-family: var(--font-title);
+  font-weight: 900;
+  font-size: var(--fs-lg);
+}
+
+.shinyStar {
+  color: var(--c-r-fatal);
+}
+
+.fossilMeta {
+  margin: 0;
+  font-size: var(--fs-sm);
+  color: var(--c-ink-2);
+}
+
+/* 手机端（<= 768px，最小 360px 宽）：紧凑 5 列不溢出，点击目标 >= 44px */
+@media (max-width: 768px) {
+  .toolbar {
+    padding: var(--sp-3);
+  }
+
+  .actions {
+    width: 100%;
+  }
+
+  .modeGroup {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: var(--sp-2);
+    width: 100%;
+  }
+
+  .resetBtn {
+    width: 100%;
+  }
+
+  .folderBody {
+    padding: var(--sp-2);
+  }
+
+  .grid {
+    gap: var(--sp-1);
+  }
+
+  .cell {
+    aspect-ratio: auto;
+    min-height: var(--sz-row);
+    padding: var(--sp-1);
+  }
+
+  .cellHash {
+    font-size: var(--fs-10);
+  }
+
+  .sealLabel,
+  .flagStamp,
+  .treasureTag,
+  .fossilTag,
+  .trapTag {
+    font-size: var(--fs-11);
+  }
+
+  .radarMain {
+    font-size: var(--fs-11);
+  }
+
+  .radarSub {
+    font-size: var(--fs-10);
+  }
+
+  .commitCard {
+    padding: var(--sp-3);
+  }
+}

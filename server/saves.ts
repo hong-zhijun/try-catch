@@ -24,7 +24,9 @@ import { incidentSummary } from './incidents';
 import { iterationSummary } from './iterations';
 import { unreadBattleCount } from './pvp';
 import { dutySummary } from './duty';
+import { reviewSummary } from './review';
 import { readSaveRow } from './save-store';
+import { stressSummary } from './stress';
 import {
   expireTrades,
   lockedUids,
@@ -131,6 +133,9 @@ export function registerSaveRoutes(router: Router, deps: SaveDeps): void {
     const iteration = iterationSummary(db, now);
     // 值班室（v0.5）：工作台区块的次数和进度
     const duty = dutySummary(db, user.id, now);
+    // 评审台与压测演练场（v0.6）：工作台区块的每日进度
+    const review = reviewSummary(db, user.id, now);
+    const stress = stressSummary(db, user.id, now);
     const body: SyncResponse = {
       rev: readSaveRow(db, user.id)?.rev ?? 0,
       appVersion: APP_VERSION,
@@ -145,6 +150,8 @@ export function registerSaveRoutes(router: Router, deps: SaveDeps): void {
       ...(incident !== null ? { incident } : {}),
       ...(iteration !== null ? { iteration } : {}),
       duty,
+      review,
+      stress,
     };
     return { status: 200, body };
   });

@@ -1,0 +1,418 @@
+/*
+ * 重构工坊（v0.6）：整页，电脑端左右两列纸张卡片（词条重构 / 结对走查），手机端上下单列。
+ * 颜色、字号、间距、圆角、阴影一律引用 src/ui/theme.ts 的 CSS 变量。
+ */
+.page {
+  min-width: 0;
+}
+
+.headMeta {
+  font-size: var(--fs-sm);
+  color: var(--c-ink-2);
+  white-space: nowrap;
+}
+
+.grid {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--sp-5);
+  align-items: start;
+}
+
+@media (min-width: 769px) {
+  .grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+.card {
+  position: relative;
+  display: grid;
+  gap: var(--sp-4);
+  min-width: 0;
+  padding: var(--sp-6) var(--sp-5) var(--sp-5);
+  background: var(--c-sheet);
+  box-shadow: var(--shadow-paper);
+}
+
+.clip {
+  top: calc(-1 * var(--sp-3));
+  left: var(--sp-5);
+}
+
+.cardHead {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--sp-2);
+  padding-bottom: var(--sp-2);
+  border-bottom: 1px solid var(--c-line);
+}
+
+.cardTitle {
+  margin: 0;
+  font-family: var(--font-title);
+  font-weight: 900;
+  font-size: var(--fs-lg);
+  letter-spacing: 0.1em;
+}
+
+.cardQuota {
+  font-size: var(--fs-sm);
+  color: var(--c-ink-2);
+}
+
+.subjectBox {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--sp-3);
+  min-width: 0;
+  padding: var(--sp-3);
+  border: 1px solid var(--c-line);
+  border-radius: var(--radius-sm);
+  background: var(--c-th-head);
+}
+
+.thumb {
+  flex: none;
+  width: var(--sz-thumb);
+  height: var(--sz-thumb);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.subjectInfo {
+  flex: 1;
+  min-width: 0;
+  display: grid;
+  gap: var(--sp-1);
+}
+
+.subjectNameRow {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--sp-2);
+  min-width: 0;
+}
+
+.subjectName {
+  font-family: var(--font-title);
+  font-weight: 900;
+  font-size: var(--fs-md);
+  overflow-wrap: anywhere;
+}
+
+.shiny {
+  color: var(--c-manila-d);
+  font-size: var(--fs-sm);
+}
+
+.subjectMeta {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--sp-2);
+  font-size: var(--fs-xs);
+  color: var(--c-ink-2);
+}
+
+.statusTag {
+  display: inline-block;
+  padding: 0 var(--sp-2);
+  border: 1px solid var(--c-line);
+  border-radius: var(--radius-sm);
+  background: var(--c-sheet);
+  font-size: var(--fs-xs);
+  color: var(--c-ink-2);
+}
+
+.statusBusy {
+  border-color: var(--c-seal);
+  color: var(--c-seal);
+}
+
+.slotBtns {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--sp-2);
+  margin-left: auto;
+}
+
+.traitList {
+  display: grid;
+  gap: var(--sp-3);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.traitItem {
+  display: grid;
+  gap: var(--sp-2);
+  min-width: 0;
+  padding: var(--sp-3);
+  border: 1px dashed var(--c-line);
+  border-radius: var(--radius-sm);
+}
+
+.traitHeader {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--sp-2);
+  min-width: 0;
+}
+
+.traitLabel {
+  font-family: var(--font-title);
+  font-weight: 900;
+  font-size: var(--fs-sm);
+  color: var(--c-ink-2);
+}
+
+.traitValue {
+  font-family: var(--font-hand);
+  font-size: var(--fs-md);
+  color: var(--c-pen);
+}
+
+.traitCode {
+  font-family: var(--font-num);
+  font-weight: 700;
+  font-size: var(--fs-sm);
+  color: var(--c-ink);
+}
+
+.effectTag {
+  display: inline-block;
+  padding: 1px var(--sp-2);
+  border-radius: var(--radius-sm);
+  background: var(--c-breakpoint-row);
+  border: 1px solid var(--c-rule-blue);
+  font-size: var(--fs-xs);
+  color: var(--c-pen);
+}
+
+.editorChips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--sp-2);
+}
+
+.editorChip {
+  min-height: var(--sp-6);
+  padding: var(--sp-1) var(--sp-3);
+  border: 1px solid var(--c-line);
+  border-radius: var(--radius-sm);
+  background: var(--c-sheet);
+  font-family: var(--font-num);
+  font-size: var(--fs-xs);
+  color: var(--c-ink);
+  cursor: pointer;
+}
+
+.editorChip:hover:enabled {
+  background: var(--c-sheet-hover);
+  border-color: var(--c-pen);
+}
+
+.editorChipActive {
+  border-color: var(--c-pen);
+  background: var(--c-breakpoint-row);
+  color: var(--c-pen);
+  font-weight: 700;
+  box-shadow: inset 0 0 0 1px var(--c-pen);
+}
+
+.editorChip:disabled {
+  color: var(--c-ink-3);
+  border-style: dashed;
+  background: transparent;
+  cursor: not-allowed;
+}
+
+.traitActions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--sp-2);
+}
+
+.pairSlots {
+  display: grid;
+  gap: var(--sp-3);
+}
+
+.roleBlock {
+  display: grid;
+  gap: var(--sp-2);
+  min-width: 0;
+}
+
+.roleHeader {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--sp-2);
+}
+
+.roleTitle {
+  font-family: var(--font-title);
+  font-weight: 900;
+  font-size: var(--fs-sm);
+  color: var(--c-ink-2);
+  letter-spacing: 0.08em;
+}
+
+.slotEmpty {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 100%;
+  min-height: var(--touch);
+  padding: var(--sp-3);
+  border: 1.5px dashed var(--c-line);
+  border-radius: var(--radius-sm);
+  background: var(--c-th-head);
+  font-family: var(--font-hand);
+  font-size: var(--fs-md);
+  color: var(--c-pen);
+  cursor: pointer;
+}
+
+.slotEmpty:hover {
+  border-color: var(--c-pen);
+  background: var(--c-sheet-hover);
+}
+
+.previewBox {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--sp-2) var(--sp-3);
+  padding: var(--sp-3);
+  border: 1px solid var(--c-rule-blue);
+  border-radius: var(--radius-sm);
+  background: var(--c-toast);
+}
+
+.previewLeft {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--sp-2);
+}
+
+.previewLabel {
+  font-family: var(--font-title);
+  font-weight: 900;
+  font-size: var(--fs-sm);
+  color: var(--c-ink-2);
+}
+
+.previewExp {
+  font-family: var(--font-num);
+  font-weight: 700;
+  font-size: var(--fs-lg);
+  color: var(--c-pen);
+}
+
+.previewFormula {
+  font-family: var(--font-num);
+  font-size: var(--fs-xs);
+  color: var(--c-ink-2);
+}
+
+.pairActions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--sp-3);
+}
+
+.empty {
+  margin: 0;
+  font-family: var(--font-hand);
+  font-size: var(--fs-md);
+  color: var(--c-ink-3);
+}
+
+.confirmTable {
+  width: 100%;
+  border-collapse: collapse;
+  margin: var(--sp-2) 0;
+}
+
+.confirmTable th,
+.confirmTable td {
+  padding: var(--sp-2);
+  border-bottom: 1px dashed var(--c-line);
+  text-align: left;
+  vertical-align: top;
+  font-size: var(--fs-sm);
+}
+
+.confirmTable th {
+  width: var(--sz-th-label);
+  color: var(--c-ink-2);
+  font-family: var(--font-title);
+  font-weight: 900;
+  white-space: nowrap;
+}
+
+.diffArrow {
+  margin: 0 var(--sp-2);
+  color: var(--c-ink-3);
+}
+
+.diffAfter {
+  color: var(--c-pen);
+  font-weight: 700;
+}
+
+.costStrong {
+  color: var(--c-seal);
+  font-weight: 700;
+}
+
+.pickNote {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--sp-2);
+  margin-top: var(--sp-1);
+  font-size: var(--fs-xs);
+  color: var(--c-ink-2);
+}
+
+.noMatch {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--sp-2) var(--sp-3);
+}
+
+@media (max-width: 768px) {
+  .card {
+    padding: var(--sp-6) var(--sp-4) var(--sp-4);
+  }
+
+  .headMeta {
+    white-space: normal;
+  }
+
+  .editorChip {
+    min-height: var(--touch);
+  }
+
+  .slotBtns {
+    margin-left: 0;
+  }
+
+  .confirmTable th {
+    width: var(--sz-th-label-sm);
+  }
+}

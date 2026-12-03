@@ -4,7 +4,9 @@ import { creatures } from '../../data/creatures';
 import { useGame } from '../../state/game-store';
 import { useSession } from '../../state/session-store';
 import { CoopBanner } from './floor/CoopBanner';
+import { ArcheologyBlock } from './home/ArcheologyBlock';
 import { BagBlock } from './home/BagBlock';
+import { BountyBlock } from './home/BountyBlock';
 import { DeskBlock } from './home/DeskBlock';
 import { DispatchBlock } from './home/DispatchBlock';
 import { DutyBlock } from './home/DutyBlock';
@@ -14,7 +16,10 @@ import { GymBlock } from './home/GymBlock';
 import { IncidentBlock } from './home/IncidentBlock';
 import { InboxBlock } from './home/InboxBlock';
 import { IterationBanner } from './home/IterationBanner';
+import { RefactorBlock } from './home/RefactorBlock';
+import { ReviewBlock } from './home/ReviewBlock';
 import { RosterBlock } from './home/RosterBlock';
+import { StressBlock } from './home/StressBlock';
 import { SupplyBlock } from './home/SupplyBlock';
 import { TeamBlock } from './home/TeamBlock';
 import { encounterCountByArea } from './home/summary';
@@ -75,6 +80,13 @@ export function HomePage() {
       <GymBlock className={styles.gym} save={save} now={now} />
       <DispatchBlock className={styles.dispatch} save={save} now={now} />
       <DutyBlock className={styles.duty} />
+      <StressBlock className={styles.stress} />
+      <div className={styles.modes}>
+        <BountyBlock className={styles.bounty} save={save} now={now} />
+        <ReviewBlock className={styles.review} />
+        <ArcheologyBlock className={styles.archeology} save={save} now={now} />
+        <RefactorBlock className={styles.refactor} save={save} now={now} />
+      </div>
       <div className={styles.pair}>
         <SupplyBlock className={styles.supply} save={save} now={now} />
         <BagBlock className={styles.bag} save={save} />

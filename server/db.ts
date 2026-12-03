@@ -226,6 +226,49 @@ export const schemaMigrations: readonly Migration[] = [
     PRIMARY KEY (user_id, tier)
   );
   `,
+  // 版本 10 → 11（v0.6）：评审台（每日 Code Review 找茬 + 周榜）。prs 是今日 3 张 PR 的状态 JSON。
+  `
+  CREATE TABLE review_days (
+    user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+    day_key INTEGER NOT NULL,
+    week_key INTEGER NOT NULL,
+    prs TEXT NOT NULL,
+    passed INTEGER NOT NULL DEFAULT 0,
+    perfect INTEGER NOT NULL DEFAULT 0,
+    bonus_claimed INTEGER NOT NULL DEFAULT 0,
+    updated_at INTEGER NOT NULL,
+    PRIMARY KEY (user_id, day_key)
+  );
+  CREATE INDEX review_days_week ON review_days(week_key, passed);
+  `,
+  // 版本 11 → 12（v0.6）：压测演练场（无限 QPS 波次 + 里程碑首通 + 周榜）。
+  `
+  CREATE TABLE stress_runs (
+    id INTEGER PRIMARY KEY,
+    user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+    day_key INTEGER NOT NULL,
+    week_key INTEGER NOT NULL,
+    seed INTEGER NOT NULL,
+    lineup TEXT NOT NULL,
+    hp TEXT NOT NULL,
+    fallen TEXT NOT NULL,
+    waves INTEGER NOT NULL DEFAULT 0,
+    qps INTEGER NOT NULL DEFAULT 0,
+    rounds INTEGER NOT NULL DEFAULT 0,
+    hp_percent INTEGER NOT NULL DEFAULT 0,
+    status TEXT NOT NULL,
+    created_at INTEGER NOT NULL,
+    finished_at INTEGER
+  );
+  CREATE INDEX stress_runs_user_day ON stress_runs(user_id, day_key);
+  CREATE INDEX stress_runs_week ON stress_runs(week_key, finished_at);
+  CREATE TABLE stress_milestones (
+    user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+    wave INTEGER NOT NULL,
+    at INTEGER NOT NULL,
+    PRIMARY KEY (user_id, wave)
+  );
+  `,
 ];
 
 /**

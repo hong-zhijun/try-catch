@@ -1,0 +1,22 @@
+/* 压测演练场工作台区块（v0.6）：一行峰值/波次进度，样式只引用 theme 变量。 */
+.line {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: var(--sp-2);
+  margin: 0;
+  font-size: var(--fs-sm);
+  color: var(--c-ink-2);
+}
+
+.qps {
+  font-family: var(--font-num);
+  font-weight: 700;
+  color: var(--c-seal);
+}
+
+.meta {
+  font-family: var(--font-num);
+  font-size: var(--fs-xs);
+  color: var(--c-ink-3);
+}

@@ -1,11 +1,16 @@
 import { versionOf } from '../../../core/individual';
+import { archeologyConfig } from '../../../data/archeology-config';
 import { battleConfig } from '../../../data/battle-config';
+import { bountyConfig } from '../../../data/bounty-config';
 import { catchBlocks } from '../../../data/catch-blocks';
 import { creatures } from '../../../data/creatures';
 import { families } from '../../../data/families';
 import { dutyConfig } from '../../../data/duty-config';
 import { incidentConfig } from '../../../data/incident-config';
 import { iterationConfig } from '../../../data/iteration-config';
+import { refactorConfig } from '../../../data/refactor-config';
+import { reviewConfig } from '../../../data/review-config';
+import { stressConfig } from '../../../data/stress-config';
 import {
   gymConfig,
   gyms,
@@ -174,8 +179,10 @@ export function GuideDialog({ open, onClose, onOpenChangelog, changelogNew }: Gu
           <li>
             <b>工作台上的其他事。</b>
             领用处每天领捕获块；道馆挑战馆主拿徽章；派遣每天 6:00
-            刷几张工单，派闲着的精灵去打工拿复用点和经验，有些精灵一起派会触发隐藏组合；线上事故是全楼一起打的
-            Boss；同事那里可以挑战别人的防守队，也能交换精灵。
+            刷几张工单，派闲着的精灵去打工拿复用点和经验，有些精灵一起派会触发隐藏组合；悬赏令接抓捕单、用{' '}
+            <code className={styles.code}>git bisect</code>{' '}
+            定位野生精灵；评审台每天审几单奇葩代码；祖传考古下地库挖封存扇区；重构工坊给精灵改词条、老带新涨经验；压测演练场冲峰值
+            QPS；线上事故是全楼一起打的 Boss；同事那里可以挑战别人的防守队，也能交换精灵。
           </li>
         </ol>
       </section>
@@ -258,7 +265,7 @@ export function GuideDialog({ open, onClose, onOpenChangelog, changelogNew }: Gu
       <section className={styles.block}>
         <h4 className={styles.sub}>个体差异：缩进、作息、编辑器</h4>
         <p className={styles.text}>
-          每只精灵抓到时随机定下这三项，同一种精灵的两只也可能不一样，在履历表里能看到。它们只在战斗里起作用，抓到重复的时候可以挑一只顺手的留下。
+          每只精灵抓到时随机定下这三项，同一种精灵的两只也可能不一样，在履历表里能看到。它们只在战斗里起作用，抓到重复的时候可以挑一只顺手的留下，也可以去重构工坊花复用点改。
         </p>
         <div className={styles.table}>
           <div className={styles.head}>
@@ -409,6 +416,68 @@ export function GuideDialog({ open, onClose, onOpenChangelog, changelogNew }: Gu
           {dutyConfig.alerts.length} 个告警：体力打完不恢复，倒下的换下一只顶上。每赢一关抽三张处理方案选一张
           （热修复回血、回滚复活、加急/扩容/咖啡下一场加成），全灭或提前下班就结算。按过了几关发复用点和首通捕获块，
           本周最好的一局上周榜。
+        </p>
+      </section>
+
+      <section className={styles.block}>
+        <h4 className={styles.sub}>压测演练场</h4>
+        <p className={styles.text}>
+          没有徽章门槛，每天能测 {stressConfig.dailyRuns} 次，挑 {stressConfig.lineupMin}–
+          {stressConfig.lineupMax} 只上阵，从低并发一路往 {stressConfig.maxWaves}{' '}
+          波洪峰硬扛。每过一波存活队员通过连接池回收回复{' '}
+          {Math.round(stressConfig.healRatio * 100)}% 体力上限，每 {stressConfig.spikeEvery}{' '}
+          波遇上一次流量尖峰。全灭熔断或主动收工都按已扛波数发复用点，首次冲过指定里程碑送捕获块，本周最高峰值上全楼压测榜。
+        </p>
+      </section>
+
+      <section className={styles.block}>
+        <h4 className={styles.sub}>悬赏令与 git bisect</h4>
+        <p className={styles.text}>
+          每天 6:00 刷 {bountyConfig.dailySlots.length}{' '}
+          张通缉单：抓到指定条件的精灵直接领赏，样本征集单可以把闲着的精灵移交出去换高额复用点和捕获块（移交后这只精灵就消失了）。旁边的{' '}
+          <code className={styles.code}>git bisect</code> 追踪雷达每天最多用{' '}
+          {bountyConfig.dailyBisects} 次（前 {bountyConfig.freeBisects} 次免费，之后每次{' '}
+          {bountyConfig.bisectCost} 复用点），当场在已开放的空闲房间揪出一只野生精灵，图鉴还没抓过的种类出现权重{' '}
+          ×{bountyConfig.unseenWeightMultiplier}。
+        </p>
+      </section>
+
+      <section className={styles.block}>
+        <h4 className={styles.sub}>评审台</h4>
+        <p className={styles.text}>
+          每天 {reviewConfig.dailyCount} 张代码变更单等你 Code Review，每张有 {reviewConfig.maxTries}{' '}
+          次机会：点出藏着 Bug 的那一行盖章打回，或者判断代码没毛病点 LGTM 合入。一次审对拿{' '}
+          {reviewConfig.firstTryPoints} 复用点，二次审对拿 {reviewConfig.secondTryPoints}{' '}
+          复用点；当天 {reviewConfig.dailyCount} 张全过额外多拿 {reviewConfig.allPassedPoints}{' '}
+          复用点和异常捕获块，审过的单数计入本周首席 Reviewer 榜。
+        </p>
+      </section>
+
+      <section className={styles.block}>
+        <h4 className={styles.sub}>祖传考古</h4>
+        <p className={styles.text}>
+          每天免费开一张 {archeologyConfig.gridSize}×{archeologyConfig.gridSize} 的封存提交扇区，配{' '}
+          {archeologyConfig.initialProbes} 根探针（每天还能花 {archeologyConfig.extraBoardCost}{' '}
+          复用点额外多开 {archeologyConfig.maxExtraBoards} 层）。扇区里埋着{' '}
+          {archeologyConfig.counts.points +
+            archeologyConfig.counts.block +
+            archeologyConfig.counts.fossil}{' '}
+          处前辈遗产（复用点、捕获块、远古精灵胶囊）和 {archeologyConfig.counts.trap}{' '}
+          处屎山陷阱：翻开任意一格都会标出周围八格有几处遗产、几处屎山，踩中屎山多扣{' '}
+          {archeologyConfig.trapExtraCost}{' '}
+          根探针；怀疑是屎山的格子可以先插旗标「勿动」，把整层遗产全挖出来还有额外全清奖。
+        </p>
+      </section>
+
+      <section className={styles.block}>
+        <h4 className={styles.sub}>重构工坊</h4>
+        <p className={styles.text}>
+          空闲的精灵可以花复用点做 Prettier 格式化改缩进（{refactorConfig.costs.formatIndent}{' '}
+          点）、倒时差改作息（{refactorConfig.costs.flipSchedule} 点）、随机或指定重装编辑器（
+          {refactorConfig.costs.reinstallRandom} / {refactorConfig.costs.reinstallTarget}{' '}
+          点，满 Lv.20 会一并学会新编辑器的专属技能）。每天还能免费做 {refactorConfig.dailyPairs}{' '}
+          次结对走查：让高等级导师带低等级新人直接涨经验，同族群技术栈对齐经验 ×
+          {refactorConfig.sameFamilyMultiplier}。
         </p>
       </section>
 

@@ -17,7 +17,9 @@ import { useToast } from './components/toast/useToast';
 import { DebugPanel } from './debug/DebugPanel';
 import { usePageVisibility } from './hooks/usePageVisibility';
 import { useTitleNotice } from './hooks/useTitleNotice';
+import { ArcheologyPage } from './pages/ArcheologyPage';
 import { BagPage } from './pages/BagPage';
+import { BountyPage } from './pages/BountyPage';
 import { ColleaguesPage } from './pages/ColleaguesPage';
 import { ConflictDialog } from './pages/ConflictDialog';
 import { DexPage } from './pages/DexPage';
@@ -32,7 +34,10 @@ import { IncidentPage } from './pages/IncidentPage';
 import { InboxPage } from './pages/InboxPage';
 import { IterationPage } from './pages/IterationPage';
 import { LoginPage } from './pages/LoginPage';
+import { RefactorPage } from './pages/RefactorPage';
+import { ReviewPage } from './pages/ReviewPage';
 import { RosterPage } from './pages/RosterPage';
+import { StressPage } from './pages/StressPage';
 import { SupplyPage } from './pages/SupplyPage';
 import { TeamPage } from './pages/TeamPage';
 import { matchRoute, navigate, useHashRoute, type Route } from './router';
@@ -277,7 +282,12 @@ type BasePage =
   | 'dispatch'
   | 'incident'
   | 'iteration'
-  | 'duty';
+  | 'duty'
+  | 'refactor'
+  | 'review'
+  | 'stress'
+  | 'bounty'
+  | 'archeology';
 
 /** 路由属于哪个底层页面：精灵履历表盖在图鉴上（从花名册打开的盖在花名册上），遭遇盖在楼层上，其余的弹窗都盖在工作台上。 */
 function baseOf(route: Route): BasePage {
@@ -301,6 +311,16 @@ function baseOf(route: Route): BasePage {
       return 'iteration';
     case 'duty':
       return 'duty';
+    case 'refactor':
+      return 'refactor';
+    case 'review':
+      return 'review';
+    case 'stress':
+      return 'stress';
+    case 'bounty':
+      return 'bounty';
+    case 'archeology':
+      return 'archeology';
     default:
       return 'home';
   }
@@ -326,6 +346,16 @@ function pageOf(base: BasePage) {
       return <IterationPage />;
     case 'duty':
       return <DutyPage />;
+    case 'refactor':
+      return <RefactorPage />;
+    case 'review':
+      return <ReviewPage />;
+    case 'stress':
+      return <StressPage />;
+    case 'bounty':
+      return <BountyPage />;
+    case 'archeology':
+      return <ArcheologyPage />;
   }
 }
 

@@ -1,0 +1,547 @@
+/*
+ * 悬赏看板页面（#/bounty）：今日悬赏通缉单 + git bisect 二分追踪雷达。
+ * 严格只使用 src/ui/theme.ts 定义的 CSS 变量，兼顾桌面端与 360px 手机端。
+ */
+.page {
+  min-width: 0;
+}
+
+.points {
+  font-size: var(--fs-sm);
+  color: var(--c-ink-2);
+  white-space: nowrap;
+}
+
+.section {
+  min-width: 0;
+  margin-top: var(--sp-5);
+}
+
+.sectionHead {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: var(--sp-2) var(--sp-3);
+  margin-bottom: var(--sp-3);
+  padding-bottom: var(--sp-1);
+  border-bottom: 1px solid var(--c-line);
+}
+
+.sub {
+  margin: 0;
+  font-family: var(--font-title);
+  font-weight: 900;
+  font-size: var(--fs-md);
+  letter-spacing: 0.1em;
+}
+
+.subMeta {
+  font-size: var(--fs-sm);
+  color: var(--c-ink-2);
+}
+
+/* ── 今日悬赏通缉单卡片网格 ── */
+.orderGrid {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--sp-4);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.orderGrid > li {
+  display: flex;
+  min-width: 0;
+}
+
+@media (min-width: 769px) {
+  .orderGrid {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+}
+
+.card {
+  position: relative;
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  gap: var(--sp-3);
+  min-width: 0;
+  padding: var(--sp-5) var(--sp-4) var(--sp-3);
+  background: var(--c-sheet);
+  box-shadow: var(--shadow-file);
+}
+
+.cardClaimed {
+  background: var(--c-th-head);
+}
+
+.clip {
+  position: absolute;
+  top: calc(-1 * var(--sp-2));
+  left: 50%;
+  transform: translateX(-50%);
+}
+
+.cardHead {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: var(--sp-2);
+  min-width: 0;
+}
+
+.cardTitle {
+  min-width: 0;
+  margin: 0;
+  font-family: var(--font-title);
+  font-weight: 900;
+  font-size: var(--fs-md);
+  letter-spacing: 0.06em;
+  overflow-wrap: anywhere;
+}
+
+.condRow {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--sp-1) var(--sp-2);
+  font-size: var(--fs-sm);
+  color: var(--c-ink);
+}
+
+.reqChip {
+  display: inline-block;
+  padding: 0 var(--sp-2);
+  border: 1px solid var(--c-line);
+  border-radius: var(--radius-sm);
+  background: var(--c-paper);
+  font-size: var(--fs-xs);
+  color: var(--c-ink-2);
+}
+
+.progRow {
+  display: flex;
+  align-items: center;
+  gap: var(--sp-2);
+  margin-top: auto;
+}
+
+.progBar {
+  flex: 1;
+  width: auto;
+  min-width: 0;
+}
+
+.progNum {
+  flex: none;
+  font-size: var(--fs-xs);
+  color: var(--c-ink-2);
+  white-space: nowrap;
+}
+
+.reward {
+  margin: 0;
+  font-family: var(--font-hand);
+  font-size: var(--fs-sm);
+  color: var(--c-pen);
+  overflow-wrap: anywhere;
+}
+
+.cardFoot {
+  position: relative;
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: var(--sp-2);
+  padding-top: var(--sp-1);
+  border-top: 1px dashed var(--c-line);
+}
+
+.doneSeal {
+  margin-right: auto;
+}
+
+/* ── git bisect 追踪雷达 ── */
+.radarTags {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--sp-2);
+  font-size: var(--fs-sm);
+}
+
+.quotaTag {
+  color: var(--c-ink-2);
+}
+
+.freeTag {
+  padding: 0 var(--sp-2);
+  border: 1px solid var(--c-pen);
+  border-radius: var(--radius-sm);
+  background: var(--c-rule-blue);
+  font-family: var(--font-hand);
+  font-size: var(--fs-xs);
+  color: var(--c-pen);
+}
+
+.costTag {
+  padding: 0 var(--sp-2);
+  border: 1px solid var(--c-line);
+  border-radius: var(--radius-sm);
+  background: var(--c-paper);
+  font-size: var(--fs-xs);
+  color: var(--c-ink-2);
+}
+
+.radarPanel {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  gap: var(--sp-4);
+  padding: var(--sp-5) var(--sp-4) var(--sp-4);
+  background: var(--c-sheet);
+  box-shadow: var(--shadow-paper);
+}
+
+.radarClip {
+  position: absolute;
+  top: calc(-1 * var(--sp-3));
+  left: var(--sp-5);
+}
+
+.areaGroup {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--sp-2);
+}
+
+.areaBtn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--sp-2);
+  min-height: var(--touch);
+  padding: var(--sp-1) var(--sp-3);
+  border: 1.5px solid var(--c-line);
+  border-radius: var(--radius-sm);
+  background: var(--c-sheet);
+  color: var(--c-ink);
+  font-family: var(--font-body);
+  font-size: var(--fs-sm);
+  cursor: pointer;
+  transition:
+    background 0.1s,
+    border-color 0.1s;
+}
+
+.areaBtn:hover:not(:disabled) {
+  background: var(--c-sheet-hover);
+  border-color: var(--c-ink);
+}
+
+.areaBtnActive {
+  border-color: var(--c-pen);
+  background: var(--c-breakpoint-row);
+  color: var(--c-pen);
+  font-weight: 700;
+}
+
+.areaBtnActive:hover:not(:disabled) {
+  background: var(--c-breakpoint-row);
+  border-color: var(--c-pen);
+}
+
+.areaBtn:disabled {
+  border-style: dashed;
+  color: var(--c-ink-3);
+  background: var(--c-th-head);
+  cursor: not-allowed;
+}
+
+.areaLock {
+  width: var(--sz-lock);
+  height: var(--sz-lock);
+  flex: none;
+}
+
+.areaIdle {
+  font-size: var(--fs-xs);
+  color: var(--c-ink-2);
+  white-space: nowrap;
+}
+
+.areaBtnActive .areaIdle {
+  color: var(--c-pen);
+}
+
+.radarAction {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: flex-start;
+  gap: var(--sp-3);
+}
+
+/* ── 定位成功直达卡片 ── */
+.hitCard {
+  display: flex;
+  align-items: center;
+  gap: var(--sp-4);
+  padding: var(--sp-3) var(--sp-4);
+  border: 1.5px solid var(--c-pen);
+  border-radius: var(--radius);
+  background: var(--c-toast);
+}
+
+.hitCardUnseen {
+  border-color: var(--c-seal);
+  background: var(--c-toast-err);
+}
+
+.hitArt {
+  width: var(--sz-thumb);
+  flex: none;
+}
+
+.hitBody {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  gap: var(--sp-1);
+  min-width: 0;
+}
+
+.hitTop {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--sp-2);
+}
+
+.hitRoom {
+  font-family: var(--font-title);
+  font-weight: 900;
+  font-size: var(--fs-md);
+  color: var(--c-ink);
+}
+
+.unseenBadge {
+  display: inline-block;
+  padding: 0 var(--sp-2);
+  border: 1.5px solid var(--c-seal);
+  border-radius: var(--radius-sm);
+  background: var(--c-seal);
+  color: var(--c-sheet);
+  font-family: var(--font-title);
+  font-weight: 900;
+  font-size: var(--fs-xs);
+  letter-spacing: 0.08em;
+}
+
+.hitSpecies {
+  margin: 0;
+  font-size: var(--fs-sm);
+  color: var(--c-ink-2);
+}
+
+.hitJump {
+  flex: none;
+}
+
+/* ── 样本征集候选弹窗与确认弹窗 ── */
+.candEmpty {
+  margin: 0;
+  font-family: var(--font-hand);
+  font-size: var(--fs-md);
+  color: var(--c-ink-3);
+}
+
+.candList {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  border-top: 2px solid var(--c-ink);
+  border-bottom: 1.5px solid var(--c-ink);
+  background: var(--c-sheet);
+}
+
+.candRow {
+  display: flex;
+  align-items: center;
+  gap: var(--sp-3);
+  padding: var(--sp-2) var(--sp-3);
+  border-bottom: 1px solid var(--c-line);
+}
+
+.candRow:last-child {
+  border-bottom: 0;
+}
+
+.candRowBusy {
+  background: var(--c-th-head);
+}
+
+.candThumb {
+  width: var(--sz-thumb);
+  flex: none;
+}
+
+.candInfo {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  gap: var(--sp-1);
+  min-width: 0;
+}
+
+.candNameRow {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--sp-2);
+}
+
+.candName {
+  font-family: var(--font-title);
+  font-weight: 900;
+  font-size: var(--fs-md);
+}
+
+.shinyBadge {
+  display: inline-block;
+  padding: 0 var(--sp-2);
+  border: 1.5px solid var(--c-seal);
+  border-radius: var(--radius-sm);
+  background: var(--c-marker);
+  color: var(--c-seal-d);
+  font-family: var(--font-title);
+  font-weight: 900;
+  font-size: var(--fs-xs);
+}
+
+.freeBadge {
+  display: inline-block;
+  padding: 0 var(--sp-1);
+  border: 1px solid var(--c-pen);
+  border-radius: var(--radius-sm);
+  color: var(--c-pen);
+  font-family: var(--font-hand);
+  font-size: var(--fs-xs);
+}
+
+.busyBadge {
+  display: inline-block;
+  padding: 0 var(--sp-1);
+  border: 1px dashed var(--c-ink-2);
+  color: var(--c-ink-2);
+  font-family: var(--font-hand);
+  font-size: var(--fs-xs);
+}
+
+.candMeta {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--sp-1) var(--sp-2);
+  font-size: var(--fs-xs);
+  color: var(--c-ink-2);
+}
+
+.candAction {
+  flex: none;
+}
+
+.confirmBox {
+  display: flex;
+  align-items: center;
+  gap: var(--sp-3);
+  padding: var(--sp-3);
+  border: 1px solid var(--c-line);
+  border-radius: var(--radius-sm);
+  background: var(--c-th-head);
+}
+
+.confirmArt {
+  width: var(--sz-merge-art-sm);
+  max-width: var(--sz-thumb);
+  flex: none;
+}
+
+.shinyWarn {
+  margin: var(--sp-3) 0 0;
+  padding: var(--sp-2) var(--sp-3);
+  border: 1.5px solid var(--c-seal);
+  border-radius: var(--radius-sm);
+  background: var(--c-error-band);
+  color: var(--c-seal-d);
+  font-family: var(--font-title);
+  font-weight: 900;
+  font-size: var(--fs-sm);
+}
+
+.dangerText {
+  margin: var(--sp-3) 0 0;
+  color: var(--c-seal);
+  font-weight: 700;
+  font-size: var(--fs-md);
+}
+
+.confirmReward {
+  margin: var(--sp-2) 0 0;
+  font-family: var(--font-hand);
+  font-size: var(--fs-sm);
+  color: var(--c-pen);
+}
+
+/* ── 手机端（<= 768px，兼容 360px 最小宽度） ── */
+@media (max-width: 768px) {
+  .card {
+    padding: var(--sp-5) var(--sp-3) var(--sp-3);
+  }
+
+  .radarPanel {
+    padding: var(--sp-5) var(--sp-3) var(--sp-3);
+  }
+
+  .areaGroup {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .areaAll {
+    grid-column: 1 / -1;
+  }
+
+  .radarAction > button {
+    width: 100%;
+  }
+
+  .hitCard {
+    flex-wrap: wrap;
+    gap: var(--sp-3);
+    padding: var(--sp-3);
+  }
+
+  .hitJump {
+    width: 100%;
+  }
+
+  .hitJump > button {
+    width: 100%;
+  }
+
+  .candRow {
+    flex-wrap: wrap;
+    gap: var(--sp-2);
+    padding: var(--sp-2);
+  }
+
+  .candAction {
+    width: 100%;
+    display: flex;
+    justify-content: flex-end;
+  }
+}

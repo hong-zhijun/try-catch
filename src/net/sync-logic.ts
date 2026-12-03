@@ -72,7 +72,10 @@ export function isSignificantChange(prev: SaveV10, next: SaveV10): boolean {
     prev.supplies !== next.supplies ||
     prev.gym !== next.gym ||
     prev.gifts !== next.gifts ||
-    prev.dispatch !== next.dispatch
+    prev.dispatch !== next.dispatch ||
+    prev.refactor !== next.refactor ||
+    prev.bounty !== next.bounty ||
+    prev.archeology !== next.archeology
   );
 }
 

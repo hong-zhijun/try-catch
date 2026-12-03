@@ -145,6 +145,71 @@ export interface SaveV10 {
   gifts: string[];
   /** 派遣打工（11 文档 W40）：今天的工单、进行中的工单、已发现的组合。 */
   dispatch: DispatchState;
+  /** 重构工坊（v0.6）：每日结对走查计数；老存档可缺省。 */
+  refactor?: RefactorState;
+  /** 悬赏看板（v0.6）：每日通缉单与 git bisect 追踪计数；老存档可缺省。 */
+  bounty?: BountyState;
+  /** 祖传考古（v0.6）：每日 5×5 封存扇区挖掘盘面；老存档可缺省。 */
+  archeology?: ArcheologyState;
+}
+
+/** 重构工坊的存档状态。 */
+export interface RefactorState {
+  dayKey: number | null;
+  pairCount: number;
+}
+
+/** 悬赏单的类型。 */
+export type BountyOrderKind = 'catch-any' | 'catch-family' | 'catch-rarity' | 'submit';
+
+/** 一张每日悬赏通缉单。 */
+export interface BountyOrder {
+  id: string;
+  templateId: string;
+  title: string;
+  kind: BountyOrderKind;
+  target: number;
+  family?: FamilyId;
+  minRarity?: RarityId;
+  minLevel?: number;
+  indent?: 'tab' | 'space';
+  schedule?: 'early' | 'night';
+  editor?: string;
+  minStage?: StageId;
+  points: number;
+  blocks: BlockBundle;
+  claimed: boolean;
+}
+
+/** 悬赏看板的存档状态。 */
+export interface BountyState {
+  dayKey: number | null;
+  orders: BountyOrder[];
+  bisectCount: number;
+}
+
+/** 考古扇区的格子类型。 */
+export type ArcheologyCellKind = 'empty' | 'points' | 'block' | 'fossil' | 'trap';
+
+/** 祖传考古 5×5 盘面里的一格。 */
+export interface ArcheologyCell {
+  hash: string;
+  kind: ArcheologyCellKind;
+  message: string;
+  points?: number;
+  blockId?: CatchBlockId;
+  creatureId?: string;
+  dug: boolean;
+  flagged: boolean;
+}
+
+/** 祖传考古的存档状态。 */
+export interface ArcheologyState {
+  dayKey: number | null;
+  extraBoards: number;
+  probes: number;
+  perfectClaimed: boolean;
+  cells: ArcheologyCell[];
 }
 
 /** 一级迁移：把上一个版本的数据改写成下一个版本。返回的数据 version 必须变大。 */
@@ -384,6 +449,9 @@ export function parseSave(value: unknown, now: number): SaveV10 | null {
   const gym = parseGym(value.gym);
   const gifts = parseGiftIds(value.gifts);
   const dispatch = parseDispatch(value.dispatch);
+  const refactor = value.refactor === undefined ? undefined : parseRefactor(value.refactor);
+  const bounty = value.bounty === undefined ? undefined : parseBounty(value.bounty);
+  const archeology = value.archeology === undefined ? undefined : parseArcheology(value.archeology);
   if (
     team === null ||
     defense === null ||
@@ -391,7 +459,10 @@ export function parseSave(value: unknown, now: number): SaveV10 | null {
     supplies === null ||
     gym === null ||
     gifts === null ||
-    dispatch === null
+    dispatch === null ||
+    refactor === null ||
+    bounty === null ||
+    archeology === null
   ) {
     return null;
   }
@@ -414,6 +485,9 @@ export function parseSave(value: unknown, now: number): SaveV10 | null {
     gym,
     gifts,
     dispatch,
+    ...(refactor !== undefined ? { refactor } : {}),
+    ...(bounty !== undefined ? { bounty } : {}),
+    ...(archeology !== undefined ? { archeology } : {}),
   };
 }
 
@@ -580,6 +654,142 @@ function parseDispatch(value: unknown): DispatchState | null {
     return null;
   }
   return { dayKey: value.dayKey, board, jobs, found: [...new Set(value.found)] };
+}
+
+function parseRefactor(value: unknown): RefactorState | null {
+  if (!isRecord(value) || !isKeyOrNull(value.dayKey) || !isCount(value.pairCount)) {
+    return null;
+  }
+  return { dayKey: value.dayKey, pairCount: value.pairCount };
+}
+
+function isBountyKind(value: unknown): value is BountyOrderKind {
+  return (
+    value === 'catch-any' ||
+    value === 'catch-family' ||
+    value === 'catch-rarity' ||
+    value === 'submit'
+  );
+}
+
+function isSaveBlockBundle(value: unknown): value is BlockBundle {
+  if (!isRecord(value)) {
+    return false;
+  }
+  return Object.entries(value).every(
+    ([id, amount]) =>
+      catchBlocks.some((block) => block.id === id) && isCount(amount),
+  );
+}
+
+function isBountyOrder(value: unknown): value is BountyOrder {
+  if (
+    !isRecord(value) ||
+    typeof value.id !== 'string' ||
+    typeof value.templateId !== 'string' ||
+    typeof value.title !== 'string' ||
+    !isBountyKind(value.kind) ||
+    !isPositiveInt(value.target) ||
+    !isCount(value.points) ||
+    !isSaveBlockBundle(value.blocks) ||
+    typeof value.claimed !== 'boolean'
+  ) {
+    return false;
+  }
+  if (value.family !== undefined && !isFamilyId(value.family)) return false;
+  if (value.minRarity !== undefined && !isRarityId(value.minRarity)) return false;
+  if (value.minLevel !== undefined && !isPositiveInt(value.minLevel)) return false;
+  if (value.indent !== undefined && value.indent !== 'tab' && value.indent !== 'space') return false;
+  if (value.schedule !== undefined && value.schedule !== 'early' && value.schedule !== 'night')
+    return false;
+  if (
+    value.editor !== undefined &&
+    (typeof value.editor !== 'string' || !(editors as readonly string[]).includes(value.editor))
+  ) {
+    return false;
+  }
+  if (value.minStage !== undefined && !isStageId(value.minStage)) return false;
+  return true;
+}
+
+function parseBounty(value: unknown): BountyState | null {
+  if (
+    !isRecord(value) ||
+    !isKeyOrNull(value.dayKey) ||
+    !isCount(value.bisectCount) ||
+    !Array.isArray(value.orders)
+  ) {
+    return null;
+  }
+  const orders: BountyOrder[] = [];
+  for (const item of value.orders) {
+    if (!isBountyOrder(item)) return null;
+    orders.push(item);
+  }
+  return { dayKey: value.dayKey, orders, bisectCount: value.bisectCount };
+}
+
+function isArcheologyCellKind(value: unknown): value is ArcheologyCellKind {
+  return (
+    value === 'empty' ||
+    value === 'points' ||
+    value === 'block' ||
+    value === 'fossil' ||
+    value === 'trap'
+  );
+}
+
+function isArcheologyCell(value: unknown): value is ArcheologyCell {
+  if (
+    !isRecord(value) ||
+    typeof value.hash !== 'string' ||
+    !isArcheologyCellKind(value.kind) ||
+    typeof value.message !== 'string' ||
+    typeof value.dug !== 'boolean' ||
+    typeof value.flagged !== 'boolean'
+  ) {
+    return false;
+  }
+  if (value.points !== undefined && !isPositiveInt(value.points)) return false;
+  if (
+    value.blockId !== undefined &&
+    !catchBlocks.some((block) => block.id === value.blockId)
+  ) {
+    return false;
+  }
+  if (
+    value.creatureId !== undefined &&
+    (typeof value.creatureId !== 'string' || !isCreatureId(value.creatureId))
+  ) {
+    return false;
+  }
+  return true;
+}
+
+function parseArcheology(value: unknown): ArcheologyState | null {
+  if (
+    !isRecord(value) ||
+    !isKeyOrNull(value.dayKey) ||
+    !isCount(value.extraBoards) ||
+    !isCount(value.probes) ||
+    typeof value.perfectClaimed !== 'boolean' ||
+    !Array.isArray(value.cells) ||
+    (value.cells.length !== 0 && value.cells.length !== 25)
+  ) {
+    return null;
+  }
+  const cells: ArcheologyCell[] = [];
+  for (const item of value.cells) {
+    if (!isArcheologyCell(item)) return null;
+    cells.push(item);
+  }
+  return {
+    dayKey: value.dayKey,
+    extraBoards: value.extraBoards,
+    probes: value.probes,
+    perfectClaimed: value.perfectClaimed,
+    cells,
+  };
 }
 
 /** 工单的结构检查（W9）：编号和模板编号是字符串，难度是三个之一，人数 1 到 TEAM_SIZE，等级是不小于 1 的整数，要求是对的。 */

@@ -109,6 +109,12 @@ function fakeApi() {
     fightDuty: vi.fn<ApiClient['fightDuty']>(),
     chooseDuty: vi.fn<ApiClient['chooseDuty']>(),
     leaveDuty: vi.fn<ApiClient['leaveDuty']>(),
+    review: vi.fn<ApiClient['review']>(),
+    submitReview: vi.fn<ApiClient['submitReview']>(),
+    stress: vi.fn<ApiClient['stress']>(),
+    startStress: vi.fn<ApiClient['startStress']>(),
+    fightStress: vi.fn<ApiClient['fightStress']>(),
+    leaveStress: vi.fn<ApiClient['leaveStress']>(),
   };
   return {
     api,

@@ -290,3 +290,50 @@ describe('applyDelivery：协作捕捉（C6，S34）', () => {
     expect(next.team).toEqual(['a', 'b', 'c']);
   });
 });
+
+describe('applyDelivery：评审台与压测演练场（v0.6）', () => {
+  it('review 交付单：加复用点和捕获块、写日志、防重复应用', () => {
+    const save = saveOf([individual({ uid: 'keep' })], ['keep']);
+    const delivery = {
+      id: 'review-1',
+      kind: 'review' as const,
+      at: NOW,
+      prTitle: 'fix: 登录判断',
+      allPassedBonus: true,
+      blocks: { exception: 1 },
+      points: 22,
+    };
+    const first = applyDelivery(save, delivery, NOW, rng());
+    expect(first.applied).toBe(true);
+    expect(first.save.supplies.points).toBe(save.supplies.points + 22);
+    expect(first.save.supplies.blocks.exception).toBe(save.supplies.blocks.exception + 1);
+    expect(first.save.log[0]?.text).toContain('review:');
+
+    const second = applyDelivery(first.save, delivery, NOW, rng());
+    expect(second.applied).toBe(false);
+    expect(second.save).toBe(first.save);
+  });
+
+  it('stress 交付单：加复用点和首通捕获块、写日志、防重复应用', () => {
+    const save = saveOf([individual({ uid: 'keep' })], ['keep']);
+    const delivery = {
+      id: 'stress-1',
+      kind: 'stress' as const,
+      at: NOW,
+      runId: 7,
+      waves: 10,
+      qps: 25000,
+      milestones: [3, 6, 10],
+      blocks: { runtime: 2, exception: 2, throwable: 2 },
+      points: 40,
+    };
+    const first = applyDelivery(save, delivery, NOW, rng());
+    expect(first.applied).toBe(true);
+    expect(first.save.supplies.points).toBe(save.supplies.points + 40);
+    expect(first.save.supplies.blocks.throwable).toBe(save.supplies.blocks.throwable + 2);
+    expect(first.save.log[0]?.text).toContain('25000 QPS');
+
+    const second = applyDelivery(first.save, delivery, NOW, rng());
+    expect(second.applied).toBe(false);
+  });
+});

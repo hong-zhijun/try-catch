@@ -1,0 +1,11 @@
+/* 工作台的「重构工坊」（v0.6）。颜色、字号、间距只用样式变量。 */
+.line,
+.quiet {
+  margin: 0;
+  font-size: var(--fs-md);
+}
+
+.quiet {
+  font-family: var(--font-hand);
+  color: var(--c-ink-3);
+}

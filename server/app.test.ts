@@ -26,13 +26,13 @@ describe('createApp', () => {
 
     expect(await app.handle(request('GET', '/api/health'))).toEqual({
       status: 200,
-      body: { ok: true, version: '0.5.0', now: 1_764_300_000_000 },
+      body: { ok: true, version: '0.6.0', now: 1_764_300_000_000 },
     });
 
     clock.advance(60_000);
     expect(await app.handle(request('GET', '/api/health'))).toEqual({
       status: 200,
-      body: { ok: true, version: '0.5.0', now: 1_764_300_060_000 },
+      body: { ok: true, version: '0.6.0', now: 1_764_300_060_000 },
     });
   });
 
