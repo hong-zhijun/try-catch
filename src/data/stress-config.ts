@@ -47,7 +47,7 @@ export const stressConfig = {
   /** 每隔几波出现一次高稀有度「流量尖峰波」。 */
   spikeEvery: 5,
   /** 波次间连接池回收：存活队员回复最大体力的比例。 */
-  healRatio: 0.25,
+  healRatio: 0.35,
   /** 第 1 波到最高波次的敌方等级区间（平滑递增）。 */
   minLevel: 8,
   maxLevel: 50,

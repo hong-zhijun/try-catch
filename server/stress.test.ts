@@ -2,7 +2,6 @@ import type Database from 'better-sqlite3';
 import { afterEach, describe, expect, it } from 'vitest';
 import { createManualClock, type ManualClock } from '../src/core/clock';
 import type { StressDelivery } from '../src/core/delivery';
-import { rollTraits } from '../src/core/individual';
 import { createRng } from '../src/core/rng';
 import { addCaught, newSave, type SaveV10 } from '../src/core/save';
 import { skillFieldsOf } from '../src/core/stats';
@@ -22,8 +21,8 @@ import { registerSaveRoutes } from './saves';
 import { registerStressRoutes, stressSummary } from './stress';
 import { registerTradeRoutes } from './trades';
 
-/** 北京时间 2026-12-02（周三）15:00。 */
-const NOW = Date.UTC(2026, 11, 2, 15 - 8, 0);
+/** 2026-12-02（周三）09:00 UTC（北京时间 17:00，UTC 与 UTC+8 均落在早起型窗口内）。 */
+const NOW = Date.UTC(2026, 11, 2, 9, 0);
 const DAY = 24 * 60 * 60_000;
 
 const opened: Database.Database[] = [];
@@ -86,15 +85,20 @@ async function upload(router: Router, token: string, save: SaveV10): Promise<voi
 
 const LINEUP = ['stress-1', 'stress-2', 'stress-3'];
 
-/** 三只满练度精灵、无任何道馆徽章（验证零徽章门槛）。 */
+/** 三只不同族群的满练度精灵、无任何道馆徽章（验证零徽章门槛且跨时区稳定）。 */
 function strongNoBadgeSave(now: number = NOW): SaveV10 {
   let save = newSave(now, createRng(1));
-  const ids = creatures
-    .filter((c) => c.wild && (c.rarity === 'error' || c.rarity === 'fatal'))
-    .slice(0, 3)
-    .map((c) => c.id);
+  const seenFamilies = new Set<string>();
+  const ids: string[] = [];
+  for (const c of creatures) {
+    if ((c.rarity === 'fatal' || c.rarity === 'error') && !seenFamilies.has(c.family)) {
+      seenFamilies.add(c.family);
+      ids.push(c.id);
+      if (ids.length === 3) break;
+    }
+  }
+  const traits = { indent: 'space' as const, schedule: 'early' as const, editor: 'VS Code' as const };
   ids.forEach((creatureId, index) => {
-    const traits = rollTraits(createRng(200 + index));
     save = addCaught(save, {
       uid: LINEUP[index],
       creatureId,

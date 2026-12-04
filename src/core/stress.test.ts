@@ -149,7 +149,7 @@ describe('initialStressState 与 activeStressUidsOf', () => {
 });
 
 describe('runStressWave 对战与连接池回收', () => {
-  it('打赢后波数 +1、QPS 更新，存活伤员回复 25% 最大体力，已倒下的不复活', () => {
+  it('打赢后波数 +1、QPS 更新，存活伤员按连接池比例回复体力，已倒下的不复活', () => {
     const save = strongSave();
     const base = initialStressState(save, LINEUP);
     const max2 = stressMaxHpOf(save, LINEUP[1]) ?? 100;
